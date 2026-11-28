@@ -15,6 +15,7 @@ export function nextLabel(r: Recurring, on: string): string {
 }
 import { Empty, PageHeader, Panel } from '../components/ui';
 import { ReceiptButton } from '../components/receipt';
+import { PigFun } from '../components/fun';
 import { Sym } from '../components/icons';
 
 const CATEGORIES = ['Lebensmittel', 'Miete', 'Mobilität', 'Freizeit', 'Studium', 'Abos', 'Kleidung', 'Gesundheit', 'Sparen', 'Gehalt', 'BAföG', 'Sonstiges'];
@@ -511,6 +512,7 @@ export function Finance() {
           <TransactionList txs={txs} />
         </Panel>
         <div className="stack">
+          <PigFun month={month} />
           <Panel title="🐷 Spartöpfe"><Pots /></Panel>
           <Panel title="🔁 Daueraufträge"><RecurringList /></Panel>
           <Panel title="💳 Budget"><BudgetSettings /></Panel>

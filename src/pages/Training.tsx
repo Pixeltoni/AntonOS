@@ -9,6 +9,7 @@ import { formatNumber, MAX_SERIES, seriesDates, volume, type WorkoutRepeat } fro
 import { weekdayOf } from '../lib/recurrence';
 import { newId, useStore } from '../store';
 import { Sym } from '../components/icons';
+import { LiftFun } from '../components/fun';
 
 const TYPES = ['Laufen', 'Krafttraining', 'Radfahren', 'Schwimmen', 'Yoga', 'Dehnen', 'Mannschaftssport', 'Sonstiges'];
 const ICONS: Record<string, string> = { Laufen: '🏃', Krafttraining: '🏋️', Radfahren: '🚴', Schwimmen: '🏊', Yoga: '🧘', Dehnen: '🤸', Mannschaftssport: '⚽' };
@@ -188,6 +189,7 @@ export function Training() {
           <span className="muted small">{planned[0] ? `Nächstes: ${planned[0].title} ${relativeLabel(planned[0].date, t)}` : 'Nichts geplant'}</span>
         </section>
       </div>
+      <LiftFun />
       <TrainingPlanPanel />
       <div className="grid-2">
         <section className="panel">

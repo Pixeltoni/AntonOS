@@ -16,6 +16,7 @@ import { api } from '../lib/spotify';
 import { safeImageSrc } from '../lib/life';
 import { Countdown, Empty, PageHeader, Panel, Stepper } from '../components/ui';
 import { AddButton, Sheet } from '../components/sheet';
+import { SnoozeFun } from '../components/fun';
 
 const soundLabel = (a: Pick<Alarm, 'tone' | 'sound' | 'soundName'>) => {
   if (a.sound === 'datei') return a.soundName || 'Eigenes Lied';
@@ -818,6 +819,7 @@ export function Alarms() {
         </ul>
       </Panel>
 
+      <SnoozeFun />
       <WakeStatsPanel />
 
       {isNativeApp() && real !== null && real !== 'unavailable' && (

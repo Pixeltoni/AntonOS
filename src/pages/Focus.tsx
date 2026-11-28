@@ -7,6 +7,7 @@ import { weekOf } from '../lib/rings';
 import { TimerRing, useFocus } from '../components/focus';
 import { CourseBadge, CourseSelect, Empty, PageHeader, Panel } from '../components/ui';
 import { Sym } from '../components/icons';
+import { FocusCandle } from '../components/fun';
 
 const PRESETS = [25, 50, 90];
 const NONE_COLOR = '#AEAEB2';
@@ -186,6 +187,7 @@ export function Focus() {
       <div className="grid-2">
         <Panel><TimerPanel /></Panel>
         <div className="stack">
+          <FocusCandle />
           <Panel title="Diese Woche"><WeekChart /></Panel>
           <Panel title="Letzte 7 Tage">
             <p>

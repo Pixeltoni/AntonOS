@@ -11,6 +11,7 @@ import { useToast } from '../components/toast';
 import { askNotifications } from '../lib/notify';
 import { AddButton, Sheet } from '../components/sheet';
 import { Sym } from '../components/icons';
+import { HabitGarden, StepsFun } from '../components/fun';
 
 /** Abhaken bzw. wieder öffnen. Mengen-Gewohnheiten werden beim Abhaken auf das Tagesziel gesetzt. */
 export function useToggleHabit() {
@@ -334,6 +335,8 @@ export function Habits() {
       <PageHeader title="Gewohnheiten" subtitle="Schließ jeden Tag deine Ringe" actions={<AddButton label="Neue Gewohnheit" onClick={() => setAdding(true)} />} />
       <RingsCard />
       {data.settings.health?.enabled && <HealthStrip />}
+      <HabitGarden />
+      {data.settings.health?.enabled && <StepsFun />}
       <div className="grid-2">
         <Panel title="Heute">
           {data.habits.length === 0 ? <Empty>Noch keine Gewohnheiten.</Empty> : (

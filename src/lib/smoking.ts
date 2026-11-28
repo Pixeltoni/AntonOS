@@ -321,3 +321,121 @@ export function smokingHint(logs: Cigarette[], t: DateStr, s: SmokingSettings): 
   const n = countByDay(logs).get(t) ?? 0;
   return s.limit > 0 ? `${n} von ${s.limit} heute` : `${n} heute`;
 }
+
+/* ---------- iPhone-Widget ---------- */
+
+/** Stand für das Widget „Rauchen“ (gleiche Felder wie `WSmoking` in WidgetData.swift) */
+export interface WidgetSmoking {
+  today: number;
+  /** Tageslimit (0 = keins) */
+  limit: number;
+  /** Letzte Zigarette (ms) oder null */
+  lastAt: number | null;
+  /** Letzte 7 Tage, heute zuletzt */
+  week: number[];
+  /** Preis einer Zigarette in € */
+  price: number;
+}
+
+export function widgetSmoking(logs: Cigarette[], s: SmokingSettings | undefined, day: DateStr): WidgetSmoking | null {
+  if (!logs.length && !s) return null;
+  const settings = smokingSettings(s);
+  const last = lastCigarette(logs);
+  const week = daySeries(logs, day, 7).map((d) => d.count);
+  return { today: week[6], limit: settings.limit, lastAt: last ? last.getTime() : null, week, price: Math.round(pricePer(settings) * 1000) / 1000 };
+}
+
+export type CigaretteOp = { op: 'add'; collection: 'cigarettes'; item: Omit<Cigarette, 'id'> } | { op: 'remove'; collection: 'cigarettes'; id: string };
+
+/**
+ * Tipps aus dem Widget der Reihe nach: „+1“ (`done` true) trägt zum Zeitpunkt des Tipps ein,
+ * „−“ (`done` false) nimmt die letzte Zigarette dieses Tages wieder weg – auch eine gerade erst getippte.
+ */
+export function resolveCigaretteActions(logs: Cigarette[], actions: { done: boolean; day: DateStr; at: number }[]): CigaretteOp[] {
+  const pending: (Omit<Cigarette, 'id'> & { tmp: number })[] = [];
+  const removed = new Set<string>();
+  let tmp = 0;
+  for (const a of [...actions].sort((x, y) => x.at - y.at)) {
+    if (a.done) {
+      const at = new Date(a.at);
+      pending.push({ ...cigaretteAt(at), date: a.day, tmp: tmp++ });
+      continue;
+    }
+    const candidates = [
+      ...logs.filter((c) => c.date === a.day && !removed.has(c.id)).map((c) => ({ key: c.time, id: c.id as string | null, tmp: -1 })),
+      ...pending.filter((p) => p.date === a.day).map((p) => ({ key: p.time, id: null, tmp: p.tmp })),
+    ].sort((x, y) => x.key.localeCompare(y.key) || (x.id === null ? 1 : 0) - (y.id === null ? 1 : 0));
+    const lastOne = candidates[candidates.length - 1];
+    if (!lastOne) continue;
+    if (lastOne.id) removed.add(lastOne.id);
+    else pending.splice(pending.findIndex((p) => p.tmp === lastOne.tmp), 1);
+  }
+  return [
+    ...[...removed].map((id): CigaretteOp => ({ op: 'remove', collection: 'cigarettes', id })),
+    ...pending.map(({ date, time }): CigaretteOp => ({ op: 'add', collection: 'cigarettes', item: { date, time } })),
+  ];
+}
+
+/* ---------- Spaß mit Zahlen ---------- */
+
+/** Spruch zum Aschenbecher von heute */
+export function ashtrayLine(count: number, limit: number): string {
+  if (count === 0) return 'Blitzblank. Der Aschenbecher hat heute frei.';
+  if (limit > 0 && count > limit) return `${count - limit} über dem Limit – der Aschenbecher qualmt schon.`;
+  if (limit > 0 && count === limit) return 'Genau am Limit. Der Aschenbecher sagt: Feierabend.';
+  if (count <= 3) return 'Fast leer. Da geht noch was – nämlich nichts.';
+  if (count <= 8) return 'Langsam wird es voll hier drin.';
+  if (count <= 15) return 'Zeit zum Ausleeren. Und vielleicht für eine Pause.';
+  return 'Der Aschenbecher bittet um Urlaub.';
+}
+
+export interface MoneyThing {
+  key: string;
+  label: string;
+  /** Preis in € */
+  price: number;
+}
+
+/** Was man sich stattdessen hätte leisten können */
+export const MONEY_THINGS: MoneyThing[] = [
+  { key: 'doener', label: 'Döner', price: 7.5 },
+  { key: 'pizza', label: 'Pizzen', price: 10 },
+  { key: 'kino', label: 'Kinokarten', price: 12 },
+  { key: 'kaffee', label: 'Cappuccinos', price: 3.8 },
+  { key: 'musik', label: 'Monate Spotify', price: 11.99 },
+  { key: 'bier', label: 'Bier in der Kneipe', price: 4.5 },
+];
+
+/** Stückzahl je Sache für einen Betrag (abgerundet), nur was mindestens einmal drin ist */
+export function moneyEquivalents(amount: number): { thing: MoneyThing; count: number }[] {
+  return MONEY_THINGS.map((thing) => ({ thing, count: Math.floor(amount / thing.price) }));
+}
+
+/** Länge einer Zigarette in Metern */
+export const CIGARETTE_LENGTH_M = 0.084;
+
+export interface Landmark {
+  key: string;
+  label: string;
+  meters: number;
+}
+
+/** Vergleichsgrößen für die aneinandergelegten Zigaretten */
+export const LANDMARKS: Landmark[] = [
+  { key: 'auto', label: 'ein Auto', meters: 4.5 },
+  { key: 'bus', label: 'ein Linienbus', meters: 12 },
+  { key: 'wal', label: 'ein Blauwal', meters: 30 },
+  { key: 'zug', label: 'ein ICE', meters: 200 },
+  { key: 'feld', label: 'ein Fußballfeld', meters: 105 },
+  { key: 'dom', label: 'der Kölner Dom', meters: 157 },
+  { key: 'eiffel', label: 'der Eiffelturm', meters: 330 },
+  { key: 'zugspitze', label: 'die Zugspitze (über dem Eibsee)', meters: 1960 },
+].sort((a, b) => a.meters - b.meters);
+
+/** Länge aller Zigaretten mit der größten erreichten und der nächsten Vergleichsgröße */
+export function cigaretteLength(total: number): { meters: number; passed: Landmark | null; times: number; next: Landmark | null; share: number } {
+  const meters = total * CIGARETTE_LENGTH_M;
+  const passed = [...LANDMARKS].reverse().find((l) => meters >= l.meters) ?? null;
+  const next = LANDMARKS.find((l) => meters < l.meters) ?? null;
+  return { meters, passed, times: passed ? meters / passed.meters : 0, next, share: next ? meters / next.meters : 1 };
+}

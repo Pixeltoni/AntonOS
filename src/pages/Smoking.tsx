@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Minus, Plus, Settings2 } from 'lucide-react';
+import { Beer, Bus, Car, Church, Coffee, Fish, Goal, Landmark as LandmarkIcon, Minus, Mountain, Music, Pizza, Plus, Popcorn, Sandwich, Settings2, TrainFront, type LucideIcon } from 'lucide-react';
 import { useStore } from '../store';
 import type { Cigarette, SmokingSettings } from '../types';
 import { addDays, parseDate, toDateStr, today } from '../lib/dates';
 import { formatMoney } from '../lib/life';
 import {
+  ashtrayLine, cigaretteLength, moneyEquivalents,
   cigaretteAt, cigaretteTime, daySeries, durationLabel, factOfDay, hourHistogram, lastCigarette, longestBreak, MILESTONES,
   milestoneProgress, monthSeries, nicotineCurve, peakHour, personalFacts, pricePer, smokingSettings, smokingStats, sortCigarettes,
   weekdayAverages,
@@ -51,7 +52,11 @@ function Hero({ logs, settings, now }: { logs: Cigarette[]; settings: SmokingSet
   const count = todays.length;
   const last = lastCigarette(logs);
   const since = last ? now.getTime() - last.getTime() : 0;
+  const [puffs, setPuffs] = useState<number[]>([]);
   const plus = () => {
+    const puff = Date.now();
+    setPuffs((p) => [...p, puff]);
+    setTimeout(() => setPuffs((p) => p.filter((x) => x !== puff)), 1800);
     const id = add('cigarettes', cigaretteAt(new Date()));
     show(`Zigarette um ${cigaretteAt(new Date()).time} eingetragen`, { label: 'Widerrufen', run: () => remove('cigarettes', id) });
   };
@@ -80,7 +85,10 @@ function Hero({ logs, settings, now }: { logs: Cigarette[]; settings: SmokingSet
         </span>
         <div className="smoke-hero-actions">
           <button type="button" className="smoke-minus" onClick={minus} disabled={!count} aria-label="Letzte von heute löschen"><Minus size={18} strokeWidth={2.6} /></button>
-          <button type="button" className="smoke-plus" onClick={plus}><Plus size={20} strokeWidth={2.8} /> Zigarette</button>
+          <button type="button" className="smoke-plus" onClick={plus}>
+            <Plus size={20} strokeWidth={2.8} /> Zigarette
+            {puffs.map((p) => <span key={p} className="smoke-puffs" aria-hidden="true"><i /><i /><i /></span>)}
+          </button>
         </div>
       </div>
     </section>
@@ -271,6 +279,123 @@ function Recovery({ logs, now }: { logs: Cigarette[]; now: Date }) {
   );
 }
 
+/** Kleine Zahl aus der Kennung, damit jede Kippe immer gleich liegt */
+const hash = (text: string) => {
+  let h = 2166136261;
+  for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return h;
+};
+
+/** Aschenbecher von oben: jede Zigarette von heute liegt als Kippe drin */
+function Ashtray({ logs, t, limit }: { logs: Cigarette[]; t: string; limit: number }) {
+  const todays = sortCigarettes(logs.filter((c) => c.date === t)).slice(-30);
+  const over = limit > 0 && todays.length > limit;
+  return (
+    <Panel title="Aschenbecher">
+      <div className="ashtray-wrap">
+        <svg className="ashtray" viewBox="0 0 200 200" role="img" aria-label={`${todays.length} Kippen im Aschenbecher`}>
+          <defs>
+            <radialGradient id="ash-dish" cx="50%" cy="45%" r="60%">
+              <stop offset="0" stopColor="var(--ash-dish-1)" />
+              <stop offset="1" stopColor="var(--ash-dish-2)" />
+            </radialGradient>
+            <radialGradient id="ash-floor" cx="50%" cy="50%" r="50%">
+              <stop offset="0" stopColor="var(--ash-floor-1)" />
+              <stop offset="1" stopColor="var(--ash-floor-2)" />
+            </radialGradient>
+          </defs>
+          <circle cx="100" cy="100" r="92" fill="url(#ash-dish)" />
+          {[0, 90, 180, 270].map((a) => (
+            <rect key={a} x="94" y="4" width="12" height="20" rx="6" fill="var(--ash-floor-2)" transform={`rotate(${a + 45} 100 100)`} />
+          ))}
+          <circle cx="100" cy="100" r="66" fill="url(#ash-floor)" />
+          {todays.length > 0 && <circle cx="100" cy="100" r={Math.min(52, 10 + todays.length * 2.5)} fill="var(--ash-ash)" opacity="0.35" style={{ filter: "blur(2px)" }} />}
+          {todays.map((c, i) => {
+            const h = hash(c.id);
+            const ang = (h % 360);
+            const dist = 6 + ((h >> 9) % 34);
+            const x = 100 + Math.cos((ang * Math.PI) / 180) * dist;
+            const y = 100 + Math.sin((ang * Math.PI) / 180) * dist;
+            const rot = (h >> 3) % 360;
+            const len = 34 + ((h >> 5) % 12);
+            return (
+              <g key={c.id} className="ash-butt" style={{ ['--i' as string]: i }} transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${rot})`}>
+                <rect x={-len / 2} y="-4.5" width={len} height="9" rx="3" fill="#f4f1ea" stroke="rgb(0 0 0 / 0.12)" strokeWidth="0.6" />
+                <rect x={len / 2 - 14} y="-4.5" width="14" height="9" rx="3" fill="#e2913a" />
+                <rect x={len / 2 - 14} y="-4.5" width="2" height="9" fill="#c9762a" />
+                <path d={`M${-len / 2 + 1} -4.5 h5 l-2 3 l2 3 l-2 3 h-3 a3 3 0 0 1 -3 -3 v-3 a3 3 0 0 1 3 -3z`} fill="#55524d" />
+              </g>
+            );
+          })}
+          {over && [0, 1, 2].map((k) => (
+            <path key={k} className="ash-smoke" style={{ ['--k' as string]: k }} d={`M${88 + k * 12} 96 c -8 -14, 8 -22, 0 -36 s 8 -22, 0 -34`} />
+          ))}
+        </svg>
+        <div className="ashtray-text">
+          <strong><CountUp value={todays.length} /> {todays.length === 1 ? 'Kippe' : 'Kippen'}</strong>
+          <span>{ashtrayLine(todays.length, limit)}</span>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+const THING_ICONS: Record<string, LucideIcon> = { doener: Sandwich, pizza: Pizza, kino: Popcorn, kaffee: Coffee, musik: Music, bier: Beer };
+
+/** Was das Geld sonst gewesen wäre */
+function MoneyFun({ month, total, year }: { month: number; total: number; year: number }) {
+  const [range, setRange] = useState<'monat' | 'gesamt' | 'jahr'>('monat');
+  const amount = range === 'monat' ? month : range === 'gesamt' ? total : year;
+  return (
+    <Panel title="Stattdessen hättest du …" actions={
+      <div className="segmented" role="radiogroup" aria-label="Zeitraum">
+        {([['monat', 'Monat'], ['gesamt', 'Bisher'], ['jahr', 'Jahr']] as const).map(([k, l]) => (
+          <button key={k} type="button" role="radio" aria-checked={range === k} className={range === k ? 'selected' : ''} onClick={() => setRange(k)}>{l}</button>
+        ))}
+      </div>
+    }>
+      <p className="smoke-lead">{range === 'jahr' ? 'Hochgerechnet aufs Jahr' : range === 'gesamt' ? 'Seit du zählst' : 'Diesen Monat'} sind <strong>{formatMoney(amount)}</strong> in Rauch aufgegangen. Das wären:</p>
+      <div className="money-fun">
+        {moneyEquivalents(amount).map(({ thing, count }, i) => {
+          const Icon = THING_ICONS[thing.key];
+          return (
+            <div key={`${range}-${thing.key}`} className="money-thing rise-in" style={{ ['--delay' as string]: `${i * 50}ms` }}>
+              <span className="money-icon"><Icon size={20} strokeWidth={2} /></span>
+              <strong><CountUp value={count} /></strong>
+              <span>{thing.label}</span>
+            </div>
+          );
+        })}
+      </div>
+    </Panel>
+  );
+}
+
+const LANDMARK_ICONS: Record<string, LucideIcon> = { auto: Car, bus: Bus, wal: Fish, feld: Goal, dom: Church, zug: TrainFront, eiffel: LandmarkIcon, zugspitze: Mountain };
+
+/** Alle Zigaretten aneinandergelegt */
+function Length({ total }: { total: number }) {
+  if (!total) return null;
+  const l = cigaretteLength(total);
+  const Next = l.next ? LANDMARK_ICONS[l.next.key] : null;
+  const Passed = l.passed ? LANDMARK_ICONS[l.passed.key] : null;
+  return (
+    <Panel title="Aneinandergelegt">
+      <p className="smoke-lead">
+        Deine {total.toLocaleString('de-DE')} Zigaretten wären hintereinander <strong>{num(l.meters)} m</strong> lang
+        {l.passed ? <> – {l.times >= 2 ? <>{num(l.times)}-mal so lang wie {l.passed.label}</> : <>länger als {l.passed.label}</>}.</> : '.'}
+      </p>
+      <div className="cig-ruler" aria-hidden="true">
+        <span className="cig-ruler-track">
+          <span className="cig-ruler-fill" style={{ width: `${Math.max(4, l.share * 100)}%` }}><i /></span>
+        </span>
+        <span className="cig-ruler-goal">{Next ? <Next size={22} /> : Passed ? <Passed size={22} /> : null}</span>
+      </div>
+      {l.next && <p className="muted small">Bis {l.next.label.replace(/^ein /, 'zu einem ').replace(/^der /, 'zum ').replace(/^die /, 'zur ')} ({num(l.next.meters, 0)} m) fehlen noch {num(l.next.meters - l.meters)} m – das wären {Math.ceil((l.next.meters - l.meters) / 0.084).toLocaleString('de-DE')} Zigaretten.</p>}
+    </Panel>
+  );
+}
+
 function Facts({ facts }: { facts: string[] }) {
   const [i, setI] = useState(0);
   if (!facts.length) return null;
@@ -380,10 +505,13 @@ export function Smoking() {
           <History logs={logs} t={t} limit={settings.limit} />
           <Rhythm logs={logs} t={t} />
           <Heatmap logs={logs} t={t} />
+          <MoneyFun month={st.costMonth} total={st.costTotal} year={st.costYear} />
         </div>
         <div className="stack">
+          <Ashtray logs={logs} t={t} limit={settings.limit} />
           <Recovery logs={logs} now={now} />
           <Facts facts={facts} />
+          <Length total={st.total} />
           <Nicotine logs={logs} now={now} />
           <TodayList logs={logs} t={t} onAdd={() => setSheet('add')} />
         </div>

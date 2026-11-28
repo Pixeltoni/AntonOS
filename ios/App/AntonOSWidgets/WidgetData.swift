@@ -32,6 +32,7 @@ enum WidgetStore {
             snap.ringsClosed = false
             snap.tasks = snap.tasks.filter { !$0.done }
             snap.bodyweight?.newDay(gap: gap)
+            snap.smoking?.newDay(gap: gap)
         }
         for action in pendingActions() {
             switch action.kind {
@@ -51,6 +52,8 @@ enum WidgetStore {
                 }
             case "reps":
                 if action.day == today, let amount = action.amount { snap.bodyweight?.add(id: action.id, reps: amount) }
+            case "cigarette":
+                if action.day == today { snap.smoking?.apply(done: action.done, at: action.at) }
             case "card":
                 // Gewusst: weg damit; „Nochmal“: kommt hinten noch einmal dran
                 if var cards = snap.cards, let i = cards.firstIndex(where: { $0.id == action.id }) {
@@ -134,6 +137,8 @@ struct Snapshot: Codable {
     var cardsDue: Int?
     /// Körpertraining zum schnellen Eintragen (optional, damit ältere Stände lesbar bleiben)
     var bodyweight: WBody?
+    /// Zigaretten-Zähler (optional, damit ältere Stände lesbar bleiben)
+    var smoking: WSmoking?
 }
 
 struct WAlarmRing: Codable {
@@ -329,6 +334,39 @@ struct WBody: Codable {
     }
 }
 
+/// Zigaretten-Zähler (gleiche Felder wie WidgetSmoking in src/lib/smoking.ts)
+struct WSmoking: Codable {
+    var today: Int
+    /// Tageslimit (0 = keins)
+    var limit: Int
+    /// Letzte Zigarette (ms seit 1970)
+    var lastAt: Double?
+    /// Letzte 7 Tage, heute zuletzt
+    var week: [Int]
+    /// Preis einer Zigarette in €
+    var price: Double
+
+    var last: Date? { lastAt.map { Date(timeIntervalSince1970: $0 / 1000) } }
+    var overLimit: Bool { limit > 0 && today > limit }
+
+    /// Tipp im Widget, den die App noch nicht übernommen hat
+    mutating func apply(done: Bool, at: Double) {
+        if done {
+            today += 1
+            lastAt = max(lastAt ?? 0, at)
+        } else if today > 0 {
+            today -= 1
+        }
+        if !week.isEmpty { week[week.count - 1] = today }
+    }
+
+    /// Neuer Tag ohne App: heute bei null anfangen, Woche weiterschieben
+    mutating func newDay(gap: Int) {
+        today = 0
+        week = Array((week + Array(repeating: 0, count: gap)).suffix(7))
+    }
+}
+
 extension Snapshot {
     /// Termine, die noch nicht vorbei sind
     func upcoming(at now: Date) -> [WAgenda] { agenda.filter { $0.end > now } }
@@ -391,7 +429,8 @@ extension Snapshot {
                 WBodyExercise(id: "ls", name: "Liegestütze", today: 45, step: 20, timed: false, week: [40, 0, 50, 45, 60, 30, 45]),
                 WBodyExercise(id: "kb", name: "Kniebeugen", today: 0, step: 15, timed: false, week: [30, 30, 0, 45, 30, 45, 0]),
                 WBodyExercise(id: "pl", name: "Plank (Sek.)", today: 60, step: 30, timed: true, week: [90, 0, 60, 60, 90, 0, 60]),
-            ])
+            ]),
+            smoking: WSmoking(today: 4, limit: 8, lastAt: (now.timeIntervalSince1970 - 47 * 60) * 1000, week: [9, 7, 8, 6, 10, 7, 4], price: 0.45)
         )
     }
 }

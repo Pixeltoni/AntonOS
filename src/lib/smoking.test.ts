@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Cigarette } from '../types';
 import {
   cigaretteAt, daySeries, durationLabel, factOfDay, FACTS, hourHistogram, lastCigarette, longestBreak, milestoneProgress,
-  monthSeries, nicotineCurve, peakHour, personalFacts, pricePer, smokingHint, smokingSettings, smokingStats, weekdayAverages, weekStart,
+  ashtrayLine, cigaretteLength, moneyEquivalents, monthSeries, nicotineCurve, resolveCigaretteActions, widgetSmoking, peakHour, personalFacts, pricePer, smokingHint, smokingSettings, smokingStats, weekdayAverages, weekStart,
 } from './smoking';
 
 let n = 0;
@@ -128,5 +128,55 @@ describe('Zigaretten-Zähler', () => {
     expect(smokingHint(logs, '2026-11-28', s)).toBe('3 heute');
     expect(smokingHint(logs, '2026-11-28', { ...s, limit: 8 })).toBe('3 von 8 heute');
     expect(smokingHint([], '2026-11-28', s)).toBeNull();
+  });
+
+  it('legt den Stand für das Widget ab', () => {
+    const logs = [cig('2026-11-28', '09:00'), cig('2026-11-28', '07:00'), cig('2026-11-26', '20:00')];
+    const w = widgetSmoking(logs, { ...s, limit: 6 }, '2026-11-28')!;
+    expect(w.today).toBe(2);
+    expect(w.week).toEqual([0, 0, 0, 0, 1, 0, 2]);
+    expect(w.lastAt).toBe(new Date(2026, 10, 28, 9, 0).getTime());
+    expect(w.limit).toBe(6);
+    expect(w.price).toBe(0.45);
+    expect(widgetSmoking([], undefined, '2026-11-28')).toBeNull();
+    expect(widgetSmoking([], s, '2026-11-28')?.today).toBe(0);
+  });
+
+  it('übernimmt Tipps aus dem Widget der Reihe nach', () => {
+    const logs = [{ id: 'a', date: '2026-11-28', time: '08:00' }, { id: 'b', date: '2026-11-28', time: '10:00' }];
+    const at = (h: number, m = 0) => new Date(2026, 10, 28, h, m).getTime();
+    // +1 um 12:00, − (nimmt die gerade getippte), − (nimmt b), +1 um 12:30
+    const ops = resolveCigaretteActions(logs, [
+      { done: true, day: '2026-11-28', at: at(12) },
+      { done: false, day: '2026-11-28', at: at(12, 1) },
+      { done: false, day: '2026-11-28', at: at(12, 2) },
+      { done: true, day: '2026-11-28', at: at(12, 30) },
+    ]);
+    expect(ops).toEqual([
+      { op: 'remove', collection: 'cigarettes', id: 'b' },
+      { op: 'add', collection: 'cigarettes', item: { date: '2026-11-28', time: '12:30' } },
+    ]);
+    expect(resolveCigaretteActions([], [{ done: false, day: '2026-11-28', at: at(9) }])).toEqual([]);
+  });
+});
+
+describe('Spaß mit Zahlen', () => {
+  it('hat für jeden Aschenbecher einen Spruch', () => {
+    expect(ashtrayLine(0, 0)).toContain('Blitzblank');
+    expect(ashtrayLine(9, 8)).toContain('1 über dem Limit');
+    expect(ashtrayLine(8, 8)).toContain('Limit');
+    expect(ashtrayLine(20, 0)).toContain('Urlaub');
+  });
+  it('rechnet Geld in Döner um', () => {
+    const doener = moneyEquivalents(30).find((e) => e.thing.key === 'doener');
+    expect(doener?.count).toBe(4);
+  });
+  it('legt alle Zigaretten aneinander', () => {
+    const l = cigaretteLength(500);
+    expect(l.meters).toBeCloseTo(42);
+    expect(l.passed?.key).toBe('wal');
+    expect(l.next?.key).toBe('feld');
+    expect(l.share).toBeCloseTo(0.4);
+    expect(cigaretteLength(0)).toMatchObject({ passed: null, times: 0 });
   });
 });

@@ -5,6 +5,7 @@ import { useToast } from '../components/toast';
 import { useStore } from '../store';
 import { newEventsOnly, parseICS, toICS } from '../lib/ics';
 import { FeedsPanel } from '../components/feeds';
+import { WeekTetris } from '../components/fun';
 
 /** Eigene Termine als .ics herunterladen bzw. aus einer .ics-Datei übernehmen */
 function IcsTools() {
@@ -60,6 +61,7 @@ export function Calendar() {
       <Panel>
         <CalendarView remember />
       </Panel>
+      <WeekTetris />
       <IcsTools />
       <Panel title="Abonnierte Kalender">
         <FeedsPanel />

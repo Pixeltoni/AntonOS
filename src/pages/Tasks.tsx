@@ -10,6 +10,7 @@ import { PlanDay, StaleBox, TaskBoard } from '../components/taskboard';
 import { inSomeday, inToday, logbook } from '../lib/things';
 import { collectTags, listTasks, doneToday, formatMinutes, freeMinutes, groupUpcoming, matchesQuery, upcomingDate } from '../lib/tasks';
 import { isTimedOn, onDay, sortEntries, toMin } from '../lib/calendar';
+import { DoneTower } from '../components/fun';
 
 type ListId = 'heute' | 'geplant' | 'alle' | 'markiert' | 'irgendwann' | 'erledigt' | `kurs:${string}` | 'ohne-kurs' | `liste:${string}`;
 
@@ -249,6 +250,7 @@ export function Tasks() {
             <button type="button" className="rem-list-btn rem-add-list" onClick={() => setNewList({ name: '', color: LIST_COLORS[data.taskLists.length % LIST_COLORS.length] })}>+ Liste hinzufügen</button>
           )}
         </div>
+        <DoneTower />
         <button type="button" className="rem-help-btn muted small" onClick={() => setHelp(true)}><Keyboard size={14} aria-hidden /> Tastenkürzel</button>
       </aside>
 

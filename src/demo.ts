@@ -28,6 +28,30 @@ export function defaultAppearance(): Appearance {
 }
 
 /** Beispieldaten für den ersten Start, damit man sofort sieht, wie alles zusammenspielt. */
+/** Zwei Monate Zigaretten mit leicht fallendem Trend, morgens und abends mehr */
+function demoCigarettes(t: string): Data['cigarettes'] {
+  const out: Data['cigarettes'] = [];
+  const hours = [7, 8, 10, 12, 13, 15, 17, 18, 19, 20, 21, 22, 23];
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+  for (let i = 60; i >= 0; i--) {
+    const date = addDays(t, -i);
+    const wd = new Date(`${date}T12:00`).getDay();
+    const weekend = wd === 0 || wd === 6 ? 3 : 0;
+    let n = Math.max(2, Math.round(9 - (60 - i) * 0.06 + weekend + (rnd() - 0.5) * 4));
+    if (i === 0) n = Math.min(n, 4);
+    const used = new Set<string>();
+    for (let k = 0; k < n; k++) {
+      const h = hours[Math.floor(Math.pow(rnd(), 0.9) * hours.length)];
+      const time = `${String(h).padStart(2, '0')}:${String(Math.floor(rnd() * 60)).padStart(2, '0')}`;
+      if (used.has(time) || (i === 0 && h >= new Date().getHours())) continue;
+      used.add(time);
+      out.push({ id: `demo-cg${i}-${k}`, date, time });
+    }
+  }
+  return out;
+}
+
 export function demoData(): Data {
   const t = today();
   const ana = 'demo-ana';
@@ -183,6 +207,7 @@ export function demoData(): Data {
     warranties: [
       { id: 'demo-wa1', title: 'Kopfhörer', store: 'MediaMarkt', bought: addDays(t, -300), months: 24, until: addMonths(addDays(t, -300), 24), price: 129, photo: '', note: '' },
     ],
+    cigarettes: demoCigarettes(t),
     trips: [
       {
         id: 'demo-tr1', title: 'Hamburg', start: addDays(t, 11), end: addDays(t, 13), cover: '', budget: 200, note: '',

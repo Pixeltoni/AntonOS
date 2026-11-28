@@ -1081,6 +1081,7 @@ struct AntonOSWidgetBundle: WidgetBundle {
         HaustierWidget()
         KartenWidget()
         KoerperWidget()
+        RauchenWidget()
         LichtWidget()
         FocusLiveActivity()
         if #available(iOS 18.0, *) {

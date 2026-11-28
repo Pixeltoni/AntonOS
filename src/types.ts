@@ -539,6 +539,25 @@ export interface Warranty {
   note: string;
 }
 
+/** Eine gerauchte Zigarette */
+export interface Cigarette {
+  id: ID;
+  date: DateStr;
+  /** Uhrzeit „HH:MM“ */
+  time: string;
+}
+
+export interface SmokingSettings {
+  /** Preis einer Schachtel in € */
+  packPrice: number;
+  /** Stück pro Schachtel */
+  perPack: number;
+  /** Tageslimit (0 = keins) */
+  limit: number;
+  /** Früher pro Tag geraucht, für „gespart“ (0 = unbekannt) */
+  baseline: number;
+}
+
 export type TripLegKind = 'flug' | 'zug' | 'bus' | 'auto' | 'unterkunft' | 'sonstiges';
 
 /** Etappe einer Reise: Flug, Zug, Unterkunft … */
@@ -856,6 +875,8 @@ export interface Settings {
   restSeconds?: number;
   /** Govee-Lampen (Seite „Licht“, iPhone-Widget) */
   lights?: LightSettings;
+  /** Zigaretten-Zähler: Preis, Limit, früherer Schnitt */
+  smoking?: SmokingSettings;
 }
 
 export interface LightSettings {
@@ -1041,6 +1062,8 @@ export interface Data {
   loans: Loan[];
   /** Garantien mit Beleg */
   warranties: Warranty[];
+  /** Gerauchte Zigaretten */
+  cigarettes: Cigarette[];
   trips: Trip[];
   moods: MoodEntry[];
   media: Media[];

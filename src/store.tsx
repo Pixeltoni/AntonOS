@@ -39,6 +39,7 @@ export const emptyData = (): Data => ({
   people: [],
   loans: [],
   warranties: [],
+  cigarettes: [],
   trips: [],
   moods: [],
   media: [],

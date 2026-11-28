@@ -18,8 +18,10 @@ import { nextTrainingDay } from './training';
 import { toneLabel } from './tones';
 import { review } from './srs';
 import { resolveRepsEntries, widgetBodyweight, type BodyweightOp, type WidgetBodyweight } from './bodyweight';
+import { resolveCigaretteActions, widgetSmoking, type CigaretteOp, type WidgetSmoking } from './smoking';
 
 export type { WidgetBodyExercise, WidgetBodyweight } from './bodyweight';
+export type { WidgetSmoking } from './smoking';
 
 /** Erhöhen, wenn sich das Format so ändert, dass alte Widgets es nicht mehr lesen können */
 export const WIDGET_SNAPSHOT_VERSION = 1;
@@ -149,6 +151,8 @@ export interface WidgetSnapshot {
   cardsDue: number;
   /** Körpertraining zum schnellen Eintragen (Wiederholungen ohne Gewicht), null ohne solchen Plan-Tag */
   bodyweight: WidgetBodyweight | null;
+  /** Zigaretten-Zähler, null solange nie gezählt */
+  smoking: WidgetSmoking | null;
 }
 
 const KIND_COLORS: Record<CalendarEntry['kind'], string> = {
@@ -325,6 +329,7 @@ export function widgetSnapshot(data: Data, entries: CalendarEntry[], now: Date):
     cards: cards.cards,
     cardsDue: cards.due,
     bodyweight: widgetBodyweight(data, day),
+    smoking: widgetSmoking(data.cigarettes ?? [], data.settings.smoking, day),
   };
 }
 
@@ -335,9 +340,10 @@ export function widgetSnapshot(data: Data, entries: CalendarEntry[], now: Date):
  * Bei Lernkarten heißt `done`: gewusst („Wusste ich“ = gut), sonst „Nochmal“ – sie zählen alle der Reihe nach.
  * Bei `reps` (Körpertraining) ist `id` die Übung und `amount` die Wiederholungen dieses Tipps
  * (negativ = wieder abziehen); auch sie zählen alle der Reihe nach.
+ * Bei `cigarette` (Rauchen) heißt `done`: eine mehr, sonst die letzte des Tages weg – ebenfalls der Reihe nach.
  */
 export interface WidgetAction {
-  kind: 'task' | 'habit' | 'shopping' | 'card' | 'reps';
+  kind: 'task' | 'habit' | 'shopping' | 'card' | 'reps' | 'cigarette';
   id: ID;
   done: boolean;
   /** Tag, an dem im Widget getippt wurde (für Gewohnheiten) */
@@ -352,7 +358,8 @@ export type StoreOp =
   | { op: 'update'; collection: 'tasks' | 'shopping' | 'habitLogs' | 'cards'; id: ID; patch: Record<string, unknown> }
   | { op: 'add'; collection: 'habitLogs'; item: { habitId: ID; date: DateStr; amount?: number } }
   | { op: 'remove'; collection: 'habitLogs'; id: ID }
-  | BodyweightOp;
+  | BodyweightOp
+  | CigaretteOp;
 
 /** Liest die Warteschlange aus dem Speicher – kaputte Einträge fallen weg. */
 export function parseWidgetActions(raw: unknown): WidgetAction[] {
@@ -360,7 +367,7 @@ export function parseWidgetActions(raw: unknown): WidgetAction[] {
   return raw.filter(
     (a): a is WidgetAction =>
       !!a && typeof a === 'object' &&
-      ['task', 'habit', 'shopping', 'card', 'reps'].includes((a as WidgetAction).kind) &&
+      ['task', 'habit', 'shopping', 'card', 'reps', 'cigarette'].includes((a as WidgetAction).kind) &&
       typeof (a as WidgetAction).id === 'string' &&
       typeof (a as WidgetAction).done === 'boolean' &&
       typeof (a as WidgetAction).day === 'string',
@@ -372,12 +379,12 @@ export function parseWidgetActions(raw: unknown): WidgetAction[] {
  * was schon so ist, wie im Widget gewünscht, bleibt unberührt.
  */
 export function resolveWidgetActions(
-  data: Pick<Data, 'tasks' | 'shopping' | 'habits' | 'habitLogs' | 'cards'> & Partial<Pick<Data, 'workouts' | 'trainingPlan'>>,
+  data: Pick<Data, 'tasks' | 'shopping' | 'habits' | 'habitLogs' | 'cards'> & Partial<Pick<Data, 'workouts' | 'trainingPlan' | 'cigarettes'>>,
   actions: WidgetAction[],
 ): StoreOp[] {
   const sorted = [...actions].sort((x, y) => x.at - y.at);
   const last = new Map<string, WidgetAction>();
-  for (const a of sorted) if (a.kind !== 'card' && a.kind !== 'reps') last.set(`${a.kind}:${a.id}:${a.kind === 'habit' ? a.day : ''}`, a);
+  for (const a of sorted) if (a.kind !== 'card' && a.kind !== 'reps' && a.kind !== 'cigarette') last.set(`${a.kind}:${a.id}:${a.kind === 'habit' ? a.day : ''}`, a);
   const ops: StoreOp[] = [];
   // Lernkarten: jede Bewertung zählt, der Reihe nach (wie in der Lern-Sitzung)
   const reviewed = new Map<ID, Card>();
@@ -390,6 +397,9 @@ export function resolveWidgetActions(
   // Körpertraining: jeder Tipp ist ein Satz (bzw. zieht Wiederholungen wieder ab)
   const reps = sorted.filter((a) => a.kind === 'reps' && typeof a.amount === 'number').map((a) => ({ exerciseId: a.id, day: a.day, reps: a.amount!, at: a.at }));
   if (reps.length) ops.push(...resolveRepsEntries({ workouts: data.workouts ?? [], trainingPlan: data.trainingPlan ?? [] }, reps));
+  // Rauchen: jeder Tipp zählt, der Reihe nach
+  const smokes = sorted.filter((a) => a.kind === 'cigarette');
+  if (smokes.length) ops.push(...resolveCigaretteActions(data.cigarettes ?? [], smokes));
   for (const a of last.values()) {
     if (a.kind === 'task') {
       const task = data.tasks.find((t) => t.id === a.id);

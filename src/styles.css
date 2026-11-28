@@ -3536,3 +3536,100 @@ input.switch:checked { background: var(--brand); }
 .belong-expired { opacity: 0.6; }
 .belong-done { margin-top: 0.5rem; }
 .belong-done summary { color: var(--muted); font-size: var(--fs-small); padding: 0.4rem 0.25rem; }
+
+/* Rauchen (Zigaretten-Zähler) */
+:root { --smoke-bar: color-mix(in srgb, var(--text) 22%, transparent); }
+.smoke-top { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1rem; margin-bottom: 1rem; align-items: stretch; }
+.smoke-hero {
+  background: var(--hero-dark); color: var(--hero-text); border-radius: var(--r-l); padding: 1.3rem;
+  display: flex; align-items: center; gap: 1.3rem; position: relative; overflow: hidden;
+}
+.smoke-hero::after { content: ''; position: absolute; right: -60px; top: -80px; width: 220px; height: 220px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--brand) 22%, transparent), transparent 70%); pointer-events: none; }
+.smoke-hero-count { position: relative; width: 132px; height: 132px; flex: none; }
+.smoke-ring { width: 100%; height: 100%; }
+.smoke-hero-num { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.smoke-hero-num strong { font-family: var(--rounded); font-size: 2.9rem; font-weight: 800; line-height: 1; letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.smoke-hero-num > span { font-size: var(--fs-small); color: var(--hero-muted); margin-top: 2px; }
+.smoke-hero-side { display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; position: relative; z-index: 1; flex: 1; }
+.smoke-hero-label { font-size: var(--fs-label); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--brand); }
+.smoke-hero-since { font-size: var(--fs-card); }
+.smoke-hero-since strong { font-variant-numeric: tabular-nums; }
+.smoke-hero-meta { font-size: var(--fs-small); color: var(--hero-muted); font-variant-numeric: tabular-nums; }
+.smoke-hero-actions { display: flex; gap: 0.5rem; margin-top: 0.6rem; }
+.smoke-plus, .smoke-minus { border: 0; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; font-weight: 700; min-height: 44px; transition: transform 0.35s var(--spring), opacity 0.2s; }
+.smoke-plus { flex: 1; background: var(--brand); color: #fff; font-size: var(--fs-body); padding: 0 1.1rem; box-shadow: 0 10px 24px -10px color-mix(in srgb, var(--brand) 80%, transparent); }
+.smoke-minus { width: 44px; background: rgb(255 255 255 / 0.12); color: var(--hero-text); }
+.smoke-minus:disabled { opacity: 0.35; }
+.smoke-plus:active, .smoke-minus:active { transform: scale(0.92); }
+.smoke-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+.smoke-tiles .stat { padding: 0.85rem 1rem; }
+.smoke-tiles .stat-value { font-size: var(--fs-section); }
+.stat-hint.smoke-good { color: var(--brand); }
+.stat-hint.smoke-bad { color: #FF9500; }
+.smoke-gear { color: var(--text); }
+
+.smoke-bars { position: relative; display: flex; gap: 6px; height: 170px; align-items: stretch; padding-top: 14px; }
+.smoke-bars.dense { gap: 2px; }
+.smoke-bar { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.smoke-bar b { font-size: var(--fs-micro); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; height: 0; overflow: visible; transform: translateY(-14px); }
+.smoke-bar-col { flex: 1; width: 100%; max-width: 30px; display: flex; flex-direction: column; justify-content: flex-end; }
+.smoke-bar-col span { display: block; width: 100%; min-height: 3px; border-radius: 7px; transform-origin: bottom; animation: smoke-grow 0.7s var(--spring) both; }
+.smoke-bars.dense .smoke-bar-col span { border-radius: 3px; }
+.smoke-bar small { height: 16px; font-size: var(--fs-micro); color: var(--muted); font-weight: 600; }
+.smoke-bar.today small { color: var(--text); }
+.smoke-limit { position: absolute; left: 0; right: 0; border-top: 1.5px dashed color-mix(in srgb, #FF9500 70%, transparent); z-index: 1; pointer-events: none; }
+.smoke-limit em { position: absolute; right: 0; top: -1.2rem; font-style: normal; font-size: var(--fs-micro); font-weight: 600; color: #FF9500; }
+@keyframes smoke-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+
+.smoke-heat { display: grid; justify-content: start; grid-template-columns: auto repeat(var(--weeks), minmax(0, 24px)); grid-template-rows: repeat(7, auto); gap: 3px; }
+.smoke-heat-wd { font-size: var(--fs-micro); color: var(--muted); padding-right: 4px; line-height: 1; align-self: center; }
+.smoke-heat-cell, .smoke-heat-legend i { aspect-ratio: 1; border-radius: 4px; background: color-mix(in srgb, #FF9500 calc(var(--lv) * 100%), var(--fill)); }
+.smoke-heat-cell.today { outline: 2px solid var(--text); outline-offset: -1px; }
+.smoke-heat-cell.future { background: transparent; }
+.smoke-heat-legend { display: flex; align-items: center; gap: 4px; justify-content: flex-end; }
+.smoke-heat-legend i { width: 11px; display: inline-block; }
+
+.smoke-lead { margin: 0; font-size: var(--fs-body); }
+.smoke-hours { display: flex; align-items: flex-end; gap: 2px; height: 70px; }
+.smoke-hours span { flex: 1; border-radius: 3px 3px 1px 1px; background: var(--smoke-bar); transition: height 0.6s var(--spring); }
+.smoke-hours span.peak { background: #FF9500; }
+.smoke-hours-axis { display: flex; justify-content: space-between; margin-top: -0.4rem; }
+.smoke-weekdays { display: flex; flex-direction: column; gap: 5px; }
+.smoke-weekdays > div { display: grid; grid-template-columns: 1.8rem 1fr 2rem; gap: 0.5rem; align-items: center; }
+.smoke-weekdays > div > :last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.smoke-wd-track { height: 8px; border-radius: 999px; background: var(--fill); overflow: hidden; }
+.smoke-wd-track span { display: block; height: 100%; border-radius: 999px; background: var(--smoke-bar); }
+.smoke-weekdays .top .smoke-wd-track span { background: #FF9500; }
+
+.smoke-nic-wrap { position: relative; }
+.smoke-nic { width: 100%; height: 80px; display: block; }
+.smoke-nic-dot { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; background: #FF9500; box-shadow: 0 0 0 4px color-mix(in srgb, #FF9500 25%, transparent); }
+
+.smoke-miles { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.smoke-miles li { display: flex; gap: 0.75rem; position: relative; padding-bottom: 0.9rem; }
+.smoke-miles li:not(:last-child)::before { content: ''; position: absolute; left: 10px; top: 24px; bottom: 2px; width: 2px; border-radius: 2px; background: var(--fill); }
+.smoke-miles li.done:not(:last-child)::before { background: var(--brand); }
+.smoke-miles li > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.smoke-miles li strong { font-size: var(--fs-body); }
+.smoke-miles li span { font-size: var(--fs-small); color: var(--muted); }
+.smoke-miles li:not(.done):not(.current) { opacity: 0.55; }
+.smoke-mile-dot { width: 22px; height: 22px; flex: none; border-radius: 50%; background: var(--fill); position: relative; }
+.smoke-miles li.done .smoke-mile-dot { background: var(--brand); }
+.smoke-miles li.done .smoke-mile-dot::after { content: ''; position: absolute; left: 7.5px; top: 4px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2.4px 2.4px 0; transform: rotate(45deg); }
+.smoke-miles li.current .smoke-mile-dot { background: conic-gradient(var(--brand) var(--p, 0deg), var(--fill) 0); }
+.smoke-miles li.current .smoke-mile-dot::after { content: ''; position: absolute; inset: 5px; border-radius: 50%; background: var(--card); }
+.smoke-mile-bar { display: block; height: 5px; border-radius: 999px; background: var(--fill); overflow: hidden; margin-top: 4px; }
+.smoke-mile-bar span { display: block; height: 100%; background: var(--brand); border-radius: 999px; }
+
+.smoke-fact { margin: 0; font-size: var(--fs-card); line-height: 1.4; font-weight: 500; min-height: 3.6em; }
+.smoke-dots { display: flex; gap: 5px; }
+.smoke-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--fill); transition: width 0.3s var(--spring), background 0.3s; }
+.smoke-dots i.on { width: 16px; border-radius: 999px; background: var(--text); }
+.smoke-time { font-family: var(--rounded); font-weight: 700; font-variant-numeric: tabular-nums; min-width: 3.2rem; }
+
+@media (max-width: 800px) {
+  .smoke-top { grid-template-columns: 1fr; }
+  .smoke-hero { padding: 1.1rem; gap: 1rem; }
+  .smoke-hero-count { width: 116px; height: 116px; }
+  .smoke-hero-num strong { font-size: 2.5rem; }
+}

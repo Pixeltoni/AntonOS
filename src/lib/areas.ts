@@ -15,6 +15,7 @@ import { formatGrade, summary } from './grades';
 import { weekPrompt } from './weekplan';
 import type { PetMood } from './pet';
 import { belongingsHint, loanStatus } from './belongings';
+import { smokingHint, smokingSettings } from './smoking';
 
 /** Feste Farbe je Bereich (wie die Kategorien in Apple Health) */
 export const AREA_COLORS: Record<string, string> = {
@@ -119,6 +120,9 @@ export function areaHints(data: Data, t: DateStr, now: Date, extras: HintExtras 
 
   const belongings = belongingsHint(data.loans ?? [], data.warranties ?? [], t);
   if (belongings) hints.sachen = belongings;
+
+  const smoking = smokingHint(data.cigarettes ?? [], t, smokingSettings(data.settings.smoking));
+  if (smoking) hints.rauchen = smoking;
 
   const shopping = data.shopping.filter((s) => !s.done).length;
   if (shopping) hints.einkauf = `${shopping} auf der Liste`;

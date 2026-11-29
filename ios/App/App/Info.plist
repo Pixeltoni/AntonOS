@@ -61,7 +61,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Daywerk nutzt die Kamera, wenn du ein Foto aufnehmen und hinzufügen möchtest.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Daywerk braucht Zugriff auf deine Fotos, wenn du ein Bild hinzufügen möchtest.</string>
+	<string>Daywerk zeigt die Fotos eines Tages in deinem Tagebuch und nutzt Bilder, die du hinzufügen möchtest. Die Fotos bleiben auf deinem iPhone.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Daywerk nutzt das Mikrofon für die Spracheingabe der Assistentin.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

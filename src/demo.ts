@@ -173,6 +173,10 @@ export function demoData(): Data {
       { id: 'demo-mo2', date: addDays(t, -2), mood: 4, note: 'Lauf am Morgen 🏃', sleep: 7.5 },
       { id: 'demo-mo3', date: addDays(t, -1), mood: 5, note: 'Übungsblatt geschafft', sleep: 8 },
     ],
+    journal: [
+      { id: 'demo-j1', date: addDays(t, -1), text: '', photos: [], weather: { code: 2, max: 9, min: 3 }, places: ['Bibliothek'] },
+      { id: 'demo-j2', date: addDays(t, -2), text: '', photos: [], weather: { code: 61, max: 7, min: 4 }, starred: true },
+    ],
     shopping: [
       { id: 'demo-sh1', name: 'Hafermilch', amount: '2', aisle: 'kuehl', done: false, added: t },
       { id: 'demo-sh2', name: 'Bananen', amount: '', aisle: 'obst', done: false, added: t },

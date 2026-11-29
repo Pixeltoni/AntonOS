@@ -4,6 +4,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { alreadyDelivered, noticeId, type PlannedNotice } from './schedule';
 import type { NativeAlarm } from './alarm';
 import type { CalendarOp, NativeCalendar, NativeEvent, OpResult } from './ioscal';
+import type { DayPhoto } from './journal';
 
 /** Läuft Daywerk gerade als echte App aus dem App Store bzw. TestFlight? */
 export const isNativeApp = (): boolean => Capacitor.isNativePlatform();
@@ -272,6 +273,11 @@ interface AntonExtrasPlugin {
   calendarEvents(opts: { from: string; to: string; calendars: string[] }): Promise<{ events: NativeEvent[]; missing: string[] }>;
   /** Mehrere Änderungen, gemeinsam gespeichert; je Änderung ein Ergebnis */
   calendarApply(opts: { ops: CalendarOp[] }): Promise<{ results: OpResult[] }>;
+  /** Fotomediathek fürs Tagebuch (lib/journal.ts) */
+  photosStatus(opts: { ask: boolean }): Promise<{ state: NativePermission }>;
+  photosOfDay(opts: { date: string }): Promise<{ photos: DayPhoto[] }>;
+  /** Verkleinerte Bilder als JPEG in Base64 */
+  photoThumbs(opts: { ids: string[]; size: number }): Promise<{ thumbs: { id: string; data: string }[] }>;
   addListener(event: 'intent' | 'calendarChanged', fn: () => void): Promise<PluginListenerHandle>;
 }
 

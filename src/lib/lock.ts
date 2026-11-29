@@ -5,11 +5,12 @@ export const LOCKABLE: { path: string; label: string }[] = [
   { path: 'finanzen', label: 'Finanzen' },
   { path: 'abos', label: 'Abos & Verträge' },
   { path: 'rueckblick', label: 'Rückblick & Stimmung' },
+  { path: 'tagebuch', label: 'Tagebuch' },
   { path: 'notizen', label: 'Notizen' },
   { path: 'menschen', label: 'Menschen' },
 ];
 
-export const defaultLock = (): LockSettings => ({ enabled: false, pages: ['finanzen', 'abos', 'rueckblick'] });
+export const defaultLock = (): LockSettings => ({ enabled: false, pages: ['finanzen', 'abos', 'rueckblick', 'tagebuch'] });
 
 /** Ist diese Seite gesperrt (solange nicht entsperrt)? */
 export const isLockedPage = (lock: LockSettings | undefined, page: string) => !!lock?.enabled && lock.pages.includes(page);

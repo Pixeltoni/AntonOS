@@ -5,6 +5,9 @@ import { formatDate, relativeLabel, today } from '../lib/dates';
 import { isDue, review, START_EASE, type Rating } from '../lib/srs';
 import { CourseBadge, CourseSelect, Empty, PageHeader } from '../components/ui';
 import { AddButton, Sheet } from '../components/sheet';
+import { SlideCardsSheet } from '../components/slidecards';
+import { Icon } from '../components/icons';
+import { WandSparkles } from 'lucide-react';
 
 const RATINGS: { rating: Rating; label: string; key: string; color: string }[] = [
   { rating: 'nochmal', label: 'Nochmal', key: '1', color: '#FF3B30' },
@@ -130,6 +133,7 @@ export function Flashcards({ courseId }: { courseId: ID | null }) {
   const [deck, setDeck] = useState<ID | 'alle' | 'ohne'>(courseId ?? 'alle');
   const [session, setSession] = useState<Card[] | null>(null);
   const [adding, setAdding] = useState(false);
+  const [fromSlides, setFromSlides] = useState(false);
   const [query, setQuery] = useState('');
   const t = today();
   useEffect(() => setDeck(courseId ?? 'alle'), [courseId]);
@@ -158,12 +162,15 @@ export function Flashcards({ courseId }: { courseId: ID | null }) {
         actions={
           <>
             <button className="primary" disabled={allDue.length === 0} onClick={() => start(allDue)}>Alle lernen</button>
+            <button type="button" className="slide-open" onClick={() => setFromSlides(true)} title="Lernkarten, Zusammenfassung und Probeklausur aus Folien erstellen">
+              <Icon icon={WandSparkles} size={16} /> Aus Folien
+            </button>
             <AddButton label="Neue Karte" onClick={() => setAdding(true)} />
           </>
         }
       />
       {decks.length === 0 && data.cards.length === 0 ? (
-        <Empty>Noch keine Karten. Tippe auf + oder wandle in den Notizen Text mit 🧠 in Karten um.</Empty>
+        <Empty>Noch keine Karten. Tippe auf +, lass sie mit „Aus Folien“ aus einem PDF erstellen oder wandle in den Notizen Text mit 🧠 in Karten um.</Empty>
       ) : (
         <div className="decks">
           {decks.map((d) => {
@@ -216,6 +223,7 @@ export function Flashcards({ courseId }: { courseId: ID | null }) {
           </ul>
         )}
       </section>
+      {fromSlides && <SlideCardsSheet courseId={deck !== 'alle' && deck !== 'ohne' ? deck : null} onClose={() => setFromSlides(false)} />}
       {adding && <NewCardSheet courseId={deck !== 'alle' && deck !== 'ohne' ? deck : null} onClose={() => setAdding(false)} />}
     </>
   );

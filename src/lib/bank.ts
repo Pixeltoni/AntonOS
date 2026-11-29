@@ -2,7 +2,7 @@
  * Konto automatisch: Umsätze vom Bankkonto (Enable Banking, über die Supabase-Funktion „bank“)
  * in Buchungen verwandeln. Laden und Oberfläche in components/bank.tsx.
  */
-import type { BankSettings, DateStr, Transaction, TxType } from '../types';
+import type { BankAccountLink, BankSettings, DateStr, Transaction, TxType } from '../types';
 import { addDays } from './dates';
 
 /** So kommt ein Umsatz von der Funktion (Auszug aus der Enable-Banking-Antwort) */
@@ -171,10 +171,13 @@ export function pruneSeen(seen: Record<string, DateStr>, on: DateStr): Record<st
   return Object.fromEntries(Object.entries(seen).filter(([, d]) => d >= limit));
 }
 
-/** Ab wann abholen: einige Tage vor dem letzten Abruf (Banken buchen nach), nie vor dem Start */
-export function fetchFrom(acc: { since: DateStr; lastSync?: string }, on: DateStr): DateStr {
+/**
+ * Ab wann abholen: einige Tage vor dem letzten Abruf (Banken buchen nach), nie vor dem Start.
+ * War der letzte Abruf unvollständig, wieder ab dessen Beginn, damit nichts verloren geht.
+ */
+export function fetchFrom(acc: { since: DateStr; lastSync?: string; resumeFrom?: DateStr }, on: DateStr): DateStr {
   const last = acc.lastSync ? acc.lastSync.slice(0, 10) : null;
-  const from = last ? addDays(last, -7) : acc.since;
+  const from = acc.resumeFrom ?? (last ? addDays(last, -7) : acc.since);
   const floor = addDays(on, -90);
   const start = from < acc.since ? acc.since : from;
   return start < floor ? floor : start;
@@ -187,6 +190,62 @@ export function dueForSync(bank: BankSettings | undefined, now: number): boolean
   const active = bank?.accounts.filter((a) => a.enabled) ?? [];
   return active.some((a) => !a.lastSync || now - Date.parse(a.lastSync) >= AUTO_SYNC_MS);
 }
+
+/* ---------- Konten verbinden ---------- */
+
+/** Ein Konto, wie die Funktion es nach dem Verbinden meldet */
+export interface BankKonto {
+  uid: string;
+  iban: string;
+  name: string;
+  waehrung: string;
+  /** identification_hash: gleich über alle Verbindungen zum selben Konto */
+  hash?: string;
+}
+
+export interface BankVerbindung {
+  id: string;
+  bank: string;
+  gueltig_bis: string | null;
+  konten: BankKonto[];
+}
+
+const ibanKey = (iban: string) => iban.replace(/\s+/g, '').toUpperCase();
+
+/** Dasselbe Konto? Beim Neu-Verbinden vergibt die Bank eine neue uid, Hash und IBAN bleiben. */
+export function sameAccount(a: Pick<BankAccountLink, 'uid' | 'iban' | 'hash'>, k: BankKonto): boolean {
+  if (a.uid === k.uid) return true;
+  if (a.hash && k.hash) return a.hash === k.hash;
+  return !!k.iban && ibanKey(a.iban) === ibanKey(k.iban);
+}
+
+/**
+ * Konten einer Verbindung übernehmen: Bekannte Konten (auch aus einer älteren Verbindung)
+ * ziehen um und behalten Einstellungen und feste Kennung, neue kommen aktiv ab Monatsanfang dazu.
+ */
+export function linkAccounts(bank: BankSettings | undefined, v: Pick<BankVerbindung, 'id' | 'konten'>, on: DateStr): BankSettings {
+  const base = bank ?? { accounts: [], seen: {} };
+  const taken = new Set<BankKonto>();
+  const accounts = base.accounts.map((a) => {
+    const k = v.konten.find((x) => !taken.has(x) && sameAccount(a, x));
+    if (!k) return a;
+    taken.add(k);
+    const moved: BankAccountLink = { ...a, uid: k.uid, connection: v.id, key: a.key ?? a.uid, iban: k.iban || a.iban };
+    if (k.hash) moved.hash = k.hash;
+    if (moved.key === moved.uid) delete moved.key;
+    return moved;
+  });
+  const since = `${on.slice(0, 7)}-01`;
+  const fresh = v.konten
+    .filter((k) => !taken.has(k))
+    .map((k): BankAccountLink => ({
+      uid: k.uid, connection: v.id, label: k.name, iban: k.iban, account: 'Girokonto', enabled: true, since, ...(k.hash ? { hash: k.hash } : {}),
+    }));
+  return { ...base, accounts: [...accounts, ...fresh] };
+}
+
+/** Vorsilbe der Umsatz-Kennungen eines Kontos (bleibt beim Neu-Verbinden gleich) */
+export const accountKey = (a: Pick<BankAccountLink, 'uid' | 'key'>) => a.key ?? a.uid;
 
 /** „DE12 3456 … 7890“ */
 export function maskIban(iban: string): string {
@@ -237,6 +296,7 @@ const ERRORS: Record<string, string> = {
   abgelaufen: 'Der Zugriff auf dein Konto ist abgelaufen. Verbinde die Bank neu.',
   zu_oft: 'Die Bank lässt gerade keine weiteren Abrufe zu. Später klappt es wieder.',
   abgebrochen: 'Die Verbindung wurde bei der Bank abgebrochen.',
+  unvollstaendig: 'Die Bank hat nicht alle Umsätze auf einmal geliefert. Setz „Ab“ näher an heute und ruf noch mal ab.',
   ungueltig: 'Die Bank hat die Anfrage abgelehnt.',
   dienst: 'Enable Banking ist gerade nicht erreichbar. Versuch es später noch mal.',
 };

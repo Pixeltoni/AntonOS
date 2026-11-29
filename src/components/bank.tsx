@@ -10,8 +10,8 @@ import { formatDate, today } from '../lib/dates';
 import { formatMoney } from '../lib/life';
 import { isNativeApp } from '../lib/native';
 import {
-  bankError, daysLeft, dueForSync, fetchFrom, importBankTxs, maskIban, newState, normalizeBankTx, parseBankReturn, pruneSeen,
-  type BankTx, type RawBankTx,
+  accountKey, bankError, daysLeft, dueForSync, fetchFrom, importBankTxs, linkAccounts, maskIban, newState, normalizeBankTx, parseBankReturn, pruneSeen, sameAccount,
+  type BankKonto, type BankTx, type BankVerbindung, type RawBankTx,
 } from '../lib/bank';
 import { useStore } from '../store';
 import type { BankAccountLink, BankSettings, Data } from '../types';
@@ -23,20 +23,6 @@ import { Empty } from './ui';
 /** Bei Enable Banking eingetragene Rücksprungadresse (leitet in die App bzw. Web-App weiter) */
 export const BANK_REDIRECT = 'https://pixeltoni.github.io/AntonOS/bank.html';
 const STATE_KEY = 'antonos:bank-state';
-
-export interface BankKonto {
-  uid: string;
-  iban: string;
-  name: string;
-  waehrung: string;
-}
-
-export interface BankVerbindung {
-  id: string;
-  bank: string;
-  gueltig_bis: string | null;
-  konten: BankKonto[];
-}
 
 class BankCallError extends Error {
   constructor(public code: string | undefined, message: string) {
@@ -79,13 +65,15 @@ async function syncBank(getData: () => Data, mutate: (fn: (d: Data) => Data) => 
   const accounts = (getData().settings.bank?.accounts ?? []).filter((a) => a.enabled && (!opts.only || a.uid === opts.only));
   for (const acc of accounts) {
     try {
-      const r = await callBank<{ umsaetze: RawBankTx[]; saldo: { betrag: number; datum: string | null } | null }>('umsaetze', {
+      const from = fetchFrom(acc, today());
+      const r = await callBank<{ umsaetze: RawBankTx[]; saldo: { betrag: number; datum: string | null } | null; vollstaendig?: boolean }>('umsaetze', {
         verbindung: acc.connection,
         konto: acc.uid,
-        ab: fetchFrom(acc, today()),
+        ab: from,
         anwesend: opts.present,
       });
-      const txs = r.umsaetze.map((raw) => normalizeBankTx(raw, acc.uid)).filter((t): t is BankTx => t !== null);
+      const complete = r.vollstaendig !== false;
+      const txs = r.umsaetze.map((raw) => normalizeBankTx(raw, accountKey(acc))).filter((t): t is BankTx => t !== null);
       const now = new Date().toISOString();
       const before = getData();
       const preview = importBankTxs(txs, before.transactions, { account: acc.account, since: acc.since, seen: before.settings.bank?.seen ?? {} });
@@ -109,12 +97,19 @@ async function syncBank(getData: () => Data, mutate: (fn: (d: Data) => Data) => 
           settings: {
             ...d.settings,
             bank: {
-              accounts: bank.accounts.map((a) => (a.uid === acc.uid ? { ...a, lastSync: now, balance } : a)),
+              accounts: bank.accounts.map((a) => {
+                if (a.uid !== acc.uid) return a;
+                // Unvollständig: beim nächsten Abruf wieder ab demselben Tag, damit nichts verloren geht
+                const next: BankAccountLink = { ...a, lastSync: now, balance, resumeFrom: complete ? undefined : a.resumeFrom ?? from };
+                if (!next.resumeFrom) delete next.resumeFrom;
+                return next;
+              }),
               seen: pruneSeen({ ...bank.seen, ...imp.seen }, today()),
             },
           },
         };
       });
+      if (!complete) result.errors.push(`${acc.label}: ${bankError('unvollstaendig')}`);
     } catch (e) {
       result.errors.push(`${acc.label}: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -183,18 +178,6 @@ function readState(): string | null {
   }
 }
 
-/** Neue Verbindung als Konten in den Einstellungen anlegen (aktiv, ab Monatsanfang) */
-function addAccounts(bank: BankSettings | undefined, v: BankVerbindung): BankSettings {
-  const base = bank ?? emptyBank();
-  const since = `${today().slice(0, 7)}-01`;
-  const fresh: BankAccountLink[] = v.konten
-    .filter((k) => !base.accounts.some((a) => a.uid === k.uid))
-    .map((k) => ({ uid: k.uid, connection: v.id, label: k.name, iban: k.iban, account: 'Girokonto', enabled: true, since }));
-  // Gleiche Konten aus einer älteren Verbindung zeigen jetzt auf die neue
-  const moved = base.accounts.map((a) => (v.konten.some((k) => k.uid === a.uid) ? { ...a, connection: v.id } : a));
-  return { ...base, accounts: [...moved, ...fresh] };
-}
-
 /** In der Shell: nimmt den Rücksprung von der Bank an (Web: ?bank_code=…, App: antonos://bank?code=…) */
 export function useBankReturn() {
   const { data, updateSettings } = useStore();
@@ -222,7 +205,7 @@ export function useBankReturn() {
       done.current.add(back.code);
       try {
         const r = await callBank<{ verbindung: BankVerbindung }>('abschluss', { code: back.code });
-        updateSettings({ bank: addAccounts(bankRef.current, r.verbindung) });
+        updateSettings({ bank: linkAccounts(bankRef.current, r.verbindung, today()) });
         try {
           localStorage.removeItem(STATE_KEY);
         } catch {
@@ -411,13 +394,18 @@ export function BankPanel() {
       )}
       {list?.map((v) => {
         const left = daysLeft(v.gueltig_bis, now);
+        // Schon über eine neuere Verbindung zur selben Bank verbunden
+        const movedOn = (k: BankKonto) => !bank.accounts.some((a) => a.uid === k.uid) && bank.accounts.some((a) => a.connection !== v.id && sameAccount(a, k));
+        const replaced = v.konten.length > 0 && v.konten.every(movedOn);
         return (
           <section key={v.id} className="bank-conn">
             <div className="bank-conn-head">
               <strong className="grow">{v.bank}</strong>
               <button type="button" className="link" onClick={() => void disconnect(v)}>Trennen</button>
             </div>
-            {left !== null && (
+            {replaced ? (
+              <p className="small muted">Ersetzt durch die neue Verbindung – diese kannst du trennen.</p>
+            ) : left !== null && (
               <p className={`small ${left < 14 ? 'bank-warn' : 'muted'}`}>
                 {left < 0 ? 'Zugriff abgelaufen – bitte neu verbinden.' : left < 14 ? `Zugriff endet in ${left} ${left === 1 ? 'Tag' : 'Tagen'} – dann neu verbinden.` : `Zugriff bis ${formatDate(v.gueltig_bis!.slice(0, 10))}`}
               </p>
@@ -425,6 +413,7 @@ export function BankPanel() {
             <ul className="bank-accounts">
               {v.konten.map((k) => {
                 const acc = bank.accounts.find((a) => a.uid === k.uid);
+                const elsewhere = movedOn(k);
                 return (
                   <li key={k.uid}>
                     <div className="bank-acc-head">
@@ -432,17 +421,21 @@ export function BankPanel() {
                         <span className="task-title">{acc?.label || k.name}</span>
                         <span className="muted small">{maskIban(k.iban)}</span>
                       </span>
-                      <input
-                        type="checkbox"
-                        className="switch"
-                        checked={!!acc?.enabled}
-                        aria-label={`Umsätze von ${k.name} abholen`}
-                        onChange={(e) =>
-                          acc
-                            ? setAccount(k.uid, { enabled: e.target.checked })
-                            : updateSettings({ bank: addAccounts(bank, { ...v, konten: [k] }) })
-                        }
-                      />
+                      {elsewhere ? (
+                        <span className="muted small">Läuft über die neue Verbindung</span>
+                      ) : (
+                        <input
+                          type="checkbox"
+                          className="switch"
+                          checked={!!acc?.enabled}
+                          aria-label={`Umsätze von ${k.name} abholen`}
+                          onChange={(e) =>
+                            acc
+                              ? setAccount(k.uid, { enabled: e.target.checked })
+                              : updateSettings({ bank: linkAccounts(bank, { ...v, konten: [k] }, today()) })
+                          }
+                        />
+                      )}
                     </div>
                     {acc?.enabled && (
                       <div className="bank-acc-meta">

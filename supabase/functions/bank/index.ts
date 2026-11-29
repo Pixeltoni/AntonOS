@@ -13,7 +13,7 @@ const ORIGINS = [/^https:\/\/pixeltoni\.github\.io$/, /^http:\/\/localhost(:\d+)
 const REDIRECTS = ['https://pixeltoni.github.io/AntonOS/bank.html'];
 const COUNTRY = 'DE';
 const MAX_DAYS = 180;
-const MAX_PAGES = 10;
+const MAX_PAGES = 25;
 
 function cors(origin: string | null): Record<string, string> {
   const allowed = origin !== null && ORIGINS.some((o) => o.test(origin)) ? origin : 'https://pixeltoni.github.io';
@@ -121,13 +121,17 @@ interface SessionAccount {
   product?: string;
   details?: string;
   currency?: string;
+  /** Gleich über alle Verbindungen zum selben Konto (die uid wechselt beim Neu-Verbinden) */
+  identification_hash?: string;
 }
 
+/** Gleich halten mit BankKonto in src/lib/bank.ts */
 interface Konto {
   uid: string;
   iban: string;
   name: string;
   waehrung: string;
+  hash?: string;
 }
 
 const kontoAus = (a: SessionAccount): Konto => ({
@@ -135,6 +139,7 @@ const kontoAus = (a: SessionAccount): Konto => ({
   iban: a.account_id?.iban ?? '',
   name: a.name || a.product || a.details || 'Konto',
   waehrung: a.currency ?? 'EUR',
+  ...(a.identification_hash ? { hash: a.identification_hash } : {}),
 });
 
 /** Nur die Felder, die die App braucht (gleich halten mit RawBankTx in src/lib/bank.ts) */
@@ -234,7 +239,9 @@ async function handle(ctx: Ctx, body: Record<string, unknown>): Promise<unknown>
       const psu = body.anwesend === true ? ctx.psu : {};
       const umsaetze: unknown[] = [];
       let key: string | undefined;
-      for (let page = 0; page < MAX_PAGES; page++) {
+      // Höchstens MAX_PAGES Seiten und 100 s, damit die Antwort unter dem 150-s-Limit bleibt
+      const until = Date.now() + 100_000;
+      for (let page = 0; page < MAX_PAGES && (page === 0 || Date.now() < until); page++) {
         const q = new URLSearchParams({ date_from: from });
         if (key) q.set('continuation_key', key);
         const r = await bankApi<{ transactions?: Record<string, unknown>[]; continuation_key?: string }>(ctx.jwt, `/accounts/${encodeURIComponent(uid)}/transactions?${q}`, { psu });
@@ -242,6 +249,8 @@ async function handle(ctx: Ctx, body: Record<string, unknown>): Promise<unknown>
         key = r.continuation_key || undefined;
         if (!key) break;
       }
+      // Noch ein Schlüssel nach der letzten Seite: nicht alles da, die App holt dann wieder ab demselben Tag
+      const vollstaendig = !key;
       let saldo: { betrag: number; datum: string | null } | null = null;
       try {
         const b = await bankApi<{ balances?: { balance_amount?: { amount?: string }; balance_type?: string; reference_date?: string }[] }>(ctx.jwt, `/accounts/${encodeURIComponent(uid)}/balances`, { psu });
@@ -256,7 +265,7 @@ async function handle(ctx: Ctx, body: Record<string, unknown>): Promise<unknown>
       } catch {
         // Kontostand ist nett, aber nicht nötig
       }
-      return { umsaetze, saldo };
+      return { umsaetze, saldo, vollstaendig };
     }
     case 'trennen': {
       const v = await verbindung(ctx, body.verbindung);

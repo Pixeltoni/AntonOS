@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Transaction } from '../types';
 import {
-  bankError, bankTxId, daysLeft, describe as describeTx, dueForSync, fetchFrom, guessCategory, importBankTxs, maskIban, normalizeBankTx, parseBankReturn, pruneSeen,
-  type BankTx, type RawBankTx,
+  accountKey, bankError, bankTxId, daysLeft, describe as describeTx, dueForSync, fetchFrom, guessCategory, importBankTxs, linkAccounts, maskIban, normalizeBankTx, parseBankReturn,
+  pruneSeen, sameAccount, type BankTx, type RawBankTx,
 } from './bank';
 
 const raw = (over: Partial<RawBankTx> = {}): RawBankTx => ({
@@ -99,6 +99,11 @@ describe('Abruf', () => {
     expect(fetchFrom({ since: '2026-01-01' }, '2026-11-29')).toBe('2026-08-31');
   });
 
+  it('holt nach einem unvollständigen Abruf wieder ab demselben Tag', () => {
+    expect(fetchFrom({ since: '2026-11-01', lastSync: '2026-11-28T10:00:00Z', resumeFrom: '2026-11-05' }, '2026-11-29')).toBe('2026-11-05');
+    expect(fetchFrom({ since: '2026-11-10', lastSync: '2026-11-28T10:00:00Z', resumeFrom: '2026-11-05' }, '2026-11-29')).toBe('2026-11-10');
+  });
+
   it('ruft automatisch höchstens alle 6 Stunden ab', () => {
     const acc = { uid: 'K1', connection: 'v', label: 'Giro', iban: '', account: 'Girokonto', enabled: true, since: '2026-11-01' };
     const now = Date.parse('2026-11-29T12:00:00Z');
@@ -111,6 +116,47 @@ describe('Abruf', () => {
 
   it('vergisst verarbeitete Umsätze nach 120 Tagen', () => {
     expect(pruneSeen({ a: '2026-11-01', b: '2026-07-01' }, '2026-11-29')).toEqual({ a: '2026-11-01' });
+  });
+});
+
+describe('Konten verbinden', () => {
+  const konto = (uid: string, iban = 'DE12 3456 7890 1234 5678 90', hash?: string) => ({ uid, iban, name: 'Girokonto', waehrung: 'EUR', ...(hash ? { hash } : {}) });
+
+  it('legt neue Konten aktiv ab Monatsanfang an', () => {
+    const r = linkAccounts(undefined, { id: 'v1', konten: [konto('K1', 'DE11', 'h1')] }, '2026-11-29');
+    expect(r.accounts).toEqual([{ uid: 'K1', connection: 'v1', label: 'Girokonto', iban: 'DE11', account: 'Girokonto', enabled: true, since: '2026-11-01', hash: 'h1' }]);
+  });
+
+  it('erkennt beim Neu-Verbinden dasselbe Konto und behält die Kennung der Umsätze', () => {
+    const first = linkAccounts(undefined, { id: 'v1', konten: [konto('K1')] }, '2026-11-29');
+    const tuned = { ...first, accounts: [{ ...first.accounts[0], account: 'Bank', lastSync: '2026-11-29T08:00:00Z' }], seen: { 'K1:a': '2026-11-20' } };
+    const again = linkAccounts(tuned, { id: 'v2', konten: [konto('K9', 'DE12345678901234567890')] }, '2027-02-27');
+    expect(again.accounts).toHaveLength(1);
+    expect(again.accounts[0]).toMatchObject({ uid: 'K9', key: 'K1', connection: 'v2', account: 'Bank', since: '2026-11-01', lastSync: '2026-11-29T08:00:00Z' });
+    expect(accountKey(again.accounts[0])).toBe('K1');
+    expect(again.seen).toEqual({ 'K1:a': '2026-11-20' });
+    // Ein drittes Mal: die feste Kennung bleibt die erste
+    expect(accountKey(linkAccounts(again, { id: 'v3', konten: [konto('K10')] }, '2027-05-01').accounts[0])).toBe('K1');
+  });
+
+  it('vergleicht lieber über den Hash als über die IBAN', () => {
+    const a = { uid: 'K1', iban: 'DE11', hash: 'h1' };
+    expect(sameAccount(a, konto('K2', '', 'h1'))).toBe(true);
+    expect(sameAccount(a, konto('K2', 'DE11', 'h2'))).toBe(false);
+    expect(sameAccount({ uid: 'K1', iban: 'de 11' }, konto('K2', 'DE11', 'h2'))).toBe(true);
+    expect(sameAccount({ uid: 'K1', iban: '' }, konto('K2', ''))).toBe(false);
+    expect(sameAccount({ uid: 'K1', iban: '' }, konto('K1', ''))).toBe(true);
+  });
+
+  it('ordnet zwei Konten derselben Bank nicht demselben Eintrag zu', () => {
+    const first = linkAccounts(undefined, { id: 'v1', konten: [konto('K1', 'DE11'), konto('K2', 'DE22')] }, '2026-11-29');
+    const again = linkAccounts(first, { id: 'v2', konten: [konto('K8', 'DE22'), konto('K9', 'DE11'), konto('K7', 'DE33')] }, '2026-12-02');
+    expect(again.accounts.map((a) => [a.uid, accountKey(a), a.connection])).toEqual([
+      ['K9', 'K1', 'v2'],
+      ['K8', 'K2', 'v2'],
+      ['K7', 'K7', 'v2'],
+    ]);
+    expect(again.accounts[2].since).toBe('2026-12-01');
   });
 });
 

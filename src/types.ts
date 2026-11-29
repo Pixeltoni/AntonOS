@@ -1069,8 +1069,12 @@ export interface BankSettings {
 
 /** Ein Bankkonto, dessen Umsätze Daywerk abholt */
 export interface BankAccountLink {
-  /** Kennung des Kontos bei Enable Banking */
+  /** Kennung des Kontos bei Enable Banking (wechselt beim Neu-Verbinden) */
   uid: string;
+  /** Feste Kennung für die Umsätze (erste uid), bleibt beim Neu-Verbinden gleich */
+  key?: string;
+  /** Kontokennung der Bank (identification_hash), gleich über alle Verbindungen */
+  hash?: string;
   /** Verbindung (Zeile in bank_verbindungen) */
   connection: string;
   label: string;
@@ -1082,6 +1086,8 @@ export interface BankAccountLink {
   since: DateStr;
   /** Letzter Abruf (ISO-Zeit) */
   lastSync?: string;
+  /** Letzter Abruf war unvollständig: beim nächsten Mal wieder ab diesem Tag holen */
+  resumeFrom?: DateStr;
   /** Kontostand laut Bank beim letzten Abruf */
   balance?: { amount: number; date: DateStr };
 }

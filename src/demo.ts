@@ -200,6 +200,22 @@ export function demoData(): Data {
       { id: 'demo-me2', date: addDays(t, 1), slot: 'mittag', recipeId: null, title: 'Mensa' },
       { id: 'demo-me3', date: addDays(t, 2), slot: 'abend', recipeId: 'demo-rz2', title: '' },
     ],
+    foods: [
+      { id: 'demo-fd1', name: 'Skyr Natur', brand: 'Milbona', barcode: '', per100: { kcal: 63, protein: 11, carbs: 4, fat: 0.2 }, unit: 'g', portion: 150, pack: 500, image: '', favorite: true },
+      { id: 'demo-fd2', name: 'Proteinriegel Erdnuss', brand: '', barcode: '', per100: { kcal: 390, protein: 33, carbs: 32, fat: 13 }, unit: 'g', portion: 45, pack: 45, image: '' },
+    ],
+    foodLog: [
+      { id: 'demo-fl1', date: t, slot: 'fruehstueck', name: 'Haferflocken', amount: 60, unit: 'g', foodId: null, recipeId: null, kcal: 223, protein: 8.1, carbs: 35.4, fat: 4.2 },
+      { id: 'demo-fl2', date: t, slot: 'fruehstueck', name: 'Skyr Natur (Milbona)', amount: 150, unit: 'g', foodId: 'demo-fd1', recipeId: null, kcal: 95, protein: 16.5, carbs: 6, fat: 0.3 },
+      { id: 'demo-fl3', date: t, slot: 'mittag', name: 'Mensa: Hähnchen mit Reis', amount: 1, unit: 'Portion', foodId: null, recipeId: null, kcal: 720, protein: 42, carbs: 85, fat: 18 },
+      { id: 'demo-fl4', date: addDays(t, -1), slot: 'mittag', name: 'Pasta Arrabbiata', amount: 1, unit: 'Portion', foodId: null, recipeId: 'demo-rz2', kcal: 610, protein: 17, carbs: 98, fat: 13 },
+      { id: 'demo-fl5', date: addDays(t, -1), slot: 'snack', name: 'Proteinriegel Erdnuss', amount: 45, unit: 'g', foodId: 'demo-fd2', recipeId: null, kcal: 176, protein: 14.9, carbs: 14.4, fat: 5.9 },
+      { id: 'demo-fl6', date: addDays(t, -1), slot: 'abend', name: 'Ofengemüse mit Feta', amount: 1.5, unit: 'Portion', foodId: null, recipeId: 'demo-rz1', kcal: 870, protein: 36, carbs: 70, fat: 48 },
+    ],
+    water: [
+      { id: 'demo-wa-1', date: t, ml: 750 },
+      { id: 'demo-wa-2', date: addDays(t, -1), ml: 1750 },
+    ],
     people: [
       { id: 'demo-pe1', name: 'Lea Meier', birthday: addDays(t, 5).slice(5), birthYear: Number(addDays(t, 5).slice(0, 4)) - 22, group: 'Freunde', note: 'Mag keinen Kuchen mit Nüssen', color: '#FF2D55', gifts: [{ id: 'demo-gi1', title: 'Kletterkurs-Gutschein', done: false, added: addDays(t, -90) }], contactEvery: 28, lastContact: addDays(t, -16), meetings: [{ id: 'demo-mt1', date: addDays(t, -16), note: 'Kaffee in der Mensa' }] },
       { id: 'demo-pe2', name: 'Max Huber', birthday: addDays(t, 60).slice(5), birthYear: null, group: 'Uni', note: '', color: '#AF52DE', gifts: [], contactEvery: 28, lastContact: addDays(t, -42), meetings: [] },

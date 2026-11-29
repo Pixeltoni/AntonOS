@@ -37,7 +37,8 @@ export function parseSteps(text: string): string[] {
 
 const FRACTIONS: Record<string, number> = { '½': 0.5, '⅓': 1 / 3, '⅔': 2 / 3, '¼': 0.25, '¾': 0.75 };
 
-function parseNumber(raw: string): number | null {
+/** „1½“, „¾“, „1/2“, „0,5“ → Zahl */
+export function parseNumber(raw: string): number | null {
   const s = raw.replace(/\s+/g, '');
   const mixed = s.match(/^(\d+)([½⅓⅔¼¾])$/);
   if (mixed) return Number(mixed[1]) + FRACTIONS[mixed[2]];

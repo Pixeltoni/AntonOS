@@ -260,6 +260,8 @@ interface AntonExtrasPlugin {
   healthRead(opts: { days: number }): Promise<{ days: HealthDayValues[]; workouts: HealthWorkout[] }>;
   /** Texterkennung auf dem Gerät (Base64-Bild ohne data:-Vorspann) */
   recognizeText(opts: { image: string }): Promise<{ lines: string[] }>;
+  /** Barcodes (EAN/UPC) auf einem Foto, sicherste zuerst */
+  detectBarcodes(opts: { image: string }): Promise<{ codes: string[] }>;
   locationStatus(opts: { ask: boolean }): Promise<{ state: NativePermission }>;
   currentLocation(): Promise<{ lat: number; lon: number }>;
   geocode(opts: { address: string }): Promise<{ lat: number; lon: number; name: string }>;

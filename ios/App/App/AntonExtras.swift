@@ -29,6 +29,7 @@ public class AntonExtrasPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDe
         CAPPluginMethod(name: "healthAuthorize", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "healthRead", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "recognizeText", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "detectBarcodes", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "locationStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "currentLocation", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "geocode", returnType: CAPPluginReturnPromise),
@@ -310,6 +311,29 @@ public class AntonExtrasPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDe
                 try VNImageRequestHandler(cgImage: cgImage, options: [:]).perform([request])
             } catch {
                 call.reject("Texterkennung fehlgeschlagen")
+            }
+        }
+    }
+
+    /// Barcodes auf einem Foto (EAN-13, EAN-8, UPC-E) – fürs Ernährungstagebuch
+    @objc func detectBarcodes(_ call: CAPPluginCall) {
+        guard let base64 = call.getString("image"), let data = Data(base64Encoded: base64), let image = UIImage(data: data), let cgImage = image.cgImage else {
+            return call.reject("Kein Bild")
+        }
+        let request = VNDetectBarcodesRequest { request, _ in
+            let observations = (request.results as? [VNBarcodeObservation]) ?? []
+            var codes: [String] = []
+            for obs in observations.sorted(by: { $0.confidence > $1.confidence }) {
+                if let value = obs.payloadStringValue, !codes.contains(value) { codes.append(value) }
+            }
+            call.resolve(["codes": codes])
+        }
+        request.symbologies = [.ean13, .ean8, .upce]
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                try VNImageRequestHandler(cgImage: cgImage, options: [:]).perform([request])
+            } catch {
+                call.reject("Barcode-Erkennung fehlgeschlagen")
             }
         }
     }

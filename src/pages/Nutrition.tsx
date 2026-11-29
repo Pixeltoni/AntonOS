@@ -40,7 +40,8 @@ export function NutritionToday() {
   const week = useMemo(() => weekSummary(data, settings, t), [data, settings, t]);
 
   // Geplante Rezepte des Tages, die noch nicht eingetragen sind
-  const planned = data.meals.filter((m) => m.date === date && (m.recipeId ? !entries.some((l) => l.recipeId === m.recipeId) : !entries.some((l) => l.name === m.title)));
+  // (je Mahlzeit: dasselbe Rezept mittags und abends zählt zweimal)
+  const planned = data.meals.filter((m) => m.date === date && !entries.some((l) => l.slot === m.slot && (m.recipeId ? l.recipeId === m.recipeId : l.name === m.title)));
 
   const water = (delta: number) => mutate((d) => addWater(d, date, delta, newId));
   const drink = () => {

@@ -4,7 +4,7 @@ import { normalize, useStore } from '../store';
 import type { Collection, Data, DateStr } from '../types';
 import { addDays, today } from '../lib/dates';
 import { supabase } from '../lib/cloud';
-import { compareStates, dayTitle, itemTitle, restoreItems, type CollectionDiff } from '../lib/timemachine';
+import { compareStates, dayTitle, historySlot, itemTitle, restoreItems, type CollectionDiff } from '../lib/timemachine';
 import { LOCAL_DAYS, listDays, loadDay, pruneDays, saveDay } from '../lib/vault';
 import { mergeText, useSync } from './sync';
 import { useToast } from './toast';
@@ -44,12 +44,16 @@ interface DayEntry {
   local: boolean;
 }
 
+/** So lange hält die Cloud Tagesstände (Plätze im Ring-Speicher, siehe historySlot) */
+const CLOUD_DAYS = 60;
+
 /** Tage aus der Cloud (falls angemeldet) und vom Gerät */
 async function loadDayList(signedIn: boolean): Promise<DayEntry[]> {
   const map = new Map<DateStr, DayEntry>();
   for (const day of await listDays()) map.set(day, { day, cloud: false, local: true });
   if (signedIn) {
-    const { data: rows } = await supabase.from('user_data_history').select('day').order('day', { ascending: false });
+    // Der Ring-Speicher überschreibt alte Plätze erst, wenn wieder gespeichert wird: Älteres als 60 Tage nicht zeigen
+    const { data: rows } = await supabase.from('user_data_history').select('day').gte('day', addDays(today(), -CLOUD_DAYS)).order('day', { ascending: false });
     for (const r of (rows ?? []) as { day: string }[]) {
       const cur = map.get(r.day);
       map.set(r.day, { day: r.day, cloud: true, local: cur?.local ?? false });
@@ -61,7 +65,7 @@ async function loadDayList(signedIn: boolean): Promise<DayEntry[]> {
 
 async function loadState(entry: DayEntry): Promise<Data | null> {
   if (entry.cloud) {
-    const { data: row } = await supabase.from('user_data_history').select('data').eq('day', entry.day).maybeSingle();
+    const { data: row } = await supabase.from('user_data_history').select('data').eq('slot', historySlot(entry.day)).eq('day', entry.day).maybeSingle();
     if (row?.data) return normalize(row.data);
   }
   if (entry.local) {

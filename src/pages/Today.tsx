@@ -227,7 +227,7 @@ export function Today() {
   const tasks = listTasks(data.tasks)
     .filter((x) => x.status !== 'erledigt' && (inToday(x, t) || (x.due !== null && x.due <= t)));
   const alarm = tomorrowAlarm(data.alarms, now);
-  const mealsToday = data.meals.some((m) => m.date === t);
+  const mealsToday = data.meals.some((m) => m.date === t) || (data.foodLog ?? []).some((l) => l.date === t);
   const closed = dayClose.last === t;
   const { routine: activeRoutine } = useRoutine();
   const offeredRoutine = activeRoutine ?? suggestedRoutine(data.routines, phase, t);

@@ -469,6 +469,64 @@ export interface Meal {
   servings?: number;
 }
 
+/** Nährwerte (kcal und Gramm) */
+export interface Nutrients {
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+}
+
+/** Lebensmittel mit Nährwerten je 100 g bzw. 100 ml – eigenes, gescanntes oder von Open Food Facts */
+export interface Food {
+  id: ID;
+  name: string;
+  brand: string;
+  /** EAN bzw. UPC (leer bei eigenen) */
+  barcode: string;
+  per100: Nutrients;
+  unit: 'g' | 'ml';
+  /** Übliche Portion in g bzw. ml (0 = unbekannt) */
+  portion: number;
+  /** Packungsgröße in g bzw. ml (0 = unbekannt) */
+  pack: number;
+  image: string;
+  favorite?: boolean;
+}
+
+export type FoodSlot = 'fruehstueck' | 'mittag' | 'abend' | 'snack';
+
+/** Gegessen: Nährwerte werden beim Eintragen festgehalten (ändert sich das Lebensmittel, bleibt der Tag) */
+export interface FoodLog extends Nutrients {
+  id: ID;
+  date: DateStr;
+  slot: FoodSlot;
+  name: string;
+  /** Menge in g bzw. ml, bei Rezepten Portionen */
+  amount: number;
+  unit: 'g' | 'ml' | 'Portion';
+  foodId?: ID | null;
+  recipeId?: ID | null;
+}
+
+/** Getrunkenes Wasser an einem Tag */
+export interface WaterLog {
+  id: ID;
+  date: DateStr;
+  ml: number;
+}
+
+/** Tagesziele fürs Essen */
+export interface NutritionSettings {
+  kcal: number;
+  /** Eiweiß in g */
+  protein: number;
+  /** Zusätzliches Eiweiß an Trainingstagen in g */
+  trainingProtein: number;
+  /** Wasser in ml */
+  water: number;
+}
+
 /** Ein Mensch, der dir wichtig ist */
 export interface Person {
   id: ID;
@@ -942,6 +1000,8 @@ export interface Settings {
   iosCal?: IosCalendarSettings;
   /** Tagebuch */
   journal?: JournalSettings;
+  /** Ziele fürs Essen (Kalorien, Eiweiß, Wasser) */
+  nutrition?: NutritionSettings;
   /** Tag abschließen am Abend */
   dayClose?: DayCloseSettings;
   /** Lernplan bis zur Prüfung */
@@ -1158,6 +1218,12 @@ export interface Data {
   shopping: ShoppingItem[];
   recipes: Recipe[];
   meals: Meal[];
+  /** Eigene und gescannte Lebensmittel */
+  foods: Food[];
+  /** Was gegessen wurde, mit Nährwerten */
+  foodLog: FoodLog[];
+  /** Getrunkenes Wasser je Tag */
+  water: WaterLog[];
   people: Person[];
   /** Verliehen und geliehen */
   loans: Loan[];

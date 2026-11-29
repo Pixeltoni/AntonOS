@@ -11,6 +11,8 @@ import { Cover, ImageInput } from '../components/widgets';
 import { AddButton, Sheet } from '../components/sheet';
 import { useToast } from '../components/toast';
 import { RecipeImport } from '../components/recipeimport';
+import { DayHitMark, NutritionLine, NutritionToday, RecipeNutritionPanel, useNutritionSettings } from './Nutrition';
+import { daySummary, summaryLine } from '../lib/nutrition';
 
 type Draft = Omit<Recipe, 'id'>;
 const blank = (): Draft => ({ title: '', minutes: 30, servings: 2, ingredients: '', steps: '', image: '', url: '', tags: '' });
@@ -169,7 +171,7 @@ export function MealWeek({ anchor, title = 'Wochenplan', compact }: { anchor: Da
         {compact && <div className="meal-week-head" aria-hidden><span />{MEAL_SLOTS.map((s) => <span key={s.id}>{s.label}</span>)}</div>}
         {days.map((d) => (
           <div key={d} className={`meal-day ${d === t ? 'today' : ''} ${d < t ? 'past' : ''}`}>
-            <div className="meal-day-name"><strong>{dayName(d)}</strong><span className="muted small">{parseDate(d).getDate()}.</span></div>
+            <div className="meal-day-name"><strong>{dayName(d)}</strong><span className="muted small">{parseDate(d).getDate()}.</span><DayHitMark date={d} /></div>
             {MEAL_SLOTS.map((s) => {
               const meals = data.meals.filter((m) => m.date === d && m.slot === s.id);
               return (
@@ -242,9 +244,10 @@ function RecipeGallery({ onImport }: { onImport?: (r: Draft) => void }) {
 }
 
 const TAB_KEY = 'antonos:essen-ansicht';
+type Tab = 'heute' | 'plan' | 'rezepte';
 
 export function Meals() {
-  const { add } = useStore();
+  const { data, add } = useStore();
   const t = today();
   const [anchor, setAnchor] = useState(t);
   const [adding, setAdding] = useState(false);
@@ -254,14 +257,16 @@ export function Meals() {
     setDraft((d) => ({ recipe, key: d.key + 1 }));
     setAdding(true);
   };
-  const [tab, setTab] = useState<'plan' | 'rezepte'>(() => {
+  const [nutrition] = useNutritionSettings();
+  const [tab, setTab] = useState<Tab>(() => {
     try {
-      return localStorage.getItem(TAB_KEY) === 'rezepte' ? 'rezepte' : 'plan';
+      const stored = localStorage.getItem(TAB_KEY);
+      return stored === 'rezepte' || stored === 'plan' ? stored : 'heute';
     } catch {
-      return 'plan';
+      return 'heute';
     }
   });
-  const choose = (next: 'plan' | 'rezepte') => {
+  const choose = (next: Tab) => {
     setTab(next);
     try {
       localStorage.setItem(TAB_KEY, next);
@@ -275,7 +280,7 @@ export function Meals() {
     <>
       <PageHeader
         title="Essen"
-        subtitle={tab === 'plan' ? `Woche ${range}` : 'Deine Rezepte'}
+        subtitle={tab === 'plan' ? `Woche ${range}` : tab === 'rezepte' ? 'Deine Rezepte' : summaryLine(daySummary(data, nutrition, t))}
         actions={
           <>
             {tab === 'plan' && (
@@ -290,6 +295,7 @@ export function Meals() {
         }
       />
       <div className="segmented page-tabs" role="tablist" aria-label="Ansicht">
+        <button type="button" role="tab" aria-selected={tab === 'heute'} className={tab === 'heute' ? 'selected' : ''} onClick={() => choose('heute')}>Heute</button>
         <button type="button" role="tab" aria-selected={tab === 'plan'} className={tab === 'plan' ? 'selected' : ''} onClick={() => choose('plan')}>Wochenplan</button>
         <button type="button" role="tab" aria-selected={tab === 'rezepte'} className={tab === 'rezepte' ? 'selected' : ''} onClick={() => choose('rezepte')}>Rezepte</button>
       </div>
@@ -299,7 +305,7 @@ export function Meals() {
           <RecipeForm key={draft.key} initial={draft.recipe} onCancel={() => setAdding(false)} onSave={(r) => { const id = add('recipes', r); setAdding(false); location.hash = `#/essen/${id}`; }} />
         </Panel>
       )}
-      {tab === 'plan' ? <MealWeek anchor={anchor} /> : <RecipeGallery onImport={adding ? undefined : (r) => { open(r); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />}
+      {tab === 'heute' ? <NutritionToday /> : tab === 'plan' ? <MealWeek anchor={anchor} /> : <RecipeGallery onImport={adding ? undefined : (r) => { open(r); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />}
     </>
   );
 }
@@ -440,6 +446,7 @@ export function RecipeDetail({ id }: { id: ID }) {
           )}
         </Panel>
       </div>
+      <RecipeNutritionPanel recipe={recipe} />
       {cooking && <CookMode recipe={recipe} factor={factor} onClose={() => setCooking(false)} />}
       {planning && <PlanSheet date={today()} slot="abend" recipeId={id} onClose={() => setPlanning(false)} />}
     </>
@@ -452,17 +459,21 @@ export function MealsWidget({ variant = 'standard' }: { variant?: WidgetVariant 
   const t = today();
   const days = variant === 'kompakt' ? [t] : [t, addDays(t, 1)];
   const rows = days.flatMap((d) => MEAL_SLOTS.map((s) => ({ d, s, meals: data.meals.filter((m) => m.date === d && m.slot === s.id) })));
-  if (!rows.some((r) => r.meals.length)) return <Empty>Noch nichts geplant. <a href="#/essen">Woche planen</a></Empty>;
+  const eaten = (data.foodLog ?? []).some((l) => l.date === t) || (data.water ?? []).some((w) => w.date === t && w.ml > 0);
+  if (!rows.some((r) => r.meals.length)) return eaten ? <NutritionLine /> : <Empty>Noch nichts geplant. <a href="#/essen">Woche planen</a></Empty>;
   return (
-    <ul className="list dense">
-      {rows.filter((r) => r.meals.length).map((r) => (
-        <li key={`${r.d}-${r.s.id}`}>
-          <span className="muted small meal-when">{r.d === t ? 'Heute' : 'Morgen'} {r.s.label.toLowerCase()}</span>
-          <span className="grow">
-            {r.meals.map((m) => (m.recipeId ? <a key={m.id} href={`#/essen/${m.recipeId}`}>{mealTitle(m, data.recipes)}</a> : <span key={m.id}>{mealTitle(m, data.recipes)}</span>))}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <>
+      {eaten && <NutritionLine />}
+      <ul className="list dense">
+        {rows.filter((r) => r.meals.length).map((r) => (
+          <li key={`${r.d}-${r.s.id}`}>
+            <span className="muted small meal-when">{r.d === t ? 'Heute' : 'Morgen'} {r.s.label.toLowerCase()}</span>
+            <span className="grow">
+              {r.meals.map((m) => (m.recipeId ? <a key={m.id} href={`#/essen/${m.recipeId}`}>{mealTitle(m, data.recipes)}</a> : <span key={m.id}>{mealTitle(m, data.recipes)}</span>))}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
   );
 }

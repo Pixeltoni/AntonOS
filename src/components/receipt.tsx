@@ -10,7 +10,7 @@ import { resizeImage } from './widgets';
 import { warrantyEnd } from '../lib/belongings';
 
 /** Bild verkleinern (lange Seite höchstens 2000 px) und als Base64-JPEG liefern */
-async function toBase64(file: File): Promise<string> {
+export async function toBase64(file: File): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {

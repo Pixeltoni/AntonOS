@@ -139,6 +139,8 @@ struct Snapshot: Codable {
     var bodyweight: WBody?
     /// Zigaretten-Zähler (optional, damit ältere Stände lesbar bleiben)
     var smoking: WSmoking?
+    /// Selbst gebaute Widgets (Widget-Baukasten, BaukastenWidget.swift)
+    var custom: [WCustom]?
 }
 
 struct WAlarmRing: Codable {

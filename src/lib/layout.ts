@@ -128,7 +128,7 @@ export const DEFAULT_SIDEBAR: NavItem[] = (
     ['kurse', 'Kurse', 'Studium'], ['lernen', 'Lernkarten', 'Studium'], ['pruefungen', 'Prüfungen', 'Studium'], ['noten', 'Noten', 'Studium'],
     ['fokus', 'Fokus', 'Studium'],
     ['musik', 'Musik', 'Freizeit'], ['schauen', 'Watchlist', 'Freizeit'], ['lesen', 'Leseliste', 'Freizeit'], ['alben', 'Alben', 'Freizeit'], ['reisen', 'Reisen', 'Freizeit'], ['knubbel', 'Knubbel', 'Freizeit'],
-    ['tools', 'Tools', ''], ['einstellungen', 'Einstellungen', ''],
+    ['baukasten', 'Widget-Baukasten', ''], ['tools', 'Tools', ''], ['einstellungen', 'Einstellungen', ''],
   ] as [string, string, string][]
 ).map(([path, label, group]) => ({ path, label, icon: '', group, hidden: false }));
 

@@ -19,6 +19,7 @@ import { toneLabel } from './tones';
 import { review } from './srs';
 import { resolveRepsEntries, widgetBodyweight, type BodyweightOp, type WidgetBodyweight } from './bodyweight';
 import { resolveCigaretteActions, widgetSmoking, type CigaretteOp, type WidgetSmoking } from './smoking';
+import { customWidgets, type WidgetCustom } from './baukasten';
 
 export type { WidgetBodyExercise, WidgetBodyweight } from './bodyweight';
 export type { WidgetSmoking } from './smoking';
@@ -153,6 +154,8 @@ export interface WidgetSnapshot {
   bodyweight: WidgetBodyweight | null;
   /** Zigaretten-Zähler, null solange nie gezählt */
   smoking: WidgetSmoking | null;
+  /** Selbst gebaute Widgets (Widget-Baukasten, lib/baukasten.ts) */
+  custom: WidgetCustom[];
 }
 
 const KIND_COLORS: Record<CalendarEntry['kind'], string> = {
@@ -288,7 +291,7 @@ export function widgetSnapshot(data: Data, entries: CalendarEntry[], now: Date):
   const shoppingDone = data.shopping.filter((s) => s.done);
   const cards = widgetCards(data.cards, data.courses, day);
 
-  return {
+  const base: Omit<WidgetSnapshot, 'custom'> = {
     version: WIDGET_SNAPSHOT_VERSION,
     at: now.getTime(),
     day,
@@ -331,6 +334,7 @@ export function widgetSnapshot(data: Data, entries: CalendarEntry[], now: Date):
     bodyweight: widgetBodyweight(data, day),
     smoking: widgetSmoking(data.cigarettes ?? [], data.settings.smoking, day),
   };
+  return { ...base, custom: customWidgets(data, base, now) };
 }
 
 /* ---------- Abhaken im Widget ---------- */

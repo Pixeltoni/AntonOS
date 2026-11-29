@@ -73,7 +73,9 @@ Bilder lassen sich per Link einfügen oder hochladen; hochgeladene Bilder werden
 Ohne Anmeldung bleiben alle Daten lokal im Browser (`localStorage`).
 
 ### Synchronisierung (Supabase)
-Unter *Einstellungen → Synchronisierung* meldest du dich mit E-Mail und Passwort an. Danach werden deine Daten automatisch gespeichert und auf allen Geräten abgeglichen; offline arbeitest du normal weiter. Wurde auf zwei Geräten gleichzeitig etwas geändert, fragt Daywerk, welche Version gelten soll.
+Unter *Einstellungen → Synchronisierung* meldest du dich mit E-Mail und Passwort an. Danach werden deine Daten automatisch gespeichert und auf allen Geräten abgeglichen; offline arbeitest du normal weiter. Wurde auf zwei Geräten gleichzeitig etwas geändert, führt Daywerk beides Eintrag für Eintrag zusammen (nur wenn dasselbe Feld auf beiden Geräten geändert wurde, gewinnt das Gerät, auf dem du gerade bist) und sagt kurz, wie viel vom anderen Gerät übernommen wurde.
+
+**Zeitmaschine:** Unter *Einstellungen → Zeitmaschine* liegt für jeden der letzten Tage der Stand vom Abend (in der Cloud 60 Tage, auf dem Gerät 30). Tag wählen, sehen was seitdem weg oder anders ist, und einzelne Einträge, eine ganze Liste oder alles zurückholen – auch das Zurücksetzen lässt sich rückgängig machen.
 
 - Die Daten liegen in der Tabelle `user_data` (ein Datensatz pro Konto). Row Level Security sorgt dafür, dass jedes Konto ausschließlich seine eigenen Daten lesen und ändern kann; ohne Anmeldung ist nichts lesbar.
 - Adresse und Publishable Key des Projekts stehen bewusst im Code (`src/lib/cloud.ts`) – sie sind öffentlich und geben ohne Login keinen Zugriff.

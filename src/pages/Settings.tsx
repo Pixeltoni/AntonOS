@@ -6,6 +6,7 @@ import { spotifyEmbedUrl } from '../lib/life';
 import { ImageInput } from '../components/widgets';
 import { AppearanceEditor } from '../components/appearance';
 import { CloudPanel, useSync } from '../components/sync';
+import { TimeMachinePanel } from '../components/timemachine';
 import { AppPanel } from '../components/pwa';
 import { PageHeader, Panel } from '../components/ui';
 import { HealthPanel, LockPanel, PlacesPanel, SiriPanel } from '../components/iphone';
@@ -76,6 +77,9 @@ export function Settings() {
       </>)}
       <Panel title="☁️ Synchronisierung">
         <CloudPanel />
+      </Panel>
+      <Panel title="⏳ Zeitmaschine">
+        <TimeMachinePanel />
       </Panel>
       <Panel title="Daten">
         <p className="muted">

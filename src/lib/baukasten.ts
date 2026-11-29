@@ -9,6 +9,7 @@ import type { WidgetSnapshot } from './widgets';
 import { parseDate } from './dates';
 import { startAt } from './calendar';
 import { daySummary, defaultNutrition } from './nutrition';
+import { listTasks } from './tasks';
 
 export const SIZE_LABELS: Record<CustomWidgetSize, string> = { klein: 'Klein', mittel: 'Mittel', gross: 'Groß' };
 export const LOOK_LABELS: Record<CustomWidgetLook, string> = { hell: 'Hell', dunkel: 'Dunkel', gruen: 'Grün' };
@@ -197,7 +198,8 @@ export function metricValue(id: string, data: Data, base: Base): Value {
       return r ? { label: r.label, text: r.text, sub: '', share: clamp(r.share), color: r.color } : { label: 'Ring', text: '–', sub: '', share: 0, color: BRAND };
     }
     case 'aufgaben': {
-      const done = base.tasks.filter((t) => t.done).length;
+      // Alle heute erledigten zählen (base.tasks ist fürs Widget auf 8 gekürzt)
+      const done = listTasks(data.tasks).filter((t) => t.status === 'erledigt' && t.completedAt === day).length;
       const total = done + base.tasksOpen;
       return { label: 'Aufgaben', text: String(base.tasksOpen), sub: 'offen', share: total ? clamp(done / total) : 1, color: BRAND };
     }

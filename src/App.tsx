@@ -65,6 +65,7 @@ import { Evening, useDayCloseReminder } from './pages/Evening';
 import { Journal } from './pages/Journal';
 import { Baukasten } from './pages/Baukasten';
 import { useJournalCapture } from './components/journal';
+import { useDailySnapshot, useMergeNotice } from './components/timemachine';
 import { LockGate, useNativeExtras } from './components/extras';
 
 function useRoute(): string[] {
@@ -186,6 +187,8 @@ function Shell() {
   useCalendarFeeds();
   useIosCalendar();
   useJournalCapture();
+  useDailySnapshot();
+  useMergeNotice();
   useDayCloseReminder();
   useNativeExtras();
   useSheetSwipe();

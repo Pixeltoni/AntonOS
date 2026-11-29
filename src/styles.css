@@ -4134,3 +4134,24 @@ input.switch:checked { background: var(--brand); }
 .exam-result { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.8rem 1rem; border-radius: var(--r-l); background: var(--hero-dark); color: #fff; }
 .exam-result span { opacity: 0.75; font-size: var(--fs-small); }
 .slide-open { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Konto automatisch (components/bank.tsx) */
+.bank { display: flex; flex-direction: column; gap: 0.7rem; }
+.bank p { margin: 0; }
+.bank-conn { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.7rem 0.8rem; border-radius: var(--r-m); background: var(--fill); }
+.bank-conn-head { display: flex; align-items: center; gap: 0.5rem; }
+.bank-warn { color: #C93400; font-weight: 600; }
+.bank-accounts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.bank-accounts li { display: flex; flex-direction: column; gap: 0.4rem; padding-top: 0.45rem; border-top: 0.5px solid var(--border); }
+.bank-accounts li:first-child { border-top: 0; padding-top: 0; }
+.bank-acc-head { display: flex; align-items: center; gap: 0.6rem; }
+.bank-acc-head .grow { display: flex; flex-direction: column; min-width: 0; }
+.bank-acc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.8rem; }
+.bank-acc-meta label { display: inline-flex; align-items: center; gap: 0.35rem; font-size: var(--fs-small); color: var(--muted); }
+.bank-acc-meta select, .bank-acc-meta input { font-size: var(--fs-small); padding: 0.25rem 0.45rem; }
+.bank-actions { flex-wrap: wrap; gap: 0.5rem; }
+.bank-picker { display: flex; flex-direction: column; gap: 0.5rem; }
+.bank-list { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.bank-list button { width: 100%; display: flex; align-items: center; gap: 0.6rem; text-align: left; border: 0; background: transparent; padding: 0.45rem 0.4rem; border-radius: var(--r-s); }
+.bank-list button:hover:not(:disabled) { background: var(--fill); }
+.bank-list img, .bank-logo { width: 28px; height: 28px; object-fit: contain; border-radius: 6px; background: #fff; flex: none; display: grid; place-items: center; }

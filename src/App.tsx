@@ -66,6 +66,7 @@ import { Journal } from './pages/Journal';
 import { Baukasten } from './pages/Baukasten';
 import { SharedLists } from './pages/Shared';
 import { usePendingInvite } from './components/sharedlists';
+import { useBankAutoSync, useBankReturn } from './components/bank';
 import { useJournalCapture } from './components/journal';
 import { useDailySnapshot, useMergeNotice } from './components/timemachine';
 import { LockGate, useNativeExtras } from './components/extras';
@@ -193,6 +194,8 @@ function Shell() {
   useJournalCapture();
   useDailySnapshot();
   usePendingInvite();
+  useBankReturn();
+  useBankAutoSync();
   useMergeNotice();
   useDayCloseReminder();
   useNativeExtras();

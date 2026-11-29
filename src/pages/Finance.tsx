@@ -17,6 +17,8 @@ import { Empty, PageHeader, Panel } from '../components/ui';
 import { ReceiptButton } from '../components/receipt';
 import { PigFun } from '../components/fun';
 import { Sym } from '../components/icons';
+import { BankPanel } from '../components/bank';
+import { Landmark } from 'lucide-react';
 
 const CATEGORIES = ['Lebensmittel', 'Miete', 'Mobilität', 'Freizeit', 'Studium', 'Abos', 'Kleidung', 'Gesundheit', 'Sparen', 'Gehalt', 'BAföG', 'Sonstiges'];
 const ACCOUNTS = ['Girokonto', 'Bar', 'Kreditkarte', 'Sparkonto'];
@@ -513,6 +515,7 @@ export function Finance() {
         </Panel>
         <div className="stack">
           <PigFun month={month} />
+          <Panel title="Konto automatisch" icon={Landmark}><BankPanel /></Panel>
           <Panel title="🐷 Spartöpfe"><Pots /></Panel>
           <Panel title="🔁 Daueraufträge"><RecurringList /></Panel>
           <Panel title="💳 Budget"><BudgetSettings /></Panel>

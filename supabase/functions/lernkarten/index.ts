@@ -26,6 +26,17 @@ function cors(origin: string | null): Record<string, string> {
   };
 }
 
+/** Geheimer Server-Schlüssel: neue Form (SUPABASE_SECRET_KEYS), sonst der alte service_role-Schlüssel */
+function secretKey(): string | undefined {
+  try {
+    const keys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}') as Record<string, string>;
+    if (keys.default) return keys.default;
+  } catch {
+    // nicht gesetzt oder kein JSON
+  }
+  return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+}
+
 function json(body: unknown, status: number, headers: Record<string, string>): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...headers, 'Content-Type': 'application/json; charset=utf-8' } });
 }
@@ -124,13 +135,14 @@ Deno.serve(async (req: Request) => {
   const token = auth.replace(/^Bearer\s+/i, '');
   const url = Deno.env.get('SUPABASE_URL');
   if (!token || !url) return json({ fehler: 'nicht_angemeldet' }, 401, headers);
-  const supabase = createClient(url, Deno.env.get('SUPABASE_ANON_KEY') ?? PUBLISHABLE_KEY, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  const service = secretKey();
+  if (!service) return json({ fehler: 'kontingent_unbekannt' }, 500, headers);
+  const supabase = createClient(url, Deno.env.get('SUPABASE_ANON_KEY') ?? PUBLISHABLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: who, error: authError } = await supabase.auth.getUser(token);
   if (authError || !who?.user) return json({ fehler: 'nicht_angemeldet' }, 401, headers);
-  const { data: ok, error: quotaError } = await supabase.rpc('ki_kontingent', { grenze: DAILY_LIMIT });
+  // Kontingent zählt nur der Server (service_role), Konten können die RPC nicht selbst aufrufen
+  const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: ok, error: quotaError } = await admin.rpc('ki_kontingent', { nutzer: who.user.id, grenze: DAILY_LIMIT });
   if (quotaError) return json({ fehler: 'kontingent_unbekannt' }, 500, headers);
   if (!ok) return json({ fehler: 'kontingent_aufgebraucht' }, 429, headers);
 

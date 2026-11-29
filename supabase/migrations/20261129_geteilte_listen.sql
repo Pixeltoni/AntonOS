@@ -213,3 +213,10 @@ alter publication supabase_realtime add table public.shared_lists, public.shared
 -- Nur angemeldete brauchen die Prüfung (Regeln gelten nur für authenticated)
 revoke execute on function public.ist_listen_mitglied(uuid) from public, anon;
 grant execute on function public.ist_listen_mitglied(uuid) to authenticated;
+
+-- Ändern nur, was die App wirklich ändert: sonst könnte man z. B. die eigene Mitgliedschaft
+-- per list_id in eine fremde Liste verschieben oder den Einladungscode frei wählen
+revoke update on public.shared_lists, public.shared_list_members, public.shared_items from anon, authenticated;
+grant update (title) on public.shared_lists to authenticated;
+grant update (name) on public.shared_list_members to authenticated;
+grant update (text, amount, section, done) on public.shared_items to authenticated;

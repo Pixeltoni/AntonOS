@@ -182,12 +182,24 @@ interface Cached {
 export function useSharedList(id: string) {
   const { user } = useSync();
   const me = user?.id ?? null;
-  const cached = readCache<Cached>(id);
+  // Zwischenspeicher je Konto: nach Ab- oder Ummelden nie die Liste eines anderen Kontos zeigen
+  const cacheKey = me ? `${me}:${id}` : null;
+  const [cached] = useState(() => (cacheKey ? readCache<Cached>(cacheKey) : null));
+  const [shownFor, setShownFor] = useState(cacheKey);
   const [list, setList] = useState<SharedList | null>(cached?.list ?? null);
   const [members, setMembers] = useState<SharedMember[]>(cached?.members ?? []);
   const [items, setItems] = useState<SharedItem[]>(cached?.items ?? []);
   const [state, setState] = useState<ListState>(cached ? 'bereit' : 'laedt');
   const [live, setLive] = useState(false);
+  if (shownFor !== cacheKey) {
+    // Anderes Konto oder andere Liste: Stand sofort austauschen (vor dem Zeichnen)
+    const next = cacheKey ? readCache<Cached>(cacheKey) : null;
+    setShownFor(cacheKey);
+    setList(next?.list ?? null);
+    setMembers(next?.members ?? []);
+    setItems(next?.items ?? []);
+    setState(next ? 'bereit' : 'laedt');
+  }
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -202,19 +214,19 @@ export function useSharedList(id: string) {
     }
     if (!l.data) {
       setState('weg');
-      dropCache(id);
+      if (cacheKey) dropCache(cacheKey);
       return;
     }
     setList(l.data as SharedList);
     setMembers(m.data as SharedMember[]);
     setItems(i.data as SharedItem[]);
     setState('bereit');
-  }, [id, user]);
+  }, [id, user, cacheKey]);
 
   // Stand merken, damit die Liste beim nächsten Öffnen sofort (auch offline) da ist
   useEffect(() => {
-    if (list && state === 'bereit') writeCache(id, { list, members, items });
-  }, [id, list, members, items, state]);
+    if (cacheKey && list && state === 'bereit') writeCache(cacheKey, { list, members, items });
+  }, [cacheKey, list, members, items, state]);
 
   useEffect(() => {
     if (!user) return;
@@ -326,12 +338,12 @@ export function useSharedList(id: string) {
       if (!me) return;
       const { error } = await supabase.from('shared_list_members').delete().eq('list_id', id).eq('user_id', me);
       if (error) throw error;
-      dropCache(id);
+      if (cacheKey) dropCache(cacheKey);
     },
     async deleteList() {
       const { error } = await supabase.from('shared_lists').delete().eq('id', id);
       if (error) throw error;
-      dropCache(id);
+      if (cacheKey) dropCache(cacheKey);
     },
     async newCode() {
       const { data, error } = await supabase.rpc('geteilte_liste_neuer_code', { liste: id });

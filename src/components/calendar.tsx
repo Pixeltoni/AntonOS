@@ -16,6 +16,7 @@ import {
 import { parseEventQuickAdd } from '../lib/quickadd';
 import { ageOn, birthdayIn } from '../lib/people';
 import { defaultStudy, planStudy } from '../lib/studyplan';
+import { deleteEvent, feedIdFor, ownCopy } from '../lib/ioscal';
 
 export const PRIORITIES: { value: EventPriority; label: string }[] = [
   { value: 'niedrig', label: 'Niedrig' },
@@ -50,7 +51,8 @@ export function useCalendarEntries(): (CalendarEntry & { remind?: number | null 
   }, [data]);
 }
 
-function baseEntries(data: ReturnType<typeof useStore>['data']): (CalendarEntry & { remind?: number | null })[] {
+/** Einträge ohne Lernplan (auch fürs Spiegeln in den iPhone-Kalender, components/ioscal.tsx) */
+export function baseEntries(data: ReturnType<typeof useStore>['data']): (CalendarEntry & { remind?: number | null })[] {
   const single = (date: DateStr) => ({ start: date, end: date, endTime: '' });
   return [
     ...data.events.map((e) => ({
@@ -154,8 +156,11 @@ const REMINDERS: { value: number; label: string }[] = [
 
 /** Fenster zum Anlegen und Bearbeiten eines Termins. `occurrence` = angeklickter Tag einer Serie. */
 export function EventModal({ initial, eventId, occurrence, onClose }: { initial: Draft; eventId?: string; occurrence?: DateStr; onClose: () => void }) {
-  const { add, update, remove } = useStore();
+  const { data, add, update, remove, mutate } = useStore();
   const { show } = useToast();
+  // Aus einem iPhone-Kalender übernommen (lib/ioscal.ts)
+  const iosCal = initial.ext ? data.settings.iosCal?.calendars.find((c) => feedIdFor(c.id) === initial.feedId) : undefined;
+  const fromPhone = !!eventId && !!initial.ext;
   // Bei Serien zeigt das Fenster das angeklickte Vorkommen
   const inSeries = !!eventId && !!initial.repeat && !!occurrence;
   const [e, setE] = useState<Draft>(() => (inSeries ? occurrenceDraft(initial, occurrence!) : initial));
@@ -213,7 +218,8 @@ export function EventModal({ initial, eventId, occurrence, onClose }: { initial:
   const duplicate = () => {
     const final = finalDraft();
     if (!final) return;
-    add('events', inSeries ? { ...final, repeat: null } : final);
+    // Die Kopie ist ein eigener Termin, auch wenn das Original aus einem Abo oder vom iPhone kommt
+    add('events', ownCopy(inSeries ? { ...final, repeat: null } : final));
     show(`„${final.title}“ dupliziert`);
     onClose();
   };
@@ -275,7 +281,7 @@ export function EventModal({ initial, eventId, occurrence, onClose }: { initial:
         )}
 
         <div className="modal-grid">
-          <label>
+          {!fromPhone && <label>
             Wiederholen
             <select
               value={e.repeat?.freq ?? ''}
@@ -284,7 +290,7 @@ export function EventModal({ initial, eventId, occurrence, onClose }: { initial:
               <option value="">Nie</option>
               {(Object.keys(REPEAT_LABELS) as RepeatFreq[]).map((f) => <option key={f} value={f}>{REPEAT_LABELS[f]}</option>)}
             </select>
-          </label>
+          </label>}
           {e.repeat && (
             <label>
               Endet am (optional)
@@ -357,6 +363,11 @@ export function EventModal({ initial, eventId, occurrence, onClose }: { initial:
           <textarea rows={3} value={e.note} onChange={(x) => set('note', x.target.value)} placeholder="Ort, Details, Link …" />
         </label>
 
+        {fromPhone && (
+          <p className="small muted">
+            Aus deinem iPhone-Kalender „{iosCal?.name ?? 'iPhone'}“{iosCal?.writable === false ? ' (nur lesen): Änderungen gelten nur hier und werden beim nächsten Abgleich ersetzt.' : ' – Änderungen landen auch dort.'}
+          </p>
+        )}
         {error && <p className="danger small" role="alert">{error}</p>}
         {inSeries && <p className="small muted">🔁 Wiederkehrender Termin: Änderungen nur für diesen Tag oder für alle Termine speichern.</p>}
 
@@ -376,9 +387,24 @@ export function EventModal({ initial, eventId, occurrence, onClose }: { initial:
                 </button>
               )}
               <button type="button" onClick={duplicate}>Duplizieren</button>
-              <button type="button" className="danger" onClick={() => { if (confirm(initial.repeat ? 'Alle Termine dieser Serie löschen?' : 'Termin löschen?')) { remove('events', eventId); onClose(); } }}>
-                {initial.repeat ? 'Serie löschen' : 'Löschen'}
-              </button>
+              {fromPhone ? (
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() => {
+                    const readOnly = iosCal?.writable === false;
+                    if (!confirm(readOnly ? `Termin ausblenden? „${iosCal?.name}“ ist schreibgeschützt – Daywerk zeigt ihn dann nicht mehr.` : 'Termin löschen? Er verschwindet auch aus deinem iPhone-Kalender.')) return;
+                    mutate((d) => deleteEvent(d, eventId));
+                    onClose();
+                  }}
+                >
+                  {iosCal?.writable === false ? 'Ausblenden' : 'Löschen'}
+                </button>
+              ) : (
+                <button type="button" className="danger" onClick={() => { if (confirm(initial.repeat ? 'Alle Termine dieser Serie löschen?' : 'Termin löschen?')) { remove('events', eventId); onClose(); } }}>
+                  {initial.repeat ? 'Serie löschen' : 'Löschen'}
+                </button>
+              )}
             </div>
           ) : <span />}
           <div className="row wrap">

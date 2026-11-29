@@ -60,6 +60,7 @@ import { useSunriseSync } from './components/sunrise';
 import { AlarmRinger } from './components/alarm';
 import { Alarms } from './pages/Alarms';
 import { useCalendarFeeds } from './components/feeds';
+import { useIosCalendar } from './components/ioscal';
 import { Evening, useDayCloseReminder } from './pages/Evening';
 import { LockGate, useNativeExtras } from './components/extras';
 
@@ -176,6 +177,7 @@ function Shell() {
   useNativeWidgets();
   useSunriseSync();
   useCalendarFeeds();
+  useIosCalendar();
   useDayCloseReminder();
   useNativeExtras();
   useSheetSwipe();

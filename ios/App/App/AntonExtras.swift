@@ -6,13 +6,14 @@ import HealthKit
 import Vision
 import CoreLocation
 import UserNotifications
+import EventKit
 #if canImport(ActivityKit)
 import ActivityKit
 #endif
 
 /// Weitere iPhone-Funktionen für Daywerk (src/lib/native.ts → `AntonExtras`):
 /// Face ID, Live-Aktivität des Fokus-Timers, Siri-Warteschlange, Apple Health,
-/// Texterkennung für Kassenzettel und Erinnerungen beim Ankommen an Orten.
+/// Texterkennung für Kassenzettel, Erinnerungen beim Ankommen an Orten und die iPhone-Kalender (EventKit).
 @objc(AntonExtrasPlugin)
 public class AntonExtrasPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
     public let identifier = "AntonExtrasPlugin"
@@ -30,22 +31,34 @@ public class AntonExtrasPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDe
         CAPPluginMethod(name: "currentLocation", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "geocode", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncPlaces", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "calendarStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "calendarList", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "calendarEnsure", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "calendarEvents", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "calendarApply", returnType: CAPPluginReturnPromise),
     ]
 
     private let healthStore = HKHealthStore()
+    private let eventStore = EKEventStore()
     private var locationManager: CLLocationManager?
     private var permissionCalls: [CAPPluginCall] = []
     private var locationCalls: [CAPPluginCall] = []
     private var intentObserver: NSObjectProtocol?
+    private var calendarObserver: NSObjectProtocol?
 
     override public func load() {
         intentObserver = NotificationCenter.default.addObserver(forName: IntentQueue.changed, object: nil, queue: .main) { [weak self] _ in
             self?.notifyListeners("intent", data: [:])
         }
+        // Änderungen in den iPhone-Kalendern (auch aus iCloud) → Daywerk gleicht neu ab
+        calendarObserver = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: eventStore, queue: .main) { [weak self] _ in
+            self?.notifyListeners("calendarChanged", data: [:])
+        }
     }
 
     deinit {
         if let intentObserver { NotificationCenter.default.removeObserver(intentObserver) }
+        if let calendarObserver { NotificationCenter.default.removeObserver(calendarObserver) }
     }
 
     /// Zahl aus dem JS-Objekt (Int, Double oder NSNumber)
@@ -397,6 +410,245 @@ public class AntonExtrasPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDe
             }
             call.resolve(["count": count])
         }
+    }
+}
+
+/* ---------- iPhone-Kalender (EventKit) – Logik in src/lib/ioscal.ts, Abgleich in src/components/ioscal.tsx ---------- */
+
+extension AntonExtrasPlugin {
+    /// Lokale Zeit „yyyy-MM-dd'T'HH:mm“ (wie in Daywerk, ohne Zeitzone)
+    private static func calFormatter(_ format: String = "yyyy-MM-dd'T'HH:mm") -> DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = TimeZone.current
+        f.calendar = Calendar(identifier: .gregorian)
+        f.dateFormat = format
+        return f
+    }
+
+    private static func calDate(_ raw: String?) -> Date? {
+        guard let raw, !raw.isEmpty else { return nil }
+        return calFormatter().date(from: raw) ?? calFormatter("yyyy-MM-dd").date(from: raw)
+    }
+
+    private static func hex(_ color: CGColor?) -> String {
+        guard let color, let rgb = color.converted(to: CGColorSpaceCreateDeviceRGB(), intent: .defaultIntent, options: nil),
+              let c = rgb.components, c.count >= 3 else { return "#888888" }
+        return String(format: "#%02x%02x%02x", Int(c[0] * 255), Int(c[1] * 255), Int(c[2] * 255))
+    }
+
+    private func calendarState() -> String {
+        let status = EKEventStore.authorizationStatus(for: .event)
+        if #available(iOS 17.0, *) {
+            switch status {
+            case .fullAccess: return "granted"
+            case .notDetermined: return "prompt"
+            default: return "denied"
+            }
+        }
+        switch status {
+        case .authorized: return "granted"
+        case .notDetermined: return "prompt"
+        default: return "denied"
+        }
+    }
+
+    @objc func calendarStatus(_ call: CAPPluginCall) {
+        let state = calendarState()
+        guard call.getBool("ask") ?? false, state == "prompt" else { return call.resolve(["state": state]) }
+        let done: (Bool, Error?) -> Void = { [weak self] granted, _ in
+            // Nach dem Erlauben sieht der vorhandene Speicher die Kalender sonst manchmal nicht
+            if granted { self?.eventStore.reset() }
+            call.resolve(["state": self?.calendarState() ?? "denied"])
+        }
+        if #available(iOS 17.0, *) {
+            eventStore.requestFullAccessToEvents(completion: done)
+        } else {
+            eventStore.requestAccess(to: .event, completion: done)
+        }
+    }
+
+    private static func kind(_ type: EKCalendarType) -> String {
+        switch type {
+        case .local: return "local"
+        case .calDAV: return "caldav"
+        case .exchange: return "exchange"
+        case .subscription: return "subscription"
+        case .birthday: return "birthday"
+        @unknown default: return "other"
+        }
+    }
+
+    @objc func calendarList(_ call: CAPPluginCall) {
+        guard calendarState() == "granted" else { return call.reject("Kein Zugriff auf den Kalender") }
+        eventStore.refreshSourcesIfNecessary()
+        let items: [[String: Any]] = eventStore.calendars(for: .event).map { cal in
+            [
+                "id": cal.calendarIdentifier,
+                "title": cal.title,
+                "color": Self.hex(cal.cgColor),
+                "source": cal.source?.title ?? "",
+                "writable": cal.allowsContentModifications,
+                "type": Self.kind(cal.type),
+            ]
+        }
+        call.resolve(["calendars": items])
+    }
+
+    /// Kalender „Daywerk“ für die eigenen Termine: vorhanden lassen oder neu anlegen (iCloud, sonst lokal)
+    @objc func calendarEnsure(_ call: CAPPluginCall) {
+        guard calendarState() == "granted" else { return call.reject("Kein Zugriff auf den Kalender") }
+        let title = call.getString("title") ?? "Daywerk"
+        if let known = call.getString("id"), let cal = eventStore.calendar(withIdentifier: known), cal.allowsContentModifications {
+            return call.resolve(["id": cal.calendarIdentifier])
+        }
+        if let cal = eventStore.calendars(for: .event).first(where: { $0.title == title && $0.allowsContentModifications }) {
+            return call.resolve(["id": cal.calendarIdentifier])
+        }
+        let cal = EKCalendar(for: .event, eventStore: eventStore)
+        cal.title = title
+        cal.cgColor = UIColor(red: 0.17, green: 0.72, blue: 0.36, alpha: 1).cgColor
+        // Am liebsten in iCloud (dann auch auf Mac und Watch), sonst wie neue Termine, sonst nur auf dem iPhone
+        let sources = eventStore.sources
+        cal.source = sources.first(where: { $0.sourceType == .calDAV && $0.title.lowercased().contains("icloud") })
+            ?? eventStore.defaultCalendarForNewEvents?.source
+            ?? sources.first(where: { $0.sourceType == .local })
+        do {
+            try eventStore.saveCalendar(cal, commit: true)
+            call.resolve(["id": cal.calendarIdentifier])
+        } catch {
+            // Manche Quellen erlauben keine neuen Kalender – dann lokal
+            if let local = sources.first(where: { $0.sourceType == .local }), cal.source != local {
+                cal.source = local
+                do {
+                    try eventStore.saveCalendar(cal, commit: true)
+                    return call.resolve(["id": cal.calendarIdentifier])
+                } catch {}
+            }
+            call.reject("Kalender ließ sich nicht anlegen: \(error.localizedDescription)")
+        }
+    }
+
+    @objc func calendarEvents(_ call: CAPPluginCall) {
+        guard calendarState() == "granted" else { return call.reject("Kein Zugriff auf den Kalender") }
+        guard let from = Self.calDate(call.getString("from")), let to = Self.calDate(call.getString("to")) else { return call.reject("Zeitraum fehlt") }
+        let ids = (call.getArray("calendars") ?? []).compactMap { $0 as? String }
+        let calendars = ids.compactMap { eventStore.calendar(withIdentifier: $0) }
+        if calendars.isEmpty { return call.resolve(["events": [] as [Any], "missing": ids]) }
+        let missing = ids.filter { id in !calendars.contains(where: { $0.calendarIdentifier == id }) }
+        let f = Self.calFormatter()
+        var out: [[String: Any]] = []
+        // EventKit sucht höchstens vier Jahre am Stück
+        var start = from
+        while start < to {
+            let end = min(to, Calendar.current.date(byAdding: .year, value: 1, to: start) ?? to)
+            let predicate = eventStore.predicateForEvents(withStart: start, end: end, calendars: calendars)
+            for ev in eventStore.events(matching: predicate) {
+                guard let id = ev.eventIdentifier, ev.startDate >= start || start == from else { continue }
+                out.append([
+                    "id": id,
+                    "calendarId": ev.calendar?.calendarIdentifier ?? "",
+                    "title": ev.title ?? "",
+                    "notes": ev.notes ?? "",
+                    "location": ev.location ?? "",
+                    "url": ev.url?.absoluteString ?? "",
+                    "allDay": ev.isAllDay,
+                    "start": f.string(from: ev.startDate),
+                    "end": f.string(from: ev.endDate),
+                    "recurring": ev.hasRecurrenceRules || ev.isDetached,
+                    "occurrence": ev.occurrenceDate.map { f.string(from: $0) } ?? "",
+                ])
+            }
+            start = end
+        }
+        call.resolve(["events": out, "missing": missing])
+    }
+
+    /// Ein Vorkommen einer Serie (über den ursprünglichen Beginn des Vorkommens) oder ein einzelner Termin.
+    /// Findet sich das Vorkommen nicht, lieber nil als versehentlich den ersten Termin der Serie.
+    private func findEvent(_ id: String, occurrence: String?) -> EKEvent? {
+        guard let occurrence, let at = Self.calDate(occurrence) else { return eventStore.event(withIdentifier: id) }
+        let predicate = eventStore.predicateForEvents(withStart: at.addingTimeInterval(-86_400), end: at.addingTimeInterval(2 * 86_400), calendars: nil)
+        if let hit = eventStore.events(matching: predicate).first(where: { $0.eventIdentifier == id && abs(($0.occurrenceDate ?? $0.startDate).timeIntervalSince(at)) < 60 }) {
+            return hit
+        }
+        guard let single = eventStore.event(withIdentifier: id), !single.hasRecurrenceRules else { return nil }
+        return single
+    }
+
+    private enum CalendarFailure: LocalizedError {
+        case missing, noCalendar, noTime
+        var errorDescription: String? {
+            switch self {
+            case .missing: return "Termin nicht gefunden"
+            case .noCalendar: return "Kalender nicht gefunden"
+            case .noTime: return "Zeit fehlt"
+            }
+        }
+    }
+
+    /// Termin anlegen (ohne `id`) oder ändern; ein Vorkommen einer Serie wird nur einzeln geändert
+    private func saveOp(_ op: JSObject) throws -> EKEvent {
+        guard let start = Self.calDate(op["start"] as? String), let end = Self.calDate(op["end"] as? String) else { throw CalendarFailure.noTime }
+        let id = (op["id"] as? String) ?? ""
+        let occurrence = (op["occurrence"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        let event: EKEvent
+        if !id.isEmpty {
+            guard let known = findEvent(id, occurrence: occurrence) else { throw CalendarFailure.missing }
+            event = known
+        } else {
+            guard let calId = op["calendarId"] as? String, let cal = eventStore.calendar(withIdentifier: calId) else { throw CalendarFailure.noCalendar }
+            event = EKEvent(eventStore: eventStore)
+            event.calendar = cal
+        }
+        event.title = (op["title"] as? String) ?? ""
+        let notes = (op["notes"] as? String) ?? ""
+        event.notes = notes.isEmpty ? nil : notes
+        let location = (op["location"] as? String) ?? ""
+        event.location = location.isEmpty ? nil : location
+        if let url = op["url"] as? String { event.url = url.isEmpty ? nil : URL(string: url) }
+        event.isAllDay = (op["allDay"] as? Bool) ?? false
+        event.startDate = start
+        event.endDate = max(start, end)
+        try eventStore.save(event, span: .thisEvent, commit: false)
+        return event
+    }
+
+    /// Termin bzw. ein Vorkommen löschen; schon weg zählt als erledigt
+    private func deleteOp(_ op: JSObject) throws {
+        guard let id = op["id"] as? String, !id.isEmpty else { throw CalendarFailure.missing }
+        let occurrence = (op["occurrence"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        guard let event = findEvent(id, occurrence: occurrence) else { return }
+        try eventStore.remove(event, span: .thisEvent, commit: false)
+    }
+
+    /// Mehrere Änderungen auf einmal (`ops`: save/delete), am Ende ein gemeinsames Speichern.
+    /// Antwort: je Änderung `ok`, bei neuen Terminen `id`, bei Fehlern `error` und `missing`.
+    @objc func calendarApply(_ call: CAPPluginCall) {
+        guard calendarState() == "granted" else { return call.reject("Kein Zugriff auf den Kalender") }
+        let ops = (call.getArray("ops") ?? []).compactMap { $0 as? JSObject }
+        var results: [[String: Any]] = []
+        var saved: [(Int, EKEvent)] = []
+        for (index, op) in ops.enumerated() {
+            do {
+                if (op["op"] as? String) == "delete" {
+                    try deleteOp(op)
+                } else {
+                    saved.append((index, try saveOp(op)))
+                }
+                results.append(["ok": true])
+            } catch {
+                results.append(["ok": false, "error": error.localizedDescription, "missing": (error as? CalendarFailure) == .missing])
+            }
+        }
+        do {
+            try eventStore.commit()
+        } catch {
+            eventStore.reset()
+            return call.reject("Kalender ließ sich nicht speichern: \(error.localizedDescription)")
+        }
+        for (index, event) in saved { results[index]["id"] = event.eventIdentifier ?? "" }
+        call.resolve(["results": results])
     }
 }
 

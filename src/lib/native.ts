@@ -3,6 +3,7 @@ import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { alreadyDelivered, noticeId, type PlannedNotice } from './schedule';
 import type { NativeAlarm } from './alarm';
+import type { CalendarOp, NativeCalendar, NativeEvent, OpResult } from './ioscal';
 
 /** Läuft Daywerk gerade als echte App aus dem App Store bzw. TestFlight? */
 export const isNativeApp = (): boolean => Capacitor.isNativePlatform();
@@ -263,7 +264,15 @@ interface AntonExtrasPlugin {
   geocode(opts: { address: string }): Promise<{ lat: number; lon: number; name: string }>;
   /** Ersetzt alle Orts-Mitteilungen */
   syncPlaces(opts: { items: NativePlaceNotice[] }): Promise<{ count: number }>;
-  addListener(event: 'intent', fn: () => void): Promise<PluginListenerHandle>;
+  /** iPhone-Kalender (EventKit), Logik in lib/ioscal.ts */
+  calendarStatus(opts: { ask: boolean }): Promise<{ state: NativePermission }>;
+  calendarList(): Promise<{ calendars: NativeCalendar[] }>;
+  /** Kalender „Daywerk“ finden oder anlegen */
+  calendarEnsure(opts: { title: string; id?: string }): Promise<{ id: string }>;
+  calendarEvents(opts: { from: string; to: string; calendars: string[] }): Promise<{ events: NativeEvent[]; missing: string[] }>;
+  /** Mehrere Änderungen, gemeinsam gespeichert; je Änderung ein Ergebnis */
+  calendarApply(opts: { ops: CalendarOp[] }): Promise<{ results: OpResult[] }>;
+  addListener(event: 'intent' | 'calendarChanged', fn: () => void): Promise<PluginListenerHandle>;
 }
 
 export const AntonExtras = registerPlugin<AntonExtrasPlugin>('AntonExtras');

@@ -710,8 +710,48 @@ export interface CalEvent {
   location?: string;
   /** Eigene Farbe; leer = Farbe nach Wichtigkeit */
   color?: EventColor | null;
-  /** Kommt aus einem abonnierten Kalender (wird beim Aktualisieren ersetzt) */
+  /** Kommt aus einem abonnierten Kalender (wird beim Aktualisieren ersetzt); `ios:<Kalender>` = iPhone-Kalender */
   feedId?: ID;
+  /** Übernommen aus einem iPhone-Kalender (lib/ioscal.ts) */
+  ext?: IosEventLink;
+}
+
+/** Verknüpfung eines Termins mit einem iPhone-Kalender */
+export interface IosEventLink {
+  /** EventKit-Kennung des Termins */
+  id: string;
+  /** Ursprünglicher Beginn des Vorkommens bei Serien („YYYY-MM-DDTHH:MM“), sonst leer */
+  occ: string;
+  /** Prüfsumme des zuletzt abgeglichenen Stands – weicht der Termin davon ab, wurde er in Daywerk geändert */
+  hash: string;
+}
+
+/** Ein iPhone-Kalender, aus dem Daywerk Termine übernimmt */
+export interface IosCalendar {
+  id: string;
+  name: string;
+  color: EventColor;
+  /** Konto, z. B. iCloud, Google, Exchange */
+  source: string;
+  writable: boolean;
+  /** Termine übernehmen */
+  on: boolean;
+}
+
+/** Was Daywerk zusätzlich in den iPhone-Kalender „Daywerk“ schreibt */
+export type IosMirrorKind = 'termine' | 'stundenplan' | 'pruefungen' | 'reisen';
+
+/** Verbindung mit den iPhone-Kalendern (nur in der App) */
+export interface IosCalendarSettings {
+  enabled: boolean;
+  calendars: IosCalendar[];
+  /** Daywerk-Termine in den iPhone-Kalender „Daywerk“ schreiben */
+  mirror: boolean;
+  mirrorKinds?: IosMirrorKind[];
+  /** Kennung des Kalenders „Daywerk“ */
+  mirrorId?: string;
+  /** In Daywerk gelöschte iPhone-Termine (`<id>|<occ>`): werden dort gelöscht bzw. bei schreibgeschützten Kalendern ausgeblendet */
+  deleted?: string[];
 }
 
 /** Abonnierter Kalender (ICS-Link, z. B. Stundenplan aus dem Campus-Portal) */
@@ -855,6 +895,8 @@ export interface Settings {
   sleep?: SleepSettings;
   /** Abonnierte Kalender */
   feeds?: CalFeed[];
+  /** iPhone-Kalender (EventKit) */
+  iosCal?: IosCalendarSettings;
   /** Tag abschließen am Abend */
   dayClose?: DayCloseSettings;
   /** Lernplan bis zur Prüfung */

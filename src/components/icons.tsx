@@ -6,7 +6,7 @@ import {
   Palette, Smartphone, Lock, Heart, MapPin, Mic, Cloud, CalendarDays, PiggyBank, Star, CircleCheck, Check, Banknote, Brain,
   Camera, Flame, Euro, FolderOpen, Pin, Folder, Trash2, Briefcase, Bell, Download, Share, Wrench, Hourglass, CircleDashed,
   Mountain, Puzzle, BicepsFlexed, Sprout, Coins, Ruler, Coffee, Leaf, PartyPopper, TriangleAlert, Moon, Library, Hand,
-  Calculator, SquareCheck, Package, Cigarette, BookHeart,
+  Calculator, SquareCheck, Package, Cigarette, BookHeart, Blocks,
   type LucideIcon } from 'lucide-react';
 import type { NavItem, WidgetId } from '../types';
 
@@ -24,6 +24,7 @@ export const PAGE_ICONS: Record<string, LucideIcon> = {
   wecker: AlarmClock,
   rueckblick: Smile,
   tagebuch: BookHeart,
+  baukasten: Blocks,
   wochenplan: CalendarRange,
   abend: MoonStar,
   ziele: Target,

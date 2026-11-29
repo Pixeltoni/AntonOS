@@ -1083,6 +1083,7 @@ struct AntonOSWidgetBundle: WidgetBundle {
         KoerperWidget()
         RauchenWidget()
         LichtWidget()
+        BaukastenWidget()
         FocusLiveActivity()
         if #available(iOS 18.0, *) {
             QuickAddControl()

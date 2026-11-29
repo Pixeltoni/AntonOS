@@ -516,6 +516,35 @@ export interface WaterLog {
   ml: number;
 }
 
+/** Widget-Baukasten: ein Baustein auf einem eigenen iPhone-Widget (lib/baukasten.ts) */
+export type BlockKind = 'ring' | 'zahl' | 'liste' | 'countdown' | 'knopf' | 'text';
+
+export interface WidgetBlock {
+  id: ID;
+  kind: BlockKind;
+  /** Was der Baustein zeigt: Kennzahl, Liste, Countdown-Ziel oder Knopf-Aktion (siehe lib/baukasten.ts) */
+  source: string;
+  /** Eigene Überschrift (beim Text-Baustein der Text selbst) */
+  label: string;
+  /** Ganze Breite statt halber */
+  wide?: boolean;
+  /** Countdown „Eigenes Datum“ */
+  date?: DateStr;
+  time?: string;
+}
+
+export type CustomWidgetSize = 'klein' | 'mittel' | 'gross';
+export type CustomWidgetLook = 'hell' | 'dunkel' | 'gruen';
+
+/** Selbst gebautes iPhone-Widget */
+export interface CustomWidget {
+  id: ID;
+  name: string;
+  size: CustomWidgetSize;
+  look: CustomWidgetLook;
+  blocks: WidgetBlock[];
+}
+
 /** Tagesziele fürs Essen */
 export interface NutritionSettings {
   kcal: number;
@@ -1002,6 +1031,8 @@ export interface Settings {
   journal?: JournalSettings;
   /** Ziele fürs Essen (Kalorien, Eiweiß, Wasser) */
   nutrition?: NutritionSettings;
+  /** Selbst gebaute iPhone-Widgets (Widget-Baukasten) */
+  customWidgets?: CustomWidget[];
   /** Tag abschließen am Abend */
   dayClose?: DayCloseSettings;
   /** Lernplan bis zur Prüfung */

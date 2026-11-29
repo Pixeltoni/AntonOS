@@ -63,6 +63,7 @@ import { useCalendarFeeds } from './components/feeds';
 import { useIosCalendar } from './components/ioscal';
 import { Evening, useDayCloseReminder } from './pages/Evening';
 import { Journal } from './pages/Journal';
+import { Baukasten } from './pages/Baukasten';
 import { useJournalCapture } from './components/journal';
 import { LockGate, useNativeExtras } from './components/extras';
 
@@ -132,6 +133,8 @@ function Page({ route }: { route: string[] }) {
       return <Evening />;
     case 'tagebuch':
       return <Journal />;
+    case 'baukasten':
+      return <Baukasten />;
     case 'schauen':
       return <MediaPage key="schauen" mode="schauen" />;
     case 'lesen':

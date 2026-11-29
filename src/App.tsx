@@ -62,6 +62,8 @@ import { Alarms } from './pages/Alarms';
 import { useCalendarFeeds } from './components/feeds';
 import { useIosCalendar } from './components/ioscal';
 import { Evening, useDayCloseReminder } from './pages/Evening';
+import { Journal } from './pages/Journal';
+import { useJournalCapture } from './components/journal';
 import { LockGate, useNativeExtras } from './components/extras';
 
 function useRoute(): string[] {
@@ -128,6 +130,8 @@ function Page({ route }: { route: string[] }) {
       return <WeekPlanner key={param ?? ''} param={param} />;
     case 'abend':
       return <Evening />;
+    case 'tagebuch':
+      return <Journal />;
     case 'schauen':
       return <MediaPage key="schauen" mode="schauen" />;
     case 'lesen':
@@ -178,6 +182,7 @@ function Shell() {
   useSunriseSync();
   useCalendarFeeds();
   useIosCalendar();
+  useJournalCapture();
   useDayCloseReminder();
   useNativeExtras();
   useSheetSwipe();

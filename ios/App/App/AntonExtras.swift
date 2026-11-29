@@ -7,13 +7,15 @@ import Vision
 import CoreLocation
 import UserNotifications
 import EventKit
+import Photos
 #if canImport(ActivityKit)
 import ActivityKit
 #endif
 
 /// Weitere iPhone-Funktionen für Daywerk (src/lib/native.ts → `AntonExtras`):
 /// Face ID, Live-Aktivität des Fokus-Timers, Siri-Warteschlange, Apple Health,
-/// Texterkennung für Kassenzettel, Erinnerungen beim Ankommen an Orten und die iPhone-Kalender (EventKit).
+/// Texterkennung für Kassenzettel, Erinnerungen beim Ankommen an Orten, die iPhone-Kalender (EventKit)
+/// und die Fotos eines Tages fürs Tagebuch (Fotomediathek).
 @objc(AntonExtrasPlugin)
 public class AntonExtrasPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDelegate {
     public let identifier = "AntonExtrasPlugin"
@@ -36,6 +38,9 @@ public class AntonExtrasPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDe
         CAPPluginMethod(name: "calendarEnsure", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "calendarEvents", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "calendarApply", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "photosStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "photosOfDay", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "photoThumbs", returnType: CAPPluginReturnPromise),
     ]
 
     private let healthStore = HKHealthStore()
@@ -649,6 +654,73 @@ extension AntonExtrasPlugin {
         }
         for (index, event) in saved { results[index]["id"] = event.eventIdentifier ?? "" }
         call.resolve(["results": results])
+    }
+}
+
+/* ---------- Fotos eines Tages fürs Tagebuch (src/lib/journal.ts) – die Bilder bleiben auf dem iPhone ---------- */
+
+extension AntonExtrasPlugin {
+    private func photoState() -> String {
+        switch PHPhotoLibrary.authorizationStatus(for: .readWrite) {
+        case .authorized, .limited: return "granted"
+        case .notDetermined: return "prompt"
+        default: return "denied"
+        }
+    }
+
+    @objc func photosStatus(_ call: CAPPluginCall) {
+        let state = photoState()
+        guard call.getBool("ask") ?? false, state == "prompt" else { return call.resolve(["state": state]) }
+        PHPhotoLibrary.requestAuthorization(for: .readWrite) { [weak self] _ in
+            call.resolve(["state": self?.photoState() ?? "denied"])
+        }
+    }
+
+    /// Fotos (ohne Bildschirmfotos) eines Tages, nach Uhrzeit
+    @objc func photosOfDay(_ call: CAPPluginCall) {
+        guard photoState() == "granted" else { return call.resolve(["photos": [] as [Any]]) }
+        guard let raw = call.getString("date"), let day = Self.calDate(raw + "T00:00"),
+              let end = Calendar.current.date(byAdding: .day, value: 1, to: day) else { return call.reject("Datum fehlt") }
+        let options = PHFetchOptions()
+        options.predicate = NSPredicate(format: "creationDate >= %@ AND creationDate < %@ AND mediaType == %d", day as NSDate, end as NSDate, PHAssetMediaType.image.rawValue)
+        options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
+        let f = Self.calFormatter()
+        var out: [[String: Any]] = []
+        PHAsset.fetchAssets(with: options).enumerateObjects { asset, _, _ in
+            if asset.mediaSubtypes.contains(.photoScreenshot) { return }
+            out.append([
+                "id": asset.localIdentifier,
+                "at": f.string(from: asset.creationDate ?? day),
+                "favorite": asset.isFavorite,
+                "width": asset.pixelWidth,
+                "height": asset.pixelHeight,
+            ])
+        }
+        call.resolve(["photos": out])
+    }
+
+    /// Verkleinerte Bilder als JPEG (Base64) – für die Karten im Tagebuch und die Großansicht
+    @objc func photoThumbs(_ call: CAPPluginCall) {
+        guard photoState() == "granted" else { return call.resolve(["thumbs": [] as [Any]]) }
+        let ids = Array((call.getArray("ids") ?? []).compactMap { $0 as? String }.prefix(24))
+        let side = CGFloat(max(80, min(2000, call.getInt("size") ?? 360)))
+        DispatchQueue.global(qos: .userInitiated).async {
+            let assets = PHAsset.fetchAssets(withLocalIdentifiers: ids, options: nil)
+            let options = PHImageRequestOptions()
+            options.isSynchronous = true
+            options.deliveryMode = .highQualityFormat
+            options.resizeMode = .fast
+            options.isNetworkAccessAllowed = true
+            var out: [[String: Any]] = []
+            assets.enumerateObjects { asset, _, _ in
+                PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: side, height: side), contentMode: .aspectFill, options: options) { image, _ in
+                    if let data = image?.jpegData(compressionQuality: 0.75) {
+                        out.append(["id": asset.localIdentifier, "data": data.base64EncodedString()])
+                    }
+                }
+            }
+            call.resolve(["thumbs": out])
+        }
     }
 }
 

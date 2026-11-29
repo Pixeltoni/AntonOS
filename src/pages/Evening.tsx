@@ -13,6 +13,7 @@ import { useCalendarEntries } from '../components/calendar';
 import { useToast } from '../components/toast';
 import { MoodCheckIn } from './Review';
 import { PageHeader } from '../components/ui';
+import { DayCard } from '../components/journal';
 
 /** Abends ein Blatt: Stimmung, Offenes auf morgen, Gewohnheiten, morgen im Blick, Wecker prüfen. */
 export function Evening() {
@@ -49,7 +50,7 @@ export function Evening() {
     updateSettings({ dayClose: { ...settings, last: t } });
     success();
     show('🌙 Tag abgeschlossen – gute Nacht!');
-    location.hash = '#/dashboard';
+    location.hash = '#/tagebuch';
   };
 
   return (
@@ -60,6 +61,9 @@ export function Evening() {
         <h3>Wie war dein Tag?</h3>
         <MoodCheckIn compact />
       </section>
+
+      {/* Die Karte fürs Tagebuch: nur noch einen Satz ergänzen */}
+      <DayCard date={t} editable title="Dein Tag im Tagebuch" />
 
       {open.length > 0 && (
         <section className="panel evening-card">

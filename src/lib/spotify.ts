@@ -23,6 +23,8 @@ export const SCOPES = [
   'playlist-read-private',
   'playlist-read-collaborative',
   'user-library-read',
+  // Lied des Tages im Tagebuch
+  'user-read-recently-played',
 ].join(' ');
 
 export interface Token {

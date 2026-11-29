@@ -607,6 +607,49 @@ export interface MoodEntry {
   sleep?: number | null;
 }
 
+/** Wetter eines Tages (Open-Meteo) */
+export interface JournalWeather {
+  /** WMO-Wettercode */
+  code: number;
+  max: number;
+  min: number;
+}
+
+/** Am häufigsten gehörtes Lied eines Tages (Spotify) */
+export interface JournalSong {
+  id: string;
+  title: string;
+  artist: string;
+  image: string;
+  url: string;
+  plays: number;
+}
+
+/** Was nur am Tag selbst greifbar ist und deshalb fürs Tagebuch festgehalten wird (lib/journal.ts) */
+export interface JournalEntry {
+  id: ID;
+  date: DateStr;
+  /** Satz zum Tag, wenn es keinen Eintrag im Stimmungstagebuch gibt */
+  text: string;
+  /** Fotos aus der iPhone-Mediathek (Kennungen – die Bilder bleiben auf dem iPhone) */
+  photos: string[];
+  /** Fotos von Hand gewählt: Daywerk wählt nicht mehr selbst */
+  photosPicked?: boolean;
+  weather?: JournalWeather | null;
+  song?: JournalSong | null;
+  /** Gespeicherte Orte, an denen Daywerk dich an dem Tag gesehen hat */
+  places?: string[];
+  starred?: boolean;
+}
+
+/** Tagebuch: was Daywerk von selbst sammelt */
+export interface JournalSettings {
+  photos: boolean;
+  weather: boolean;
+  song: boolean;
+  places: boolean;
+}
+
 export type MediaKind = 'Serie' | 'Film' | 'Buch' | 'Hörbuch';
 export type MediaStatus = 'geplant' | 'läuft' | 'fertig' | 'abgebrochen';
 
@@ -897,6 +940,8 @@ export interface Settings {
   feeds?: CalFeed[];
   /** iPhone-Kalender (EventKit) */
   iosCal?: IosCalendarSettings;
+  /** Tagebuch */
+  journal?: JournalSettings;
   /** Tag abschließen am Abend */
   dayClose?: DayCloseSettings;
   /** Lernplan bis zur Prüfung */
@@ -1122,6 +1167,8 @@ export interface Data {
   cigarettes: Cigarette[];
   trips: Trip[];
   moods: MoodEntry[];
+  /** Tagebuch: Fotos, Wetter, Lied und Orte je Tag */
+  journal: JournalEntry[];
   media: Media[];
   workouts: Workout[];
   trainingPlan: TrainingDay[];

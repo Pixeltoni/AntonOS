@@ -6,6 +6,7 @@ import { formatMoney } from '../lib/life';
 import { AISLES, categorize, parseShopping, rememberBought } from '../lib/shopping';
 import { Empty, PageHeader, Panel } from '../components/ui';
 import { useToast } from '../components/toast';
+import { SharedListsPanel } from './Shared';
 
 const aisleOf = (id: string) => AISLES.find((a) => a.id === id) ?? AISLES[AISLES.length - 1];
 
@@ -191,6 +192,7 @@ export function Shopping() {
               </form>
             </Panel>
           )}
+          <SharedListsPanel kind="einkauf" />
           <Panel title="⭐ Häufig gekauft">
             {suggestions.length === 0 ? (
               <Empty>Nach deinen ersten Einkäufen schlägt Daywerk hier vor, was du oft brauchst.</Empty>

@@ -6,7 +6,7 @@ import {
   Palette, Smartphone, Lock, Heart, MapPin, Mic, Cloud, CalendarDays, PiggyBank, Star, CircleCheck, Check, Banknote, Brain,
   Camera, Flame, Euro, FolderOpen, Pin, Folder, Trash2, Briefcase, Bell, Download, Share, Wrench, Hourglass, CircleDashed,
   Mountain, Puzzle, BicepsFlexed, Sprout, Coins, Ruler, Coffee, Leaf, PartyPopper, TriangleAlert, Moon, Library, Hand,
-  Calculator, SquareCheck, Package, Cigarette, BookHeart, Blocks,
+  Calculator, SquareCheck, Package, Cigarette, BookHeart, Blocks, UsersRound,
   type LucideIcon } from 'lucide-react';
 import type { NavItem, WidgetId } from '../types';
 
@@ -25,6 +25,7 @@ export const PAGE_ICONS: Record<string, LucideIcon> = {
   rueckblick: Smile,
   tagebuch: BookHeart,
   baukasten: Blocks,
+  geteilt: UsersRound,
   wochenplan: CalendarRange,
   abend: MoonStar,
   ziele: Target,
@@ -111,7 +112,7 @@ export const EMOJI_ICONS: Record<string, LucideIcon> = {
   '🗑️': Trash2, '💼': Briefcase, '🔔': Bell, '📤': Share, '🪄': WandSparkles, '📺': Tv, '🍽️': UtensilsCrossed, '🧰': Wrench,
   '✨': Sparkles, '🎂': Cake, '✈️': Plane, '⏳': Hourglass, '⭕': CircleDashed, '🌄': Mountain, '🧩': Puzzle, '💪': BicepsFlexed,
   '🌱': Sprout, '💰': Coins, '📏': Ruler, '☕': Coffee, '🌿': Leaf, '🎉': PartyPopper, '⚠️': TriangleAlert, '🌙': Moon,
-  '⏰': AlarmClock, '⚡': Zap, '👋': Hand, '✏️': Pencil, '€': Euro, '🧮': Calculator, '☑️': SquareCheck,
+  '⏰': AlarmClock, '⚡': Zap, '👋': Hand, '✏️': Pencil, '€': Euro, '🧮': Calculator, '☑️': SquareCheck, '👥': UsersRound,
 };
 
 /** Führendes Emoji eines Titels, z. B. „🎨“ aus „🎨 Design“ */

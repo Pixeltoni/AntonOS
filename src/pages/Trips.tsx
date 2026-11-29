@@ -8,6 +8,10 @@ import { Empty, PageHeader, Panel, Progress } from '../components/ui';
 import { Cover, ImageInput } from '../components/widgets';
 import { AddButton, Sheet } from '../components/sheet';
 import { useToast } from '../components/toast';
+import { UsersRound } from 'lucide-react';
+import { useSync } from '../components/sync';
+import { createSharedList, useMyName } from '../components/sharedlists';
+import { itemsFromPacking, sharedError } from '../lib/sharedlists';
 
 type Draft = Omit<Trip, 'id'>;
 const blank = (): Draft => ({ title: '', start: today(), end: today(), cover: '', budget: 0, legs: [], packing: [], note: '' });
@@ -151,6 +155,22 @@ function PackList({ trip }: { trip: Trip }) {
   const { done, total } = packProgress(trip.packing);
   const own = data.settings.packTemplates ?? [];
   const setPacking = (packing: PackItem[]) => update('trips', trip.id, { packing });
+  const { user } = useSync();
+  const myName = useMyName();
+  /** Als geteilte Packliste anlegen (mit allem, was noch nicht gepackt ist) und dorthin wechseln */
+  const sharePacking = async () => {
+    if (!user) {
+      location.hash = '#/geteilt';
+      return;
+    }
+    try {
+      const id = await createSharedList(`Packliste ${trip.title}`.slice(0, 80), 'packliste', myName, itemsFromPacking(trip.packing));
+      location.hash = `#/geteilt/${id}`;
+      show('Geteilte Packliste angelegt – jetzt Mitreisende einladen');
+    } catch (e) {
+      show(sharedError(e));
+    }
+  };
   return (
     <Panel
       title="Packliste"
@@ -191,6 +211,7 @@ function PackList({ trip }: { trip: Trip }) {
           </ul>
         </section>
       ))}
+      <button type="button" className="small pack-share" onClick={() => void sharePacking()}><UsersRound size={15} /> Mit Mitreisenden teilen</button>
       {total > 0 && (
         <div className="row wrap">
           <button

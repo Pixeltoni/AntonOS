@@ -121,7 +121,7 @@ export function normalizeWidgets(stored: unknown): WidgetConfig[] {
  */
 export const DEFAULT_SIDEBAR: NavItem[] = (
   [
-    ['heute', 'Heute', 'Start'], ['dashboard', 'Übersicht', 'Start'], ['kalender', 'Kalender', 'Start'], ['aufgaben', 'Aufgaben', 'Start'], ['notizen', 'Notizen', 'Start'],
+    ['heute', 'Heute', 'Start'], ['dashboard', 'Übersicht', 'Start'], ['kalender', 'Kalender', 'Start'], ['aufgaben', 'Aufgaben', 'Start'], ['notizen', 'Notizen', 'Start'], ['geteilt', 'Geteilte Listen', 'Start'],
     ['gewohnheiten', 'Gewohnheiten', 'Leben'], ['routinen', 'Routinen', 'Leben'], ['wecker', 'Wecker', 'Leben'], ['rueckblick', 'Rückblick', 'Leben'], ['tagebuch', 'Tagebuch', 'Leben'], ['wochenplan', 'Woche planen', 'Leben'], ['abend', 'Tag abschließen', 'Leben'], ['ziele', 'Ziele', 'Leben'], ['projekte', 'Projekte', 'Leben'],
     ['training', 'Training', 'Leben'], ['essen', 'Essen', 'Leben'], ['menschen', 'Menschen', 'Leben'], ['rauchen', 'Rauchen', 'Leben'], ['licht', 'Licht', 'Leben'],
     ['finanzen', 'Finanzen', 'Geld'], ['einkauf', 'Einkaufsliste', 'Geld'], ['abos', 'Abos & Verträge', 'Geld'], ['sachen', 'Verliehen & Garantien', 'Geld'],

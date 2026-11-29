@@ -42,3 +42,6 @@ create trigger user_data_tagesstand
   after update on public.user_data
   for each row execute function public.user_data_tagesstand();
 
+
+-- Trigger-Funktion, nicht zum direkten Aufruf
+revoke execute on function public.user_data_tagesstand() from public, anon, authenticated;

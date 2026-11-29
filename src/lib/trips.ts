@@ -54,7 +54,7 @@ export const PACK_TEMPLATES: PackTemplate[] = [
 ];
 
 /** Reihenfolge der Abschnitte in der Packliste */
-const SECTION_ORDER = ['Dokumente', 'Kleidung', 'Hygiene', 'Technik', 'Ausrüstung', 'Sonstiges'];
+export const SECTION_ORDER = ['Dokumente', 'Kleidung', 'Hygiene', 'Technik', 'Ausrüstung', 'Sonstiges'];
 
 /** Vorlage in die Packliste übernehmen – was schon draufsteht, kommt nicht doppelt. */
 export function applyTemplate(packing: PackItem[], template: PackTemplate, newId: () => string): PackItem[] {

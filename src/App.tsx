@@ -64,6 +64,8 @@ import { useIosCalendar } from './components/ioscal';
 import { Evening, useDayCloseReminder } from './pages/Evening';
 import { Journal } from './pages/Journal';
 import { Baukasten } from './pages/Baukasten';
+import { SharedLists } from './pages/Shared';
+import { usePendingInvite } from './components/sharedlists';
 import { useJournalCapture } from './components/journal';
 import { useDailySnapshot, useMergeNotice } from './components/timemachine';
 import { LockGate, useNativeExtras } from './components/extras';
@@ -134,6 +136,8 @@ function Page({ route }: { route: string[] }) {
       return <Evening />;
     case 'tagebuch':
       return <Journal />;
+    case 'geteilt':
+      return <SharedLists route={route} />;
     case 'baukasten':
       return <Baukasten />;
     case 'schauen':
@@ -188,6 +192,7 @@ function Shell() {
   useIosCalendar();
   useJournalCapture();
   useDailySnapshot();
+  usePendingInvite();
   useMergeNotice();
   useDayCloseReminder();
   useNativeExtras();

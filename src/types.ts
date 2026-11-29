@@ -888,6 +888,18 @@ export interface LightSettings {
   hidden?: string[];
   /** Eigene Gruppen (z. B. Räume), gemeinsam schalten, dimmen und färben */
   groups?: LightGroup[];
+  /** Lichtwecker: Sonnenaufgang vor dem Wecker, Abendlicht vor der Schlafenszeit */
+  sunrise?: SunriseSettings;
+}
+
+export interface SunriseSettings {
+  enabled: boolean;
+  /** So viele Minuten vor dem Wecker beginnt der Sonnenaufgang */
+  minutes: number;
+  /** Lampen (Govee-Kennungen) und eigene Gruppen (`gruppe:<id>`) */
+  targets: string[];
+  /** Abends vor der Schlafenszeit warm dimmen (schaltet die Lampen dafür ein) */
+  evening?: boolean;
 }
 
 export interface LightGroup {
@@ -999,6 +1011,8 @@ export interface Alarm {
   snoozeMax?: number;
   /** Klang beginnt leise und wird lauter */
   fadeIn?: boolean;
+  /** Lichtwecker für diesen Wecker (fehlt = ja, sofern der Lichtwecker an ist) */
+  sunrise?: boolean;
   /** Ein paar Minuten nach dem Ausschalten fragen, ob man wach ist */
   wakeCheck?: boolean;
   /** Minuten bis zum Wach-Check */

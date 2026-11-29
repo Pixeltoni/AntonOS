@@ -243,7 +243,8 @@ const challengeLabel = (a: Draft) => {
 };
 
 function AlarmSheet({ initial, id, native, onClose }: { initial: Draft; id?: ID; native: boolean; onClose: () => void }) {
-  const { add, update, remove } = useStore();
+  const { data, add, update, remove } = useStore();
+  const sunrise = data.settings.lights?.sunrise;
   const [a, setA] = useState<Draft>(initial);
   const [page, setPage] = useState<SubPage | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -531,6 +532,7 @@ function AlarmSheet({ initial, id, native, onClose }: { initial: Draft; id?: ID;
             </div>
           </SwitchRow>
           <SwitchRow label="Guten-Morgen-Bildschirm" hint="Termine, Aufgaben und Gewohnheiten nach dem Ausschalten" checked={a.morning !== false} onChange={(v) => set({ morning: v })} />
+          {sunrise?.enabled && <SwitchRow label="Lichtwecker" hint={`Lampen fahren ${sunrise.minutes} Min. vorher wie ein Sonnenaufgang hoch`} checked={a.sunrise !== false} onChange={(v) => set({ sunrise: v })} />}
         </ul>
         {error && <p className="alert">{error}</p>}
         {hint && <p className="alert update">{hint}</p>}

@@ -10,12 +10,13 @@ import {
 
 const CACHE_KEY = 'antonos:licht';
 
-interface Cache {
+export interface Cache {
   devices: LightDevice[];
   states: Record<string, LightState>;
 }
 
-function readCache(): Cache {
+/** Zuletzt bekannte Lampen und Zustände auf diesem Gerät */
+export function readCache(): Cache {
   try {
     const raw = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null') as Partial<Cache> | null;
     return { devices: Array.isArray(raw?.devices) ? raw!.devices : [], states: raw?.states && typeof raw.states === 'object' ? raw.states : {} };

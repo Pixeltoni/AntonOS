@@ -56,6 +56,7 @@ import { Smoking } from './pages/Smoking';
 import { useLifeReminders } from './components/reminders';
 import { useNativeNotifications } from './components/native';
 import { useNativeWidgets } from './components/ioswidgets';
+import { useSunriseSync } from './components/sunrise';
 import { AlarmRinger } from './components/alarm';
 import { Alarms } from './pages/Alarms';
 import { useCalendarFeeds } from './components/feeds';
@@ -173,6 +174,7 @@ function Shell() {
   useLifeReminders();
   useNativeNotifications();
   useNativeWidgets();
+  useSunriseSync();
   useCalendarFeeds();
   useDayCloseReminder();
   useNativeExtras();

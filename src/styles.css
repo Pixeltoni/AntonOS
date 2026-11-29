@@ -4042,3 +4042,19 @@ input.switch:checked { background: var(--brand); }
 .bk-steps { margin: 0 0 0.5rem; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 0.3rem; }
 .bk-footer { justify-content: flex-end; }
 .bk-footer button { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Zeitmaschine (components/timemachine.tsx) */
+.tm { display: flex; flex-direction: column; gap: 0.7rem; }
+.tm p { margin: 0; }
+.tm-days { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.tm-days button { flex: none; display: inline-flex; align-items: center; gap: 5px; border-radius: 999px; padding: 6px 12px; min-height: 36px; white-space: nowrap; }
+.tm-days button.selected { background: var(--ink); color: var(--ink-text); }
+.tm-result { display: flex; flex-direction: column; gap: 0.7rem; }
+.tm-result h3 { margin: 0.2rem 0 0; font-size: var(--fs-card); }
+.tm-group { border-radius: var(--r-m); background: var(--fill); padding: 0.6rem 0.8rem; display: flex; flex-direction: column; gap: 0.3rem; }
+.tm-list { margin: 0; }
+.tm-list li { gap: 0.5rem; align-items: center; }
+.tm-list .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-all { align-self: flex-start; }
+.tm-changed summary { cursor: pointer; color: var(--muted); }
+.tm-reset { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }

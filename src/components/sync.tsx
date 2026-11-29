@@ -4,6 +4,8 @@ import { emptyData, normalize, useStore } from '../store';
 import type { Data } from '../types';
 import { decide, loadMeta, saveMeta, supabase, type SyncMeta } from '../lib/cloud';
 import { isNewerSchema, SCHEMA_VERSION } from '../lib/version';
+import { mergeData, type MergeStats } from '../lib/merge';
+import { loadBase, saveBase } from '../lib/vault';
 
 export type SyncStatus = 'aus' | 'verbinde' | 'synchron' | 'speichert' | 'offline' | 'konflikt' | 'fehler' | 'veraltet';
 
@@ -12,19 +14,26 @@ interface Conflict {
   at: string;
 }
 
+/** Zuletzt automatisch zusammengeführt (Sync 2.0) */
+export interface MergeInfo extends MergeStats {
+  /** Zeitpunkt (ms) */
+  at: number;
+}
+
 interface SyncCtx {
   user: User | null;
   status: SyncStatus;
   error: string;
   lastSynced: string | null;
   conflict: Conflict | null;
+  merged: MergeInfo | null;
   recovery: boolean;
   signIn(email: string, password: string): Promise<void>;
   signUp(email: string, password: string): Promise<string>;
   resetPassword(email: string): Promise<void>;
   setNewPassword(password: string): Promise<void>;
   signOut(clearLocal: boolean): Promise<void>;
-  resolve(keep: 'cloud' | 'geraet'): Promise<void>;
+  resolve(keep: 'cloud' | 'geraet' | 'beides'): Promise<void>;
   syncNow(): void;
 }
 
@@ -55,11 +64,12 @@ function message(e: unknown): string {
 const isNetworkError = (e: unknown) => /Failed to fetch|NetworkError|Load failed|fetch/i.test(e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e));
 
 export function SyncProvider({ children }: { children: ReactNode }) {
-  const { data, replaceAll } = useStore();
+  const { data, replaceAll, mutate } = useStore();
   const [user, setUser] = useState<User | null>(null);
   const [status, setStatus] = useState<SyncStatus>('aus');
   const [error, setError] = useState('');
   const [conflict, setConflict] = useState<Conflict | null>(null);
+  const [merged, setMerged] = useState<MergeInfo | null>(null);
   const [recovery, setRecovery] = useState(false);
   const [lastSynced, setLastSynced] = useState<string | null>(() => loadMeta().lastSynced);
 
@@ -102,12 +112,36 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       const next = normalize(remote);
       applied.current = next;
       replaceAll(next);
+      void saveBase(uid, next);
       setMeta({ userId: uid, lastSynced: at, dirty: false });
       setConflict(null);
       setStatus('synchron');
     },
     [replaceAll, setMeta],
   );
+
+  /**
+   * Stand dieses Geräts mit der Cloud zusammenführen. Danach gilt der Cloud-Stand als abgeglichen
+   * (Grundlage), das Ergebnis als lokale Änderung – es wird gleich hochgeladen.
+   */
+  const mergeInto = useCallback(
+    (base: Data | null, remote: Data, at: string, uid: string) => {
+      const local = dataRef.current;
+      const { data: result, stats } = mergeData(base, local, remote);
+      const next = normalize(result);
+      // Hat sich hier inzwischen noch etwas geändert, auch das noch dazunehmen
+      mutate((cur) => (cur === local ? next : normalize(mergeData(local, cur, next).data)));
+      void saveBase(uid, remote);
+      setMeta({ userId: uid, lastSynced: at, dirty: true });
+      setConflict(null);
+      setMerged({ ...stats, at: Date.now() });
+      setStatus('speichert');
+      schedulePush();
+    },
+    [mutate, setMeta],
+  );
+  const mergeRef = useRef(mergeInto);
+  mergeRef.current = mergeInto;
 
   const push = useCallback(
     async (force = false) => {
@@ -146,6 +180,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       }
 
       const stillDirty = version.current !== startVersion;
+      // Was jetzt in der Cloud liegt, ist die Grundlage fürs nächste Zusammenführen
+      void saveBase(u.id, payload);
       setMeta({ userId: u.id, lastSynced: at, dirty: stillDirty });
       setError('');
       setStatus('synchron');
@@ -183,11 +219,20 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     }
     const { data: row, error: err2 } = await supabase.from('user_data').select('data, updated_at').eq('user_id', u.id).single();
     if (err2) throw err2;
-    if (decision === 'herunterladen') applyRemote(row.data, row.updated_at as string, u.id);
-    else {
-      setConflict({ remote: normalize(row.data), at: row.updated_at as string });
-      setStatus('konflikt');
+    if (decision === 'herunterladen') {
+      applyRemote(row.data, row.updated_at as string, u.id);
+      return;
     }
+    // Beide Seiten haben sich geändert: pro Eintrag zusammenführen (Sync 2.0)
+    const remote = normalize(row.data);
+    const base = meta.current.userId === u.id ? await loadBase(u.id) : null;
+    if (!base) {
+      // Ohne gemeinsamen Stand lieber fragen (Zusammenführen ist dort die Empfehlung)
+      setConflict({ remote, at: row.updated_at as string });
+      setStatus('konflikt');
+      return;
+    }
+    mergeRef.current(base, remote, row.updated_at as string, u.id);
   }, [applyRemote, push]);
 
   const pushRef = useRef(push);
@@ -241,6 +286,17 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     return () => sub.subscription.unsubscribe();
   }, [enqueue]);
 
+  // Nach dem Update auf Sync 2.0: Wer abgeglichen und ohne offene Änderungen startet, hat genau den
+  // Cloud-Stand – der wird zur Grundlage fürs Zusammenführen
+  useEffect(() => {
+    const m = meta.current;
+    if (!m.userId || !m.lastSynced || m.dirty) return;
+    const uid = m.userId;
+    void loadBase(uid).then((b) => {
+      if (!b && !meta.current.dirty) void saveBase(uid, dataRef.current);
+    });
+  }, []);
+
   // Regelmäßig und beim Zurückkehren zur App nach Änderungen anderer Geräte schauen
   useEffect(() => {
     const check = () => {
@@ -268,6 +324,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     error,
     lastSynced,
     conflict,
+    merged,
     recovery,
     async signIn(email, password) {
       setError('');
@@ -307,6 +364,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       const u = userRef.current;
       if (!c || !u) return;
       if (keep === 'cloud') applyRemote(c.remote, c.at, u.id);
+      else if (keep === 'beides') mergeRef.current(null, c.remote, c.at, u.id);
       else {
         setConflict(null);
         await enqueue(() => pushRef.current(true));
@@ -333,6 +391,14 @@ const STATUS_TEXT: Record<SyncStatus, [string, string]> = {
   veraltet: ['⬆️', 'Update nötig – bitte neu laden'],
 };
 
+/** „iPhone und PC abgeglichen: 2 Änderungen zusammengeführt, kein Konflikt“ */
+export function mergeText(m: MergeStats): string {
+  const n = m.fromRemote;
+  const changes = n === 0 ? 'nichts Neues vom anderen Gerät' : `${n} ${n === 1 ? 'Änderung' : 'Änderungen'} vom anderen Gerät übernommen`;
+  const conflicts = m.conflicts === 0 ? 'kein Konflikt' : `${m.conflicts}× dasselbe geändert – dieses Gerät gilt`;
+  return `Zusammengeführt: ${changes}, ${conflicts}.`;
+}
+
 export function SyncBadge() {
   const { status } = useSync();
   const [icon, text] = STATUS_TEXT[status];
@@ -350,9 +416,13 @@ export function ConflictBanner() {
   return (
     <div className="alert conflict" role="alert">
       <strong>Zwei verschiedene Stände gefunden.</strong> Auf einem anderen Gerät wurde etwas geändert, und auf diesem Gerät gibt es
-      ebenfalls Änderungen, die noch nicht in der Cloud sind. Welche Version möchtest du behalten?
+      ebenfalls Änderungen, die noch nicht in der Cloud sind. Beim Zusammenführen bleibt alles von beiden Geräten erhalten;
+      wurde derselbe Eintrag auf beiden geändert, gilt dieses Gerät.
       <div className="row wrap">
-        <button className="primary" onClick={() => void resolve('cloud')}>
+        <button className="primary" onClick={() => void resolve('beides')}>
+          Beides zusammenführen (empfohlen)
+        </button>
+        <button onClick={() => void resolve('cloud')}>
           Cloud-Version übernehmen (Stand {new Date(conflict.at).toLocaleString('de-DE')})
         </button>
         <button onClick={() => confirm('Die Cloud-Version wird durch den Stand dieses Geräts ersetzt. Fortfahren?') && void resolve('geraet')}>
@@ -417,9 +487,11 @@ export function CloudPanel() {
           {s.lastSynced && s.status === 'synchron' && <span className="muted small"> · zuletzt {new Date(s.lastSynced).toLocaleString('de-DE')}</span>}
         </p>
         {s.error && <p className="danger small">{s.error}</p>}
+        {s.merged && <p className="small">{mergeText(s.merged)} <span className="muted">({new Date(s.merged.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })})</span></p>}
         <p className="muted small">
-          Deine Daten werden automatisch gespeichert und auf allen Geräten abgeglichen, auf denen du angemeldet bist. Ohne Internet
-          arbeitest du normal weiter – sobald du wieder online bist, wird abgeglichen.
+          Deine Daten werden automatisch gespeichert und auf allen Geräten abgeglichen, auf denen du angemeldet bist. Ändern iPhone und PC
+          gleichzeitig etwas, führt Daywerk beides Eintrag für Eintrag zusammen. Ohne Internet arbeitest du normal weiter – sobald du wieder
+          online bist, wird abgeglichen.
         </p>
         <div className="row wrap">
           <button onClick={s.syncNow}>Jetzt abgleichen</button>

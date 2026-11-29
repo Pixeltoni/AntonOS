@@ -370,6 +370,8 @@ export interface Transaction {
   tripId?: ID;
   /** Buchung in einen bzw. aus einem Spartopf */
   potId?: ID;
+  /** Kennung des Bankumsatzes (Konto automatisch): übernommen oder mit dieser Buchung verknüpft */
+  bank?: string;
 }
 
 /** Wiederkehrende Zahlung (Miete, Abos, Gehalt), wird jeden Monat automatisch gebucht */
@@ -1055,6 +1057,33 @@ export interface Settings {
   lights?: LightSettings;
   /** Zigaretten-Zähler: Preis, Limit, früherer Schnitt */
   smoking?: SmokingSettings;
+  /** Konto automatisch: verbundene Bankkonten und schon übernommene Umsätze */
+  bank?: BankSettings;
+}
+
+export interface BankSettings {
+  accounts: BankAccountLink[];
+  /** Schon verarbeitete Bankumsätze (Kennung → Buchungstag), 120 Tage lang */
+  seen: Record<string, DateStr>;
+}
+
+/** Ein Bankkonto, dessen Umsätze Daywerk abholt */
+export interface BankAccountLink {
+  /** Kennung des Kontos bei Enable Banking */
+  uid: string;
+  /** Verbindung (Zeile in bank_verbindungen) */
+  connection: string;
+  label: string;
+  iban: string;
+  /** In dieses Daywerk-Konto buchen (z. B. „Girokonto“) */
+  account: string;
+  enabled: boolean;
+  /** Erst Umsätze ab diesem Tag übernehmen */
+  since: DateStr;
+  /** Letzter Abruf (ISO-Zeit) */
+  lastSync?: string;
+  /** Kontostand laut Bank beim letzten Abruf */
+  balance?: { amount: number; date: DateStr };
 }
 
 export interface LightSettings {

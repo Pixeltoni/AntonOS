@@ -1,4 +1,4 @@
-import type { BalanceCorrection, Data, DateStr, FinanceSettings, Recurring, Transaction } from '../types';
+import type { BalanceCorrection, Data, DateStr, FinanceSettings, Recurring, Transaction, TxType } from '../types';
 import { monthTotals, shiftMonth } from './life';
 import { parseDate } from './dates';
 
@@ -63,10 +63,20 @@ export function booksIn(r: Pick<Recurring, 'start' | 'every'>, key: string): boo
  */
 export function dueRecurring(
   recurring: Recurring[],
-  transactions: Pick<Transaction, 'id'>[],
+  transactions: (Pick<Transaction, 'id'> & Partial<Pick<Transaction, 'type' | 'amount' | 'date' | 'bank'>>)[],
   on: DateStr,
 ): { transactions: Transaction[]; booked: { id: string; lastBooked: string }[] } {
   const existing = new Set(transactions.map((t) => t.id));
+  // Schon vom Bankkonto übernommen (Konto automatisch)? Dann nicht noch einmal als Dauerauftrag buchen
+  const fromBank = transactions.filter((t) => t.id.startsWith('bank-') && t.date && t.amount !== undefined);
+  const claimed = new Set<string>();
+  const bankTwin = (type: TxType, amount: number, date: DateStr) => {
+    const hit = fromBank.find(
+      (t) => !claimed.has(t.id) && t.type === type && Math.abs(t.amount! - amount) < 0.005 && Math.abs(Date.parse(t.date!) - Date.parse(date)) <= 5 * 86_400_000,
+    );
+    if (hit) claimed.add(hit.id);
+    return !!hit;
+  };
   const current = on.slice(0, 7);
   const out: Transaction[] = [];
   const booked: { id: string; lastBooked: string }[] = [];
@@ -79,7 +89,7 @@ export function dueRecurring(
       const date = bookingDate(r, key);
       if (date > on || (r.endsOn && date > r.endsOn)) break;
       const id = recurringTxId(r, key);
-      if (booksIn(r, key) && !existing.has(id)) {
+      if (booksIn(r, key) && !existing.has(id) && !bankTwin(r.type, r.amount, date)) {
         out.push({ id, type: r.type, description: r.description, amount: r.amount, category: r.category, account: r.account, date });
       }
       last = key;

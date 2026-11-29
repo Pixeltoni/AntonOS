@@ -20,6 +20,16 @@ describe('Wiederkehrende Zahlungen', () => {
     expect(dueRecurring([{ ...rent, paused: true }], [], '2026-10-27').transactions).toEqual([]);
   });
 
+  it('bucht nicht, was schon vom Bankkonto kam', () => {
+    const fromBank = { id: 'bank-x-1', type: rent.type, amount: rent.amount, date: '2026-10-02', bank: 'K1:a' };
+    const r = dueRecurring([{ ...rent, lastBooked: '2026-09' }], [fromBank], '2026-10-27');
+    expect(r.transactions).toEqual([]);
+    expect(r.booked).toEqual([{ id: 'r', lastBooked: '2026-10' }]);
+    // anderer Betrag oder zu weit weg: wird gebucht
+    expect(dueRecurring([{ ...rent, lastBooked: '2026-09' }], [{ ...fromBank, amount: rent.amount + 1 }], '2026-10-27').transactions).toHaveLength(1);
+    expect(dueRecurring([{ ...rent, lastBooked: '2026-09' }], [{ ...fromBank, date: '2026-10-20' }], '2026-10-27').transactions).toHaveLength(1);
+  });
+
   it('nimmt in kurzen Monaten den letzten Tag', () => {
     expect(bookingDate({ day: 31 }, '2026-02')).toBe('2026-02-28');
     expect(bookingDate({ day: 31 }, '2028-02')).toBe('2028-02-29');

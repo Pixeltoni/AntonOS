@@ -70,6 +70,10 @@
 	<string>Daywerk zählt beim Wecker, wie oft du das Handy schüttelst, damit du wach wirst.</string>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>Daywerk stellt deine Wecker als echte iPhone-Wecker, damit sie auch im Lautlos-Modus und bei „Nicht stören“ laut klingeln.</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>Daywerk zeigt deine iPhone-Kalender (iCloud, Google, Uni …) im Kalender und trägt deine Daywerk-Termine dort ein.</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>Daywerk zeigt deine iPhone-Kalender (iCloud, Google, Uni …) im Kalender und trägt deine Daywerk-Termine dort ein.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Daywerk sperrt mit Face ID private Bereiche wie Finanzen und Tagebuch.</string>
 	<key>NSHealthShareUsageDescription</key>

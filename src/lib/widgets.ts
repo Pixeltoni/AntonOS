@@ -208,8 +208,7 @@ export function widgetAlarm(alarms: Alarm[], now: Date): WidgetAlarm | null {
       at: nextRings(alarm, now, 4).map((d) => d.getTime()),
     }))
     .filter((a) => a.at.length > 0)
-    .sort((a, b) => a.at[0] - b.at[0])
-    .slice(0, 8);
+    .sort((a, b) => a.at[0] - b.at[0]);
   return rings.length > 0 ? { rings, list } : null;
 }
 

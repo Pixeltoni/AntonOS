@@ -9,7 +9,7 @@
 import type { Alarm, Card, Course, Data, DateStr, ID, Task } from '../types';
 import { addDays, daysBetween, parseDate, toDateStr } from './dates';
 import { listTasks } from './tasks';
-import { nextRings, repeatLabel, alarmTitle } from './alarm';
+import { CHALLENGES, hasTask, nextRings, repeatLabel, alarmTitle } from './alarm';
 import { onDay, sortEntries, startAt, type CalendarEntry } from './calendar';
 import { defaultRingGoals, ringDay, weekOf } from './rings';
 import { isHabitDone, habitAmount, habitSteps, monthKey, streak } from './life';
@@ -35,9 +35,24 @@ export interface WidgetAlarmRing {
   sound: string;
 }
 
+/** Ein eingeschalteter Wecker mit seinen nächsten Weckzeiten – für die Liste „Aktive Wecker“ */
+export interface WidgetAlarmItem {
+  id: string;
+  /** „Wecker“ bzw. Name des Weckers */
+  title: string;
+  /** „Werktags“, „Einmalig“ … */
+  repeat: string;
+  /** „Schütteln“, „Rechnen“ … – leer ohne Aufgabe */
+  task: string;
+  /** Nächste Weckzeiten (ms), damit das Widget ohne App weiterrückt */
+  at: number[];
+}
+
 export interface WidgetAlarm {
   /** Nächste Weckzeiten aller Wecker samt Angaben, damit das Widget ohne App weiterzählen kann */
   rings: WidgetAlarmRing[];
+  /** Alle eingeschalteten Wecker (fehlt bei älteren Ständen) */
+  list?: WidgetAlarmItem[];
 }
 
 export interface WidgetRing {
@@ -184,7 +199,17 @@ export function widgetAlarm(alarms: Alarm[], now: Date): WidgetAlarm | null {
     // Gleiche Uhrzeit bei mehreren Weckern nur einmal – sonst reichen die Plätze nicht weit
     .filter((r, i, all) => i === 0 || all[i - 1].at !== r.at)
     .slice(0, 10);
-  return rings.length > 0 ? { rings } : null;
+  const list = alarms
+    .map((alarm) => ({
+      id: alarm.id,
+      title: alarmTitle(alarm),
+      repeat: repeatLabel(alarm),
+      task: hasTask(alarm) ? (CHALLENGES.find((c) => c.id === alarm.challenge)?.label ?? '') : '',
+      at: nextRings(alarm, now, 4).map((d) => d.getTime()),
+    }))
+    .filter((a) => a.at.length > 0)
+    .sort((a, b) => a.at[0] - b.at[0]);
+  return rings.length > 0 ? { rings, list } : null;
 }
 
 /** Termine von heute und morgen (ohne Aufgaben – die haben ihre eigene Liste) */

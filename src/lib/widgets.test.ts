@@ -13,6 +13,26 @@ const task = (id: string, patch: Partial<Task> = {}): Task => ({
   id, title: id, courseId: null, kind: 'Aufgabe' as Task['kind'], status: 'offen', priority: 'mittel' as Task['priority'], due: DAY, ...patch,
 });
 
+describe('widgetAlarm: Liste aktiver Wecker', () => {
+  it('je eingeschaltetem Wecker eine Zeile, nach nächster Weckzeit sortiert, ausgeschaltete fehlen', () => {
+    const now = new Date(2026, 11, 1, 22, 0);
+    const base = { ...defaultAlarm(), armedAt: 0 };
+    const w = widgetAlarm(
+      [
+        { ...base, id: 'w', time: '07:00', days: [1, 2, 3, 4, 5], challenge: 'rechnen' as const },
+        { ...base, id: 's', time: '06:30', days: [], challenge: 'schuetteln' as const },
+        { ...base, id: 'n', time: '05:00', days: [], challenge: 'keine' as const },
+        { ...base, id: 'aus', time: '04:00', days: [1, 2, 3, 4, 5, 6, 7], enabled: false },
+      ],
+      now,
+    )!;
+    expect(w.list!.map((a) => a.id)).toEqual(['n', 's', 'w']);
+    expect(w.list![1]).toMatchObject({ repeat: 'Einmalig', task: 'Schütteln' });
+    expect(w.list![0].task).toBe('');
+    expect(w.list![2].at.length).toBe(4);
+  });
+});
+
 describe('widgetAlarm', () => {
   it('nimmt den nächsten Wecker und merkt sich die folgenden Weckzeiten', () => {
     const a: Alarm = { ...defaultAlarm(), id: 'a', time: '06:45', days: [1, 2, 3, 4, 5], enabled: true, armedAt: 0, label: '' };

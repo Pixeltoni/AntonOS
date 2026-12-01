@@ -157,8 +157,34 @@ struct WAlarmRing: Codable {
     }
 }
 
+/// Eingeschalteter Wecker mit seinen nächsten Weckzeiten (gleich halten mit `WidgetAlarmItem` in src/lib/widgets.ts)
+struct WAlarmItem: Codable {
+    var id: String
+    var title: String
+    var repeatText: String
+    var task: String
+    var at: [Double]
+
+    /// Nächste Weckzeit nach `now`
+    func next(after now: Date) -> Date? {
+        at.map { Date(timeIntervalSince1970: $0 / 1000) }.first { $0 > now }
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, task, at
+        case repeatText = "repeat"
+    }
+}
+
 struct WAlarm: Codable {
     var rings: [WAlarmRing]
+    /// Alle eingeschalteten Wecker (fehlt bei älteren Ständen)
+    var list: [WAlarmItem]?
+
+    /// Eingeschaltete Wecker mit ihrer nächsten Weckzeit nach `now`, früheste zuerst
+    func active(after now: Date) -> [(item: WAlarmItem, date: Date)] {
+        (list ?? []).compactMap { item in item.next(after: now).map { (item, $0) } }.sorted { $0.date < $1.date }
+    }
 
     /// Nächste Weckzeit nach `now` – mit Titel, Wiederholung und Ton ihres Weckers
     func next(after now: Date) -> WAlarmRing? {
@@ -376,6 +402,7 @@ extension Snapshot {
     /// Zeitpunkte, an denen sich die Anzeige ohne die App ändert (Wecker klingelt, Termin endet)
     func changes(after now: Date) -> [Date] {
         var dates = agenda.map(\.end) + (alarm?.rings.map(\.date) ?? [])
+        dates += (alarm?.list ?? []).flatMap { $0.at.map { Date(timeIntervalSince1970: $0 / 1000) } }
         if let midnight = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now)) { dates.append(midnight) }
         let limit = now.addingTimeInterval(36 * 3600)
         return Array(Set(dates.filter { $0 > now && $0 < limit })).sorted().prefix(30).map { $0 }
@@ -388,7 +415,13 @@ extension Snapshot {
         let alarmAt = tomorrow.addingTimeInterval(6 * 3600 + 45 * 60)
         return Snapshot(
             version: 1, at: now.timeIntervalSince1970 * 1000, day: WidgetStore.dayString(now),
-            alarm: WAlarm(rings: [WAlarmRing(at: alarmAt.timeIntervalSince1970 * 1000, title: "Wecker", repeatText: "Werktags", sound: "Sonnenaufgang")]),
+            alarm: WAlarm(
+                rings: [WAlarmRing(at: alarmAt.timeIntervalSince1970 * 1000, title: "Wecker", repeatText: "Werktags", sound: "Sonnenaufgang")],
+                list: [
+                    WAlarmItem(id: "a", title: "Wecker", repeatText: "Werktags", task: "Rechnen", at: [alarmAt.timeIntervalSince1970 * 1000]),
+                    WAlarmItem(id: "b", title: "Wecker", repeatText: "Einmalig", task: "Schütteln", at: [alarmAt.addingTimeInterval(30 * 60).timeIntervalSince1970 * 1000]),
+                ]
+            ),
             rings: [
                 WRing(label: "Lernen", share: 0.75, text: "90/120 Min.", color: "#3FD674", track: "#163A22"),
                 WRing(label: "Bewegung", share: 1, text: "30/30 Min.", color: "#C4F24A", track: "#2E3A12"),

@@ -279,6 +279,75 @@ struct AlarmWidget: Widget {
     }
 }
 
+/* ---------- 1b Aktive Wecker (alle eingeschalteten, auch am Sperrbildschirm) ---------- */
+
+struct AlarmListView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: SnapshotEntry
+
+    var body: some View {
+        let active = entry.snapshot.alarm?.active(after: entry.date) ?? []
+        switch family {
+        case .accessoryInline:
+            if let first = active.first {
+                Label(active.count > 1 ? "\(Fmt.time(first.date)) +\(active.count - 1)" : Fmt.time(first.date), systemImage: "alarm.fill")
+            } else {
+                Label("Kein Wecker an", systemImage: "alarm")
+            }
+        case .accessoryRectangular:
+            VStack(alignment: .leading, spacing: 0) {
+                Label(active.isEmpty ? "Kein Wecker an" : "\(active.count) Wecker an", systemImage: "alarm.fill")
+                    .font(.caption.weight(.semibold)).widgetAccentable()
+                ForEach(Array(active.prefix(3).enumerated()), id: \.offset) { _, a in
+                    HStack(spacing: 4) {
+                        Text(Fmt.time(a.date)).font(.system(size: 15, weight: .semibold, design: .rounded))
+                        Text(line(a.item, a.date)).font(.caption).lineLimit(1)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        default:
+            VStack(alignment: .leading, spacing: 3) {
+                Caption(text: "Aktive Wecker", icon: "alarm.fill", color: .orange)
+                if entry.empty {
+                    Spacer(minLength: 0)
+                    EmptyHint()
+                } else if active.isEmpty {
+                    Spacer(minLength: 0)
+                    Text("Kein Wecker an").font(.headline)
+                    Text("Tippen zum Stellen").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(active.prefix(family == .systemSmall ? 3 : 4).enumerated()), id: \.offset) { _, a in
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(Fmt.time(a.date)).font(.system(size: 20, weight: .semibold, design: .rounded))
+                            Text(line(a.item, a.date)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    /// „Morgen · Schütteln“ bzw. „Werktags · Rechnen“
+    private func line(_ item: WAlarmItem, _ date: Date) -> String {
+        let day = item.repeatText == "Einmalig" ? Fmt.dayLabel(date, now: entry.date) : item.repeatText
+        return [day, item.task].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+}
+
+struct AlarmListWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "AntonOSAlarmList", provider: SnapshotProvider()) { entry in
+            AlarmListView(entry: entry).widgetBackground(tint: .orange).widgetURL(AppLink.page("wecker"))
+        }
+        .configurationDisplayName("Aktive Wecker")
+        .description("Alle eingeschalteten Daywerk-Wecker – auch auf dem Sperrbildschirm.")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
+    }
+}
+
 /* ---------- 2 Aktivitätsringe ---------- */
 
 struct RingsWidgetView: View {
@@ -1069,6 +1138,7 @@ struct NextEventWidget: Widget {
 struct AntonOSWidgetBundle: WidgetBundle {
     var body: some Widget {
         AlarmWidget()
+        AlarmListWidget()
         RingsWidget()
         TodayWidget()
         HabitsWidget()

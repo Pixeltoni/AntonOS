@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { demoData } from '../demo';
-import { AREA_COLORS, areaBadges, areaColor, areaHints, areaSummary, areaUrgent, dayPhase, DEFAULT_TABS, greeting, moveNavItem, NEUTRAL_COLOR, normalizeTabs, pageColor, pushRecent, quickActions, RECENT_MAX, storyWeek, tileColor, todaySections, todayTiles } from './areas';
+import { AREA_COLORS, areaBadges, areaColor, areaHints, areaSummary, dayPhase, DEFAULT_TABS, greeting, moveNavItem, NEUTRAL_COLOR, normalizeTabs, pageColor, pushRecent, quickActions, RECENT_MAX, shortLabel, storyWeek, todaySections, todayTiles } from './areas';
 import type { NavItem } from '../types';
 
 describe('Bereichsfarben', () => {
@@ -97,14 +97,11 @@ describe('Heute nach Tageszeit', () => {
   });
 });
 
-describe('Kachelfarben', () => {
-  it('Nachbarn in einer Gruppe unterscheiden sich, gleiche Stelle bleibt gleich', () => {
-    expect(tileColor('Leben', 0)).not.toBe(tileColor('Leben', 1));
-    expect(tileColor('Leben', 3)).toBe(tileColor('Leben', 3));
-    expect(tileColor('Leben', 0)).toMatch(/^hsl\(/);
-  });
-  it('ohne Gruppe neutral', () => {
-    expect(tileColor('', 2)).toBe(NEUTRAL_COLOR);
+describe('Kurze Namen', () => {
+  it('kürzt lange Standardnamen, eigene bleiben', () => {
+    expect(shortLabel('Verliehen & Garantien')).toBe('Verliehen');
+    expect(shortLabel('Training')).toBe('Training');
+    expect(shortLabel('Mein Zeug')).toBe('Mein Zeug');
   });
 });
 
@@ -127,13 +124,6 @@ describe('Abzeichen, Wichtiges und Überblick', () => {
     expect(b.aufgaben).toEqual({ count: 1, text: 'fällig' });
     expect(b.einkauf.count).toBe(1);
     expect(b.lernen).toBeUndefined();
-  });
-  it('fällige Aufgaben und nahe Prüfungen sind wichtig', () => {
-    const d = base();
-    d.exams = [{ id: 'e', courseId: null, title: 'Analysis', date: '2026-11-08' } as never];
-    expect(areaUrgent(d, t, now)).toEqual(['aufgaben', 'pruefungen']);
-    d.exams = [{ id: 'e', courseId: null, title: 'Analysis', date: '2026-11-20' } as never];
-    expect(areaUrgent(d, t, now)).toEqual(['aufgaben']);
   });
   it('Überblick höchstens vier Kennzahlen, Aufgaben vorne', () => {
     const s = areaSummary(demoData(), t, now);

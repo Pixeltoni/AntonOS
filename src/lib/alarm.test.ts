@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Alarm } from '../types';
-import { previousRing, bedtimeFor, bedtimeNotices, canSnooze, cycleTimes, durationLabel, fadeVolume, isPunctual, memorySequence, nextAlarm, nextRings, quickAlarm, repeatLabel, ShakeCounter, skipNext, snoozeOf, wakeStats, alarmTone, daysLabel, defaultAlarm, expiredOneShots, hasTask, nativeAlarms, nativeRingAgainSeconds, dueAlarms, isCorrectNumber, isCorrectPhrase, mathProblem, nextRing, RING_GRACE, silence, spotifyUri, untilLabel, youtubeId } from './alarm';
+import { activeLabel, recentAlarm, previousRing, bedtimeFor, bedtimeNotices, canSnooze, cycleTimes, durationLabel, fadeVolume, isPunctual, memorySequence, nextAlarm, nextRings, quickAlarm, repeatLabel, ShakeCounter, skipNext, snoozeOf, wakeStats, alarmTone, daysLabel, defaultAlarm, expiredOneShots, hasTask, nativeAlarms, nativeRingAgainSeconds, dueAlarms, isCorrectNumber, isCorrectPhrase, mathProblem, nextRing, RING_GRACE, silence, spotifyUri, untilLabel, youtubeId } from './alarm';
 
 const alarm = (patch: Partial<Alarm> = {}): Alarm => ({
   id: 'w', time: '07:00', label: '', days: [1, 2, 3, 4, 5], enabled: true, armedAt: 0, sound: 'ton', soundUrl: '',
@@ -137,6 +137,29 @@ describe('expiredOneShots', () => {
   });
   it('wiederholende Wecker laufen nie ab', () => {
     expect(expiredOneShots([{ ...once, days: [1, 2, 3, 4, 5, 6, 7] }], new Date(2026, 10, 9))).toEqual([]);
+  });
+  it('ein schlummernder Wecker bleibt an', () => {
+    expect(expiredOneShots([once], new Date(2026, 10, 3, 7, 10), new Set(['o']))).toEqual([]);
+  });
+});
+
+describe('Laufende Wecker', () => {
+  it('Beschriftung', () => {
+    const now = new Date(2026, 11, 1, 8, 5).getTime();
+    expect(activeLabel({ state: 'schlummert', until: new Date(2026, 11, 1, 8, 18).getTime() }, now)).toBe('Schlummert bis 08:18');
+    expect(activeLabel({ state: 'schlummert' }, now)).toBe('Schlummert');
+    expect(activeLabel({ state: 'aufgabe' }, now)).toBe('Aufgabe offen');
+    expect(activeLabel({ state: 'klingelt' }, now)).toBe('Klingelt gerade');
+  });
+  it('findet den zuletzt klingelnden Wecker, nicht irgendeinen', () => {
+    const armed = new Date(2026, 10, 30, 23, 0).getTime();
+    const shake = { ...defaultAlarm(), id: 'schuetteln', time: '08:00', days: [], challenge: 'schuetteln' as const, armedAt: armed };
+    const math = { ...defaultAlarm(), id: 'rechnen', time: '07:00', days: [1, 2, 3, 4, 5], armedAt: armed, enabled: false };
+    const late = { ...defaultAlarm(), id: 'spaeter', time: '09:00', days: [], armedAt: armed };
+    expect(recentAlarm([math, shake, late], new Date(2026, 11, 1, 8, 31).getTime())?.id).toBe('schuetteln');
+    // Vor dem Einschalten oder zu lange her: keiner
+    expect(recentAlarm([shake], new Date(2026, 11, 1, 12, 0).getTime())).toBeNull();
+    expect(recentAlarm([{ ...shake, armedAt: new Date(2026, 11, 1, 8, 10).getTime() }], new Date(2026, 11, 1, 8, 31).getTime())).toBeNull();
   });
 });
 

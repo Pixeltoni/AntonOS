@@ -499,11 +499,49 @@ export const nativeRingAgainSeconds = (phase: 'klingelt' | 'aufgabe' | 'schlumme
 /**
  * Einmalige Wecker, deren Weckzeit seit dem Einschalten schon vorbei ist – das iPhone hat sie
  * bereits geklingelt, sie werden ausgeschaltet (sonst würde er am nächsten Tag erneut gestellt).
+ * Wecker in `active` (klingeln, schlummern, Aufgabe offen) bleiben an, bis sie wirklich aus sind.
  */
-export function expiredOneShots(alarms: Alarm[], now: Date): Alarm[] {
+export function expiredOneShots(alarms: Alarm[], now: Date, active: ReadonlySet<string> = new Set()): Alarm[] {
   return alarms.filter((a) => {
-    if (!a.enabled || a.days.length > 0) return false;
+    if (!a.enabled || a.days.length > 0 || active.has(a.id)) return false;
     const ring = nextRing(a, new Date(a.armedAt));
     return !!ring && ring <= now;
   });
+}
+
+/* ---------- Laufende Wecker ---------- */
+
+/** Ein Wecker, der gerade klingelt, schlummert (bis `until`, ms) oder auf die gelöste Aufgabe wartet */
+export interface ActiveAlarm {
+  id: string;
+  state: 'klingelt' | 'schlummert' | 'aufgabe';
+  until?: number;
+}
+
+/** „Schlummert bis 08:18“, „Klingelt gerade“, „Aufgabe offen“ */
+export function activeLabel(a: Pick<ActiveAlarm, 'state' | 'until'>, now: number): string {
+  if (a.state === 'klingelt') return 'Klingelt gerade';
+  if (a.state === 'aufgabe') return 'Aufgabe offen';
+  return a.until && a.until > now ? `Schlummert bis ${hhmm(new Date(a.until))}` : 'Schlummert';
+}
+
+/**
+ * Welcher Wecker hat zuletzt (bis `atMs`) geklingelt? Für den Fall, dass das iPhone die Kennung nicht mehr weiß –
+ * dann soll die Aufgabe des richtigen Weckers kommen, nicht irgendeine. Höchstens `withinMs` zurück.
+ */
+export function recentAlarm(alarms: Alarm[], atMs: number, withinMs = 3 * 3600_000): Alarm | null {
+  let best: { alarm: Alarm; ring: number } | null = null;
+  for (const alarm of alarms) {
+    // Ausgeschaltete Wiederholungen klingeln nicht (einmalige schalten sich nach dem Klingeln selbst aus)
+    if (!alarm.enabled && alarm.days.length > 0) continue;
+    const ref = new Date(atMs);
+    for (const back of [0, 1]) {
+      const day = new Date(ref);
+      day.setDate(ref.getDate() - back);
+      const ring = at(day, alarm.time).getTime();
+      if (ring > atMs || atMs - ring > withinMs || ring < alarm.armedAt || !ringsOn(alarm, new Date(ring))) continue;
+      if (!best || ring > best.ring) best = { alarm, ring };
+    }
+  }
+  return best?.alarm ?? null;
 }

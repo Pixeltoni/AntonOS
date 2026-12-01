@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react';
 import { useStore } from '../store';
+import type { ActiveAlarm } from '../lib/alarm';
 import type { Alarm, AlarmChallenge, AlarmSound, ID } from '../types';
 import {
   bedtimeFor, CHALLENGES, cycleTimes, defaultAlarm, defaultSleep, durationLabel, hhmm, isPaused, isPunctual, isSkipping, memoryLength, nextAlarm, nextRing,
-  quickAlarm, repeatLabel, shakeTarget, skipNext, SLEEP_GOALS, SNOOZE_MINUTES, snoozeOf, spotifyUri, untilLabel, WAKE_CHECK_MINUTES, wakeStats, youtubeId,
+  activeLabel, quickAlarm, repeatLabel, shakeTarget, skipNext, SLEEP_GOALS, SNOOZE_MINUTES, snoozeOf, spotifyUri, untilLabel, WAKE_CHECK_MINUTES, wakeStats, youtubeId,
 } from '../lib/alarm';
 import { addDays, parseDate, today } from '../lib/dates';
 import { SONGS, TONES, toneLabel, toneOf } from '../lib/tones';
 import { clampClipStart, CLIP_SECONDS, maxClipStart, mmss } from '../lib/clip';
 import { isMobile } from '../lib/notify';
-import { audioDuration, deleteSoundFile, loadSoundFile, previewClip, previewTone, QrScanner, removeNativeClip, saveNativeClip, saveSoundFile, SYNC_EVENT, testAlarm, testNativeAlarm, unlockAlarmAudio } from '../components/alarm';
+import { audioDuration, deleteSoundFile, loadSoundFile, previewClip, previewTone, QrScanner, removeNativeClip, saveNativeClip, saveSoundFile, loadNativeActive, SYNC_EVENT, testAlarm, useActiveAlarms, testNativeAlarm, unlockAlarmAudio } from '../components/alarm';
 import { isNativeApp, nativeAlarmPermission, type AlarmPermission } from '../lib/native';
 import { useSpotify } from '../components/spotify';
 import { api } from '../lib/spotify';
@@ -624,7 +625,7 @@ function NightMode({ alarms, onClose }: { alarms: Alarm[]; onClose: () => void }
 }
 
 /** Zeile der Weckerliste: nach links wischen zeigt „Auslassen“ und „Löschen“ */
-function AlarmRow({ alarm, now, onEdit }: { alarm: Alarm; now: Date; onEdit: () => void }) {
+function AlarmRow({ alarm, now, active, onEdit }: { alarm: Alarm; now: Date; active?: ActiveAlarm; onEdit: () => void }) {
   const { update, remove } = useStore();
   const [dx, setDx] = useState(0);
   const touch = useRef<{ x: number; y: number; base: number; swiping: boolean } | null>(null);
@@ -633,7 +634,8 @@ function AlarmRow({ alarm, now, onEdit }: { alarm: Alarm; now: Date; onEdit: () 
   const skipping = isSkipping(alarm, now);
   const paused = isPaused(alarm, now);
   const fmt = (d: string) => parseDate(d).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
-  const status = !alarm.enabled ? '' : paused ? `Pausiert bis ${fmt(alarm.pausedUntil!)}` : skipping ? `Lässt ${fmt(alarm.skip!)} aus` : next ? untilLabel(next, now) : '';
+  // Schlummert, klingelt oder wartet auf die Aufgabe: bleibt sichtbar und zeigt das statt der nächsten Weckzeit
+  const status = active ? activeLabel(active, now.getTime()) : !alarm.enabled ? '' : paused ? `Pausiert bis ${fmt(alarm.pausedUntil!)}` : skipping ? `Lässt ${fmt(alarm.skip!)} aus` : next ? untilLabel(next, now) : '';
 
   const onStart = (e: TouchEvent) => (touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, base: dx, swiping: false });
   const onMove = (e: TouchEvent) => {
@@ -649,7 +651,7 @@ function AlarmRow({ alarm, now, onEdit }: { alarm: Alarm; now: Date; onEdit: () 
   };
 
   return (
-    <li className={`alarm-item${alarm.enabled ? '' : ' off'}`}>
+    <li className={`alarm-item${alarm.enabled || active ? '' : ' off'}${active ? ' live' : ''}`}>
       <div className="alarm-actions" aria-hidden={dx === 0}>
         {alarm.days.length > 0 && alarm.enabled && (
           <button type="button" className="alarm-act-skip" tabIndex={dx === 0 ? -1 : 0} onClick={() => { update('alarms', alarm.id, skipping ? { skip: undefined } : skipNext(alarm, now)); setDx(0); }}>
@@ -664,12 +666,12 @@ function AlarmRow({ alarm, now, onEdit }: { alarm: Alarm; now: Date; onEdit: () 
           <span className="alarm-row-sub">
             {[alarm.label, repeatLabel(alarm), CHALLENGES.find((c) => c.id === alarm.challenge)?.label].filter(Boolean).join(' · ')}
           </span>
-          {status && <span className={`alarm-row-status${paused || skipping ? ' warn' : ''}`}>{status}</span>}
+          {status && <span className={`alarm-row-status${active ? ' live' : paused || skipping ? ' warn' : ''}`}>{status}</span>}
         </button>
         <input
           type="checkbox"
           className="switch"
-          checked={alarm.enabled}
+          checked={alarm.enabled || !!active}
           onChange={(e) => {
             if (e.target.checked) unlockAlarmAudio();
             update('alarms', alarm.id, { enabled: e.target.checked, armedAt: Date.now() });
@@ -720,6 +722,17 @@ export function Alarms() {
     const id = setInterval(() => setNow(new Date()), 30_000);
     return () => clearInterval(id);
   }, []);
+  // In der App fragen, welche Wecker am iPhone gerade schlummern – auch wenn das am Sperrbildschirm passiert ist
+  const running = useActiveAlarms();
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    void loadNativeActive();
+    const id = setInterval(() => void loadNativeActive(), 15_000);
+    return () => clearInterval(id);
+  }, []);
+  const snoozing = data.alarms
+    .map((a) => ({ alarm: a, run: running.get(a.id) }))
+    .find((x) => x.run?.state === 'schlummert' && !!x.run.until && x.run.until > now.getTime());
   const editing = data.alarms.find((a) => a.id === editingId);
   const alarms = [...data.alarms].sort((x, y) => x.time.localeCompare(y.time));
   const mobile = isMobile();
@@ -749,7 +762,13 @@ export function Alarms() {
       {!mobile && <p className="alert update">Der Wecker klingelt nur am Handy. Hier kannst du ihn einstellen und mit „Hier testen“ ausprobieren.</p>}
 
       <section className="alarm-next">
-        {next ? (
+        {snoozing ? (
+          <>
+            <span className="alarm-next-label">Wecker schlummert · klingelt wieder in</span>
+            <Countdown to={new Date(snoozing.run!.until!)} className="alarm-countdown" />
+            <span className="alarm-next-when">{snoozing.alarm.time} · bis {hhmm(new Date(snoozing.run!.until!))}</span>
+          </>
+        ) : next ? (
           <>
             <span className="alarm-next-label">Nächster Wecker klingelt in</span>
             <Countdown to={next.at} className="alarm-countdown" />
@@ -789,7 +808,7 @@ export function Alarms() {
 
       {alarms.length === 0 ? <Panel><Empty>Noch kein Wecker. Tippe auf +.</Empty></Panel> : (
         <ul className="alarm-list">
-          {alarms.map((a) => <AlarmRow key={a.id} alarm={a} now={now} onEdit={() => setEditingId(a.id)} />)}
+          {alarms.map((a) => <AlarmRow key={a.id} alarm={a} now={now} active={running.get(a.id)} onEdit={() => setEditingId(a.id)} />)}
         </ul>
       )}
       {mobile && alarms.length > 0 && <p className="muted small alarm-swipe-hint">Nach links wischen zum Auslassen oder Löschen.</p>}

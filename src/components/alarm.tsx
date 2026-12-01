@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '../store';
 import type { Alarm } from '../types';
-import { previousRing, alarmTitle, bedtimeNotices, canSnooze, defaultAlarm, defaultSleep, dueAlarms, expiredOneShots, fadeVolume, hasTask, hhmm, memoryLength, memorySequence, nativeAlarms, nativeRingAgainSeconds, isCorrectNumber, isCorrectPhrase, mathProblem, randomPhrase, ShakeCounter, shakeTarget, silence, snoozeOf, solveSeconds, spotifyUri, youtubeId } from '../lib/alarm';
+import { previousRing, recentAlarm, type ActiveAlarm, alarmTitle, bedtimeNotices, canSnooze, defaultAlarm, defaultSleep, dueAlarms, expiredOneShots, fadeVolume, hasTask, hhmm, memoryLength, memorySequence, nativeAlarms, nativeRingAgainSeconds, isCorrectNumber, isCorrectPhrase, mathProblem, randomPhrase, ShakeCounter, shakeTarget, silence, snoozeOf, solveSeconds, spotifyUri, youtubeId } from '../lib/alarm';
 import { alarmSoundFile, isSong, synthTone, toneFile, toneOf, toneWav } from '../lib/tones';
 import { clampClipStart, CLIP_SECONDS, clipFile, clipWav } from '../lib/clip';
 import { today } from '../lib/dates';
@@ -800,6 +800,55 @@ export function useNativeAlarmSync(alarms: Alarm[]): AlarmPermission | null {
   return state;
 }
 
+/* ---------- Laufende Wecker (klingeln, schlummern, Aufgabe offen) – für die Weckerliste ---------- */
+
+let nativeActive: ActiveAlarm[] = [];
+let appActive: ActiveAlarm | null = null;
+const activeListeners = new Set<() => void>();
+const emitActive = () => activeListeners.forEach((fn) => fn());
+const activeSnapshot = () => {
+  const all = new Map(nativeActive.map((a) => [a.id, a]));
+  // Was Daywerk selbst gerade zeigt, gilt vor dem Stand des iPhones
+  if (appActive) all.set(appActive.id, appActive);
+  return all;
+};
+let activeCache = activeSnapshot();
+function setNativeActive(list: ActiveAlarm[]) {
+  if (JSON.stringify(list) === JSON.stringify(nativeActive)) return;
+  nativeActive = list;
+  activeCache = activeSnapshot();
+  emitActive();
+}
+function setAppActive(a: ActiveAlarm | null) {
+  if (JSON.stringify(a) === JSON.stringify(appActive)) return;
+  appActive = a;
+  activeCache = activeSnapshot();
+  emitActive();
+}
+
+/** Laufende Wecker je Kennung – ein schlummernder Wecker bleibt so in der Liste sichtbar */
+export function useActiveAlarms(): Map<string, ActiveAlarm> {
+  return useSyncExternalStore(
+    (fn) => {
+      activeListeners.add(fn);
+      return () => activeListeners.delete(fn);
+    },
+    () => activeCache,
+  );
+}
+
+/** Fragt das iPhone, welche Wecker gerade laufen – null, wenn das nicht geht */
+export async function loadNativeActive(): Promise<ActiveAlarm[] | null> {
+  try {
+    const { alarms } = await AntonAlarm.active();
+    const list = (alarms ?? []).filter((a) => !!a.id);
+    setNativeActive(list);
+    return list;
+  } catch {
+    return null;
+  }
+}
+
 function readJson<T>(key: string, fallback: T): T {
   try {
     return (JSON.parse(localStorage.getItem(key) ?? 'null') as T) ?? fallback;
@@ -869,11 +918,26 @@ export function AlarmRinger() {
     return !!routine;
   });
 
-  // iOS-App: Einmalige Wecker, die das iPhone schon geklingelt hat, ausschalten
+  // Was Daywerk selbst gerade klingelt bzw. schlummert, sieht man auch in der Weckerliste
+  useEffect(() => {
+    if (!ringing || ringing.test) return setAppActive(null);
+    setAppActive({ id: ringing.alarm.id, state: ringing.phase, until: ringing.phase === 'schlummert' ? ringing.deadline : undefined });
+  }, [ringing]);
+
+  // iOS-App: Einmalige Wecker, die das iPhone schon geklingelt hat, ausschalten – aber erst, wenn sie
+  // wirklich aus sind (nicht beim Schlummern oder solange die Aufgabe offen ist)
   useEffect(() => {
     if (nativeState !== 'granted') return;
-    const sweep = () => expiredOneShots(alarmsRef.current, new Date()).forEach((a) => update('alarms', a.id, { enabled: false }));
-    sweep();
+    const sweep = async () => {
+      const active = await loadNativeActive();
+      // Unbekannt, was gerade schlummert: lieber nichts ausschalten (beim nächsten Mal erneut)
+      if (!active) return;
+      const ids = new Set(active.map((a) => a.id));
+      const r = ringingRef.current;
+      if (r && !r.test) ids.add(r.alarm.id);
+      expiredOneShots(alarmsRef.current, new Date(), ids).forEach((a) => update('alarms', a.id, { enabled: false }));
+    };
+    void sweep();
     // Auch bei offener App: Ein Wecker ohne Aufgabe meldet sein Klingeln nicht an Daywerk
     const timer = setInterval(sweep, 60_000);
     const onResume = NativeApp.addListener('appStateChange', ({ isActive }) => isActive && sweep());
@@ -917,9 +981,11 @@ export function AlarmRinger() {
   useEffect(() => {
     if (!isNativeApp()) return;
     const take = async () => {
+      void loadNativeActive();
       const stopped = await AntonAlarm.takeStopped().catch(() => ({}) as { id?: string; at?: number; snoozes?: number });
       if (stopped.id === undefined) return;
-      const saved = alarmsRef.current.find((a) => a.id === stopped.id);
+      // Weiß das iPhone die Kennung nicht mehr, gilt der zuletzt klingelnde Wecker – nie ein beliebiger mit Rechnen
+      const saved = alarmsRef.current.find((a) => a.id === stopped.id) ?? recentAlarm(alarmsRef.current, stopped.at || Date.now());
       // Test geht vor: auch ein gespeicherter Wecker wird beim Testen nicht ausgeschaltet, und es gilt der Entwurf
       const probe = nativeTest && nativeTest.alarm.id === stopped.id && (stopped.at ?? Date.now()) - nativeTest.at < NATIVE_TEST_WINDOW ? nativeTest.alarm : null;
       if (probe) nativeTest = null;

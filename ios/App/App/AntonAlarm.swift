@@ -597,13 +597,15 @@ public class AntonAlarmPlugin: CAPPlugin, CAPBridgedPlugin {
 
     /// Wecker, die gerade klingeln, schlummern oder auf die Aufgabe warten – je Daywerk-Kennung
     @available(iOS 26.0, *)
-    private static func activeAlarms() -> [[String: Any]] {
+    /// nil: Liste der iPhone-Wecker nicht lesbar – dann weiß niemand, was gerade schlummert
+    private static func activeAlarms() -> [[String: Any]]? {
+        guard let current = try? AlarmManager.shared.alarms else { return nil }
         let map = AlarmStore.map
         let fallbacks = Set(AlarmStore.fallbacks)
         let until = AlarmStore.snoozeUntil
         let now = Date().timeIntervalSince1970
         var out: [[String: Any]] = []
-        for alarm in (try? AlarmManager.shared.alarms) ?? [] {
+        for alarm in current {
             let key = alarm.id.uuidString
             guard let jsId = map[key], !jsId.isEmpty else { continue }
             let snoozeEnd = until[jsId].flatMap { $0 > now ? $0 : nil }
@@ -635,7 +637,9 @@ public class AntonAlarmPlugin: CAPPlugin, CAPBridgedPlugin {
         #if canImport(AlarmKit)
         if #available(iOS 26.0, *) {
             Task {
-                let list = await AlarmQueue.shared.run { Self.activeAlarms() }
+                guard let list = await AlarmQueue.shared.run({ Self.activeAlarms() }) else {
+                    return call.reject("Wecker ließen sich nicht lesen")
+                }
                 call.resolve(["alarms": list])
             }
             return

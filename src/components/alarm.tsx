@@ -930,7 +930,9 @@ export function AlarmRinger() {
     if (nativeState !== 'granted') return;
     const sweep = async () => {
       const active = await loadNativeActive();
-      const ids = new Set((active ?? []).map((a) => a.id));
+      // Unbekannt, was gerade schlummert: lieber nichts ausschalten (beim nächsten Mal erneut)
+      if (!active) return;
+      const ids = new Set(active.map((a) => a.id));
       const r = ringingRef.current;
       if (r && !r.test) ids.add(r.alarm.id);
       expiredOneShots(alarmsRef.current, new Date(), ids).forEach((a) => update('alarms', a.id, { enabled: false }));

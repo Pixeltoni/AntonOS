@@ -4,7 +4,7 @@ import { ChevronDown, GripVertical, EyeOff, Pin, Star, Zap } from 'lucide-react'
 import { useStore } from '../store';
 import type { NavItem } from '../types';
 import { today } from '../lib/dates';
-import { areaBadges, areaHints, areaSummary, areaUrgent, moveNavItem, pushRecent, quickActions, TAB_COUNT, tileColor, type QuickAction } from '../lib/areas';
+import { areaBadges, areaColor, areaHints, areaSummary, moveNavItem, pushRecent, quickActions, shortLabel, TAB_COUNT, type QuickAction } from '../lib/areas';
 import { groupNav } from '../lib/layout';
 import { petMood } from '../lib/pet';
 import { Icon, NavIcon, PAGE_ICONS } from '../components/icons';
@@ -43,7 +43,7 @@ export function rememberPage(path: string) {
 
 const tileStyle = (color: string) => ({ ['--tile' as string]: color }) as CSSProperties;
 
-/** Alle Seiten als bunte Kacheln, gruppiert wie in der Sidebar (wie „Durchsuchen“ in Apple Health) */
+/** Alle Seiten als Symbole im Raster, je Sidebar-Gruppe eine Karte (wie ein Ordner auf dem Homescreen) */
 export function Areas() {
   const { data, updateSettings } = useStore();
   const items = useNavItems();
@@ -64,7 +64,6 @@ export function Areas() {
   const mood = pet ? petMood(pet, now) : null;
   const hints = useMemo(() => areaHints(data, t, now, { entries, pet: mood }), [data, t, now, entries, mood]);
   const badges = useMemo(() => areaBadges(data, t), [data, t]);
-  const urgent = useMemo(() => new Set(areaUrgent(data, t, now)), [data, t, now]);
   const stats = useMemo(() => areaSummary(data, t, now), [data, t, now]);
   const favorites = data.settings.areas?.favorites ?? [];
   const collapsed = data.settings.areas?.collapsed ?? [];
@@ -79,10 +78,10 @@ export function Areas() {
     updateSettings({ tabs: next });
   };
 
-  // Farbe je Kachel: Gruppenfarbe, nach Platz in der Gruppe abgestuft
+  // Farbe je Seite: die Farbe ihrer Gruppe (nur für das Symbol)
   const colors = useMemo(() => {
     const map: Record<string, string> = {};
-    for (const g of groupNav(items)) g.items.forEach((n, i) => (map[n.path] = tileColor(g.group, i)));
+    for (const n of items) map[n.path] = areaColor(n.group);
     return map;
   }, [items]);
 
@@ -117,16 +116,14 @@ export function Areas() {
     },
   });
 
-  const tile = (n: NavItem, opts: { star?: boolean } = {}) => {
+  const app = (n: NavItem) => {
     const badge = badges[n.path];
-    const hint = badge?.text ?? hints[n.path];
+    const hint = badge ? `${badge.count} ${badge.text}` : hints[n.path];
     return (
-      <a key={n.path} href={`#/${n.path}`} className={`area-tile${urgent.has(n.path) ? ' wide' : ''}`} style={tileStyle(colors[n.path] ?? 'var(--accent)')} {...press(n.path)}>
-        <span className="area-tile-icon"><NavIcon item={n} size={20} /></span>
-        {badge && <span className="area-badge" aria-label={`${badge.count} ${badge.text}`}>{badge.count > 99 ? '99+' : badge.count}</span>}
-        {opts.star && !badge && favorites.includes(n.path) && <Star className="area-star" size={14} fill="currentColor" aria-label="Favorit" />}
-        <strong>{n.label}</strong>
-        {hint && <small>{hint}</small>}
+      <a key={n.path} href={`#/${n.path}`} className="area-app" style={tileStyle(colors[n.path] ?? 'var(--accent)')} aria-label={hint ? `${n.label}, ${hint}` : n.label} title={hint ? `${n.label} · ${hint}` : n.label} {...press(n.path)}>
+        <span className="area-app-icon"><NavIcon item={n} size={24} /></span>
+        {badge && <span className="area-badge" aria-hidden="true">{badge.count > 99 ? '99+' : badge.count}</span>}
+        <span className="area-app-label">{shortLabel(n.label)}</span>
       </a>
     );
   };
@@ -203,9 +200,9 @@ export function Areas() {
       )}
       {q ? (
         results.length ? (
-          <section className="area-group">
-            <h2 className="area-label">{results.length === 1 ? '1 Treffer' : `${results.length} Treffer`}</h2>
-            <div className="area-tiles">{results.map((n) => tile(n))}</div>
+          <section className="area-folder">
+            <div className="area-folder-head"><strong>{results.length === 1 ? '1 Treffer' : `${results.length} Treffer`}</strong></div>
+            <div className="area-apps">{results.map(app)}</div>
           </section>
         ) : (
           <p className="muted areas-empty">Keine Seite passt zu „{query.trim()}“.</p>
@@ -229,7 +226,7 @@ export function Areas() {
               <div className="area-recent">
                 {recentItems.map((n) => (
                   <a key={n.path} href={`#/${n.path}`} style={tileStyle(colors[n.path] ?? 'var(--accent)')} {...press(n.path)}>
-                    <span><NavIcon item={n} size={16} /></span>
+                    <span><NavIcon item={n} size={15} /></span>
                     {n.label}
                   </a>
                 ))}
@@ -237,33 +234,26 @@ export function Areas() {
             </section>
           )}
           {favItems.length > 0 && (
-            <section className="area-group">
-              <h2 className="area-label"><Star size={12} fill="currentColor" aria-hidden="true" /> Favoriten</h2>
-              <div className="area-tiles">{favItems.map((n) => tile(n))}</div>
+            <section className="area-folder">
+              <div className="area-folder-head">
+                <Star size={14} className="area-fav-star" fill="currentColor" aria-hidden="true" />
+                <strong>Favoriten</strong>
+              </div>
+              <div className="area-apps">{favItems.map(app)}</div>
             </section>
           )}
           {groups.map((g) => {
             const name = g.group || 'Mehr';
             const closed = collapsed.includes(name);
             return (
-              <section key={name} className="area-group">
-                <button type="button" className={`area-label area-fold${closed ? ' closed' : ''}`} onClick={() => toggleGroup(name)} aria-expanded={!closed}>
-                  {name}
-                  {closed && <span className="area-count">· {g.items.length}</span>}
+              <section key={name} className={`area-folder${closed ? ' closed' : ''}`} style={tileStyle(areaColor(g.group))}>
+                <button type="button" className="area-folder-head" onClick={() => toggleGroup(name)} aria-expanded={!closed}>
+                  <span className="area-folder-dot" aria-hidden="true" />
+                  <strong>{name}</strong>
+                  <span className="area-count">{g.items.length}</span>
                   <ChevronDown size={16} className="area-chevron" aria-hidden="true" />
                 </button>
-                {closed ? (
-                  <div className="area-mini">
-                    {g.items.map((n) => (
-                      <a key={n.path} href={`#/${n.path}`} style={tileStyle(colors[n.path] ?? 'var(--accent)')} aria-label={n.label} title={n.label} {...press(n.path)}>
-                        <NavIcon item={n} size={18} />
-                        {badges[n.path] && <span className="area-dot" aria-hidden="true" />}
-                      </a>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="area-tiles">{g.items.map((n) => tile(n, { star: true }))}</div>
-                )}
+                <div className="area-apps">{g.items.map(app)}</div>
               </section>
             );
           })}
@@ -277,6 +267,7 @@ export function Areas() {
       {menu && (
         <QuickMenu
           item={byPath(menu)}
+          hint={badges[menu] ? `${badges[menu].count} ${badges[menu].text}` : hints[menu]}
           color={colors[menu] ?? 'var(--accent)'}
           actions={quickActions(menu, data)}
           favorite={favorites.includes(menu)}
@@ -295,6 +286,7 @@ export function Areas() {
 /** Blatt mit Schnellaktionen beim Gedrückthalten einer Kachel */
 function QuickMenu(props: {
   item: NavItem | undefined;
+  hint?: string;
   color: string;
   actions: QuickAction[];
   favorite: boolean;
@@ -317,7 +309,10 @@ function QuickMenu(props: {
       <div className="modal sheet area-menu" role="dialog" aria-modal="true" aria-label={`Schnellaktionen für ${item.label}`}>
         <div className="area-menu-head">
           <span style={tileStyle(props.color)}><NavIcon item={item} size={18} /></span>
-          <strong>{item.label}</strong>
+          <div className="area-menu-title">
+            <strong>{item.label}</strong>
+            {props.hint && <small>{props.hint}</small>}
+          </div>
           <a href={`#/${item.path}`} className="link-button" onClick={onClose}>Öffnen</a>
         </div>
         {props.actions.length > 0 && (

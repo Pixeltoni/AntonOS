@@ -15,7 +15,7 @@ import { formatGrade, summary } from './grades';
 import { weekPrompt } from './weekplan';
 import { dayTotals } from './nutrition';
 import type { PetMood } from './pet';
-import { belongingsHint, loanStatus } from './belongings';
+import { belongingsHint } from './belongings';
 import { smokingHint, smokingSettings } from './smoking';
 
 /** Feste Farbe je Bereich (wie die Kategorien in Apple Health) */
@@ -203,23 +203,6 @@ export function areaBadges(data: Data, t: DateStr): Record<string, AreaBadge> {
   return badges;
 }
 
-/** Ab so vielen fälligen Karten wird „Lernkarten“ groß */
-export const URGENT_CARDS = 10;
-
-/** Seiten mit Dringendem – ihre Kacheln werden doppelt breit */
-export function areaUrgent(data: Data, t: DateStr, now: Date): string[] {
-  const urgent: string[] = [];
-  if (listTasks(data.tasks).some((x) => x.status !== 'erledigt' && x.due !== null && x.due <= t)) urgent.push('aufgaben');
-  if (data.cards.filter((c) => isDue(c, t)).length >= URGENT_CARDS) urgent.push('lernen');
-  if (data.exams.some((e) => e.date >= t && daysBetween(t, e.date) <= 7)) urgent.push('pruefungen');
-  const alarm = nextAlarm(data.alarms, now);
-  if (alarm && alarm.at.getTime() - now.getTime() <= 12 * 3600_000) urgent.push('wecker');
-  if (upcomingBirthdays(data.people, t, 1).length) urgent.push('menschen');
-  if (data.trips.some((x) => x.end >= t && x.start <= addDays(t, 2))) urgent.push('reisen');
-  if ((data.loans ?? []).some((l) => loanStatus(l, t).state === 'ueberfaellig')) urgent.push('sachen');
-  return urgent;
-}
-
 /** Eine Kennzahl im Tagesüberblick oben auf „Bereiche“ (das Symbol der Seite sagt, wozu) */
 export interface AreaStat {
   path: string;
@@ -251,32 +234,20 @@ export function areaSummary(data: Data, t: DateStr, now: Date): AreaStat[] {
   return stats.slice(0, 4);
 }
 
-const hexToHsl = (hex: string): [number, number, number] => {
-  const n = parseInt(hex.slice(1), 16);
-  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => v / 255);
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const l = (max + min) / 2;
-  if (max === min) return [0, 0, l * 100];
-  const d = max - min;
-  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-  const h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
-  return [h * 60, s * 100, l * 100];
+/** Kurze Namen unter den Symbolen im Bereiche-Raster (nur für die vorgegebenen langen Namen) */
+const SHORT_LABELS: Record<string, string> = {
+  'Geteilte Listen': 'Geteilt',
+  'Tag abschließen': 'Abschluss',
+  'Einkaufsliste': 'Einkauf',
+  'Abos & Verträge': 'Abos',
+  'Verliehen & Garantien': 'Verliehen',
+  'Widget-Baukasten': 'Baukasten',
+  'Woche planen': 'Woche',
 };
 
-/**
- * Farbe einer Kachel: die Gruppenfarbe, je Platz in der Gruppe leicht im Farbton
- * und in der Helligkeit verschoben – so wird eine lange Gruppe keine einfarbige Wand.
- */
-export function tileColor(group: string, index: number): string {
-  const base = areaColor(group);
-  if (base === NEUTRAL_COLOR) return base;
-  const [h, s, l] = hexToHsl(base);
-  const dl = (((index * 2) % 3) - 1) * 6;
-  // Hellere Kacheln etwas wärmer, dunklere etwas kühler – so wird Orange nicht oliv
-  const dh = dl * 0.6 + ((index % 4) - 1.5) * 2;
-  const light = Math.max(30, Math.min(62, l + dl));
-  return `hsl(${Math.round((h + dh + 360) % 360)} ${Math.round(s)}% ${Math.round(light)}%)`;
+/** Name unter dem Symbol: vorgegebene lange Namen gekürzt, eigene Namen bleiben */
+export function shortLabel(label: string): string {
+  return SHORT_LABELS[label] ?? label;
 }
 
 /** Wie viele zuletzt geöffnete Seiten gemerkt werden */

@@ -148,6 +148,8 @@ interface AntonAlarmPlugin {
   ringIn(opts: { seconds: number; id: string; title: string; task?: boolean; snooze?: number; snoozeMax?: number; sound?: string; countdown?: string }): Promise<void>;
   solved(): Promise<void>;
   takeStopped(): Promise<{ id?: string; at?: number; snoozes?: number }>;
+  /** Wecker, die gerade klingeln, schlummern (bis `until`, ms) oder auf die Aufgabe warten */
+  active(): Promise<{ alarms: { id: string; state: 'klingelt' | 'schlummert' | 'aufgabe'; until?: number }[] }>;
   /** Eigenes Lied als Weckton (WAV als Base64) in der App speichern bzw. löschen */
   saveSound(opts: { name: string; data: string }): Promise<void>;
   removeSound(opts: { name: string }): Promise<void>;

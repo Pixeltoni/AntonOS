@@ -71,6 +71,35 @@ enum AlarmStore {
         set { defaults.set(Array(newValue), forKey: staleKey) }
     }
 
+    /// Bis wann ein Wecker schlummert (Sekunden seit 1970): { jsId: Zeitpunkt } – für die Weckerliste in der App
+    static let snoozeUntilKey = "antonAlarm.snoozeUntil"
+
+    static var snoozeUntil: [String: Double] {
+        get { defaults.dictionary(forKey: snoozeUntilKey) as? [String: Double] ?? [:] }
+        set { defaults.set(newValue, forKey: snoozeUntilKey) }
+    }
+
+    static func setSnoozeUntil(_ jsId: String, _ until: Date?) {
+        guard !jsId.isEmpty else { return }
+        var all = snoozeUntil
+        all[jsId] = until?.timeIntervalSince1970
+        snoozeUntil = all
+    }
+
+    /// Daywerk-Kennung zu einem iPhone-Wecker: zuerst die im Knopf mitgegebene (geht nie verloren), sonst aus der Zuordnung.
+    /// Fehlt sie dort, wird sie nachgetragen.
+    static func jsId(for alarmID: String, given: String?) -> String {
+        if let given, !given.isEmpty {
+            if map[alarmID] != given {
+                var all = map
+                all[alarmID] = given
+                map = all
+            }
+            return given
+        }
+        return map[alarmID] ?? ""
+    }
+
     static func markStopped(jsId: String) {
         defaults.set(["id": jsId, "at": Date().timeIntervalSince1970 * 1000, "snoozes": snoozes(jsId)], forKey: pendingKey)
     }
@@ -145,12 +174,13 @@ enum AlarmScheduler {
     /// `schedule` nil + `countdown`: klingelt nach `countdown` Sekunden und zählt bis dahin am Sperrbildschirm herunter.
     /// Mit Schlummern zählt iOS nach „Schlummern“ selbst herunter (`postAlert`) – das klingelt auch dann wieder,
     /// wenn Daywerk im Hintergrund nicht rechtzeitig startet.
-    static func schedule(id: UUID, title: String, schedule: Alarm.Schedule?, countdown: TimeInterval? = nil, countdownTitle: String? = nil, withTask: Bool = true, snooze: Int = 0, snoozeMax: Int = 3, sound: String? = nil) async throws {
+    /// `jsId`: Kennung des Weckers in Daywerk – steckt in jedem Knopf, damit nach „Stopp“ sicher die Aufgabe dieses Weckers kommt.
+    static func schedule(id: UUID, jsId: String, title: String, schedule: Alarm.Schedule?, countdown: TimeInterval? = nil, countdownTitle: String? = nil, withTask: Bool = true, snooze: Int = 0, snoozeMax: Int = 3, sound: String? = nil) async throws {
         let secondary: (any LiveActivityIntent)?
         if snooze > 0 {
-            secondary = AntonAlarmSnoozeIntent(alarmID: id.uuidString, title: title, withTask: withTask, seconds: snooze, maxCount: snoozeMax, sound: sound ?? "")
+            secondary = AntonAlarmSnoozeIntent(alarmID: id.uuidString, jsId: jsId, title: title, withTask: withTask, seconds: snooze, maxCount: snoozeMax, sound: sound ?? "")
         } else if withTask {
-            secondary = AntonAlarmOpenIntent(alarmID: id.uuidString, sound: sound ?? "")
+            secondary = AntonAlarmOpenIntent(alarmID: id.uuidString, jsId: jsId, sound: sound ?? "")
         } else {
             secondary = nil
         }
@@ -161,7 +191,7 @@ enum AlarmScheduler {
             countdownDuration: duration,
             schedule: countdown == nil ? schedule : nil,
             attributes: attributes(title: title, withTask: withTask, snooze: snooze > 0, countdownTitle: label),
-            stopIntent: withTask ? AntonAlarmStopIntent(alarmID: id.uuidString, sound: sound ?? "") : AntonAlarmDoneIntent(alarmID: id.uuidString),
+            stopIntent: withTask ? AntonAlarmStopIntent(alarmID: id.uuidString, jsId: jsId, sound: sound ?? "") : AntonAlarmDoneIntent(alarmID: id.uuidString),
             secondaryIntent: secondary,
             sound: alertSound(sound)
         )
@@ -178,28 +208,31 @@ enum AlarmScheduler {
         AlarmStore.map = map
         AlarmStore.fallbacks = [id.uuidString]
         let wait = max(5, seconds)
+        AlarmStore.setSnoozeUntil(jsId, countdownTitle == "Schlummern" ? Date().addingTimeInterval(wait) : nil)
         if let countdownTitle {
             do {
-                return try await schedule(id: id, title: title, schedule: nil, countdown: wait, countdownTitle: countdownTitle, withTask: withTask, snooze: snooze, snoozeMax: snoozeMax, sound: sound)
+                return try await schedule(id: id, jsId: jsId, title: title, schedule: nil, countdown: wait, countdownTitle: countdownTitle, withTask: withTask, snooze: snooze, snoozeMax: snoozeMax, sound: sound)
             } catch {
                 // Countdown ging nicht: wenigstens zur festen Zeit klingeln
             }
         }
-        try await schedule(id: id, title: title, schedule: .fixed(Date().addingTimeInterval(wait)), withTask: withTask, snooze: snooze, snoozeMax: snoozeMax, sound: sound)
+        try await schedule(id: id, jsId: jsId, title: title, schedule: .fixed(Date().addingTimeInterval(wait)), withTask: withTask, snooze: snooze, snoozeMax: snoozeMax, sound: sound)
     }
 
     /// „Schlummern“ am Sperrbildschirm: still und nach `seconds` wieder klingeln – höchstens `maxCount`-mal
-    static func handleSnooze(alarmID: String, title: String, withTask: Bool, seconds: Int, maxCount: Int, sound: String) async {
-        let jsId = AlarmStore.map[alarmID] ?? ""
+    static func handleSnooze(alarmID: String, jsId given: String?, title: String, withTask: Bool, seconds: Int, maxCount: Int, sound: String) async {
+        let jsId = AlarmStore.jsId(for: alarmID, given: given)
         let count = AlarmStore.snoozes(jsId)
         if count >= maxCount {
             // Genug geschlummert: mit Aufgabe wie „Stopp“, sonst gleich wieder klingeln – ohne Schlummern
-            if withTask { return await handleStop(alarmID: alarmID, notify: true, sound: sound) }
+            if withTask { return await handleStop(alarmID: alarmID, jsId: jsId, notify: true, sound: sound) }
+            AlarmStore.setSnoozeUntil(jsId, nil)
             silence(alarmID)
             try? await ringAgain(in: 5, jsId: jsId, title: title, withTask: false, sound: sound)
             return
         }
         AlarmStore.setSnoozes(jsId, count + 1)
+        AlarmStore.setSnoozeUntil(jsId, Date().addingTimeInterval(TimeInterval(seconds)))
         // Gleicher Wecker zählt bis zum nächsten Klingeln herunter – am Sperrbildschirm sichtbar wie beim iPhone-Wecker
         if let uuid = UUID(uuidString: alarmID), (try? AlarmManager.shared.countdown(id: uuid)) != nil { return }
         // Älterer Wecker ohne Schlummer-Countdown: still und als neuer Countdown-Wecker wieder klingeln
@@ -256,8 +289,9 @@ enum AlarmScheduler {
     }
 
     /// Nach „Stopp“ oder „Aufgabe lösen“: Aufgabe merken und Nachklingeln planen.
-    static func handleStop(alarmID: String, notify: Bool, sound: String = "") async {
-        let jsId = AlarmStore.map[alarmID] ?? ""
+    static func handleStop(alarmID: String, jsId given: String? = nil, notify: Bool, sound: String = "") async {
+        let jsId = AlarmStore.jsId(for: alarmID, given: given)
+        AlarmStore.setSnoozeUntil(jsId, nil)
         silence(alarmID)
         AlarmStore.markStopped(jsId: jsId)
         try? await ringAgain(in: afterStopSeconds, jsId: jsId, title: "Wecker – Aufgabe noch offen", sound: sound, countdownTitle: "Aufgabe lösen")
@@ -286,12 +320,16 @@ struct AntonAlarmStopIntent: LiveActivityIntent {
     @Parameter(title: "Ton")
     var sound: String
 
+    /// Kennung in Daywerk (fehlt bei älter gestellten Weckern)
+    @Parameter(title: "Daywerk")
+    var jsId: String?
+
     init() { alarmID = ""; sound = "" }
-    init(alarmID: String, sound: String = "") { self.alarmID = alarmID; self.sound = sound }
+    init(alarmID: String, jsId: String, sound: String = "") { self.alarmID = alarmID; self.jsId = jsId; self.sound = sound }
 
     func perform() async throws -> some IntentResult {
-        let alarmID = alarmID, sound = sound
-        await AlarmQueue.shared.run { await AlarmScheduler.handleStop(alarmID: alarmID, notify: true, sound: sound) }
+        let alarmID = alarmID, sound = sound, jsId = jsId
+        await AlarmQueue.shared.run { await AlarmScheduler.handleStop(alarmID: alarmID, jsId: jsId, notify: true, sound: sound) }
         return .result()
     }
 }
@@ -311,6 +349,7 @@ struct AntonAlarmDoneIntent: LiveActivityIntent {
     func perform() async throws -> some IntentResult {
         let alarmID = alarmID
         await AlarmQueue.shared.run {
+            AlarmStore.setSnoozeUntil(AlarmStore.map[alarmID] ?? "", nil)
             AlarmScheduler.silence(alarmID)
             AlarmStore.fallbacks = AlarmStore.fallbacks.filter { $0 != alarmID }
         }
@@ -336,6 +375,8 @@ struct AntonAlarmSnoozeIntent: LiveActivityIntent {
     var maxCount: Int
     @Parameter(title: "Ton")
     var sound: String
+    @Parameter(title: "Daywerk")
+    var jsId: String?
 
     init() {
         alarmID = ""
@@ -346,8 +387,9 @@ struct AntonAlarmSnoozeIntent: LiveActivityIntent {
         sound = ""
     }
 
-    init(alarmID: String, title: String, withTask: Bool, seconds: Int, maxCount: Int, sound: String) {
+    init(alarmID: String, jsId: String, title: String, withTask: Bool, seconds: Int, maxCount: Int, sound: String) {
         self.alarmID = alarmID
+        self.jsId = jsId
         self.alarmTitle = title
         self.withTask = withTask
         self.seconds = seconds
@@ -356,9 +398,9 @@ struct AntonAlarmSnoozeIntent: LiveActivityIntent {
     }
 
     func perform() async throws -> some IntentResult {
-        let alarmID = alarmID, title = alarmTitle, withTask = withTask, seconds = seconds, maxCount = maxCount, sound = sound
+        let alarmID = alarmID, jsId = jsId, title = alarmTitle, withTask = withTask, seconds = seconds, maxCount = maxCount, sound = sound
         await AlarmQueue.shared.run {
-            await AlarmScheduler.handleSnooze(alarmID: alarmID, title: title, withTask: withTask, seconds: seconds, maxCount: maxCount, sound: sound)
+            await AlarmScheduler.handleSnooze(alarmID: alarmID, jsId: jsId, title: title, withTask: withTask, seconds: seconds, maxCount: maxCount, sound: sound)
         }
         return .result()
     }
@@ -377,12 +419,15 @@ struct AntonAlarmOpenIntent: LiveActivityIntent {
     @Parameter(title: "Ton")
     var sound: String
 
+    @Parameter(title: "Daywerk")
+    var jsId: String?
+
     init() { alarmID = ""; sound = "" }
-    init(alarmID: String, sound: String = "") { self.alarmID = alarmID; self.sound = sound }
+    init(alarmID: String, jsId: String, sound: String = "") { self.alarmID = alarmID; self.jsId = jsId; self.sound = sound }
 
     func perform() async throws -> some IntentResult {
-        let alarmID = alarmID, sound = sound
-        await AlarmQueue.shared.run { await AlarmScheduler.handleStop(alarmID: alarmID, notify: false, sound: sound) }
+        let alarmID = alarmID, sound = sound, jsId = jsId
+        await AlarmQueue.shared.run { await AlarmScheduler.handleStop(alarmID: alarmID, jsId: jsId, notify: false, sound: sound) }
         return .result()
     }
 }
@@ -400,6 +445,7 @@ public class AntonAlarmPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "ringIn", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "solved", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "takeStopped", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "active", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "saveSound", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "removeSound", returnType: CAPPluginReturnPromise),
     ]
@@ -466,6 +512,8 @@ public class AntonAlarmPlugin: CAPPlugin, CAPBridgedPlugin {
     /// Überflüssiges gelöscht. Gibt zurück, wie viele sich nicht stellen ließen.
     @available(iOS 26.0, *)
     private static func syncAlarms(_ list: [JSObject]) async -> Int {
+        // Liste der iPhone-Wecker nicht lesbar: nichts anfassen – sonst ginge die Zuordnung zu Daywerk verloren
+        guard let current = try? AlarmManager.shared.alarms else { return list.count }
         let fallbacks = Set(AlarmStore.fallbacks)
         let oldMap = AlarmStore.map
         let oldSignatures = AlarmStore.signatures
@@ -500,12 +548,12 @@ public class AntonAlarmPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             // Auch der tatsächlich gefundene Ton zählt – ein neu gespeichertes Lied stellt den Wecker neu
             let tone = AlarmScheduler.soundName(sound) ?? "standard"
-            let signature = ["v2", jsId, when, title, withTask ? "aufgabe" : "", "\(snooze)x\(snoozeMax)", tone].joined(separator: "|")
+            let signature = ["v3", jsId, when, title, withTask ? "aufgabe" : "", "\(snooze)x\(snoozeMax)", tone].joined(separator: "|")
             wanted.append(Wanted(jsId: jsId, title: title, withTask: withTask, snooze: snooze, snoozeMax: snoozeMax, sound: sound, schedule: schedule, signature: signature))
         }
 
         var open = wanted
-        for alarm in (try? AlarmManager.shared.alarms) ?? [] {
+        for alarm in current {
             let key = alarm.id.uuidString
             if fallbacks.contains(key) { continue }
             // Unverändert: stehen lassen (auch während er klingelt)
@@ -534,7 +582,7 @@ public class AntonAlarmPlugin: CAPPlugin, CAPBridgedPlugin {
         for item in open {
             let id = UUID()
             do {
-                try await AlarmScheduler.schedule(id: id, title: item.title, schedule: item.schedule, withTask: item.withTask, snooze: item.snooze, snoozeMax: item.snoozeMax, sound: item.sound)
+                try await AlarmScheduler.schedule(id: id, jsId: item.jsId, title: item.title, schedule: item.schedule, withTask: item.withTask, snooze: item.snooze, snoozeMax: item.snoozeMax, sound: item.sound)
                 map[id.uuidString] = item.jsId
                 signatures[id.uuidString] = item.signature
             } catch {
@@ -546,7 +594,55 @@ public class AntonAlarmPlugin: CAPPlugin, CAPBridgedPlugin {
         AlarmStore.stale = stale
         return failed
     }
+
+    /// Wecker, die gerade klingeln, schlummern oder auf die Aufgabe warten – je Daywerk-Kennung
+    @available(iOS 26.0, *)
+    private static func activeAlarms() -> [[String: Any]] {
+        let map = AlarmStore.map
+        let fallbacks = Set(AlarmStore.fallbacks)
+        let until = AlarmStore.snoozeUntil
+        let now = Date().timeIntervalSince1970
+        var out: [[String: Any]] = []
+        for alarm in (try? AlarmManager.shared.alarms) ?? [] {
+            let key = alarm.id.uuidString
+            guard let jsId = map[key], !jsId.isEmpty else { continue }
+            let snoozeEnd = until[jsId].flatMap { $0 > now ? $0 : nil }
+            var entry: [String: Any] = ["id": jsId]
+            switch alarm.state {
+            case .alerting:
+                entry["state"] = "klingelt"
+            case .countdown, .paused:
+                if let snoozeEnd {
+                    entry["state"] = "schlummert"
+                    entry["until"] = snoozeEnd * 1000
+                } else {
+                    entry["state"] = fallbacks.contains(key) ? "aufgabe" : "schlummert"
+                }
+            default:
+                // Gestellt, aber nicht am Herunterzählen: zählt nur als Schlummern, das ohne Countdown wieder klingelt
+                guard fallbacks.contains(key), let snoozeEnd else { continue }
+                entry["state"] = "schlummert"
+                entry["until"] = snoozeEnd * 1000
+            }
+            out.append(entry)
+        }
+        return out
+    }
     #endif
+
+    /// Laufende Wecker: `{ alarms: [{ id, state: klingelt|schlummert|aufgabe, until? }] }`
+    @objc func active(_ call: CAPPluginCall) {
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            Task {
+                let list = await AlarmQueue.shared.run { Self.activeAlarms() }
+                call.resolve(["alarms": list])
+            }
+            return
+        }
+        #endif
+        call.resolve(["alarms": []])
+    }
 
     /// Nachklingeln in `seconds` Sekunden (verschiebt ein schon geplantes)
     @objc func ringIn(_ call: CAPPluginCall) {
@@ -598,6 +694,7 @@ public class AntonAlarmPlugin: CAPPlugin, CAPBridgedPlugin {
     private static func clearPending() {
         AlarmStore.defaults.removeObject(forKey: AlarmStore.pendingKey)
         AlarmStore.defaults.removeObject(forKey: AlarmStore.snoozeKey)
+        AlarmStore.defaults.removeObject(forKey: AlarmStore.snoozeUntilKey)
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["antonos-wecker-aufgabe"])
     }
 

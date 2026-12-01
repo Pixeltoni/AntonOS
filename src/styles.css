@@ -2030,6 +2030,7 @@ input.plain { border: 0 !important; background: transparent !important; padding:
 .alarm-row-sub { font-size: var(--fs-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 .alarm-row-status { font-size: var(--fs-small); color: var(--muted); }
 .alarm-row-status.warn { color: #C76A00; }
+.alarm-row-status.live { color: var(--brand); font-weight: 600; }
 .alarm-item.off .alarm-row-time, .alarm-item.off .alarm-row-sub { color: var(--muted); }
 .alarm-swipe-hint { margin: 0 0 0.8rem 0.3rem; }
 .wake-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; }

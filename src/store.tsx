@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Appearance, Collection, Data, ID, Settings, Task } from './types';
 import { repeatTasks } from './lib/tasks';
 import { normalizeAppearanceData } from './lib/appearance';
+import { combineDailyLogs } from './lib/merge';
 import { defaultAppearance, defaultFinance, defaultSemester, defaultSettings, demoData } from './demo';
 import { defaultRingGoals } from './lib/rings';
 import { SCHEMA_VERSION } from './lib/version';
@@ -89,7 +90,8 @@ export function normalize(raw: unknown): Data {
   if (typeof obj.schemaVersion === 'number') result.schemaVersion = obj.schemaVersion;
   // „Zuletzt gelöscht“: nach 30 Tagen endgültig weg
   result.notes = purgeDeleted(result.notes, new Date());
-  return result;
+  // Doppelte Tageseinträge (z. B. Wasser von zwei Geräten) zusammenlegen, sonst zählt nur einer
+  return combineDailyLogs(result);
 }
 
 function load(): Data {

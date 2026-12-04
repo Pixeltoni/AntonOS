@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useStore } from '../store';
 import type { FocusSession } from '../types';
-import { today } from '../lib/dates';
+import { toDateStr, today } from '../lib/dates';
 import {
   defaultFocusConfig, focusMode, idleTimer, mmss, pause as pauseTimer, phaseMinutes, remainingMs, skip as skipTimer,
   start as startTimer, stop as stopTimer, tick, type FocusConfig, type FocusTimer,
@@ -92,8 +92,8 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     }
   }, [timer]);
 
-  const save = useCallback((s: Omit<FocusSession, 'id' | 'date'>) => {
-    add('sessions', { ...s, date: today() });
+  const save = useCallback((s: Omit<FocusSession, 'id' | 'date'>, date: string = today()) => {
+    add('sessions', { ...s, date });
     // Gearbeitete Zeit auch an der Aufgabe merken
     if (s.taskId) mutate((d) => ({ ...d, tasks: d.tasks.map((t) => (t.id === s.taskId ? { ...t, spent: (t.spent ?? 0) + s.minutes } : t)) }));
   }, [add, mutate]);
@@ -107,7 +107,8 @@ export function FocusProvider({ children }: { children: ReactNode }) {
       const r = tick(timerRef.current, t);
       if (r.finished.length === 0) return;
       timerRef.current = r.timer;
-      r.finished.forEach((f) => f.session && save(f.session));
+      // Runde am Tag ihres Endes zählen (nicht am Tag, an dem die App wieder geöffnet wird)
+      r.finished.forEach((f) => f.session && save(f.session, toDateStr(new Date(f.endedAt))));
       setTimer(r.timer);
       const last = r.finished[r.finished.length - 1];
       chime();

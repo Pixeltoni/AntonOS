@@ -208,6 +208,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     }
     const remoteAt = (head?.updated_at as string | undefined) ?? null;
     const decision = decide(remoteAt, meta.current, u.id);
+    /** Stand beim Entscheiden – ohne offene Änderungen ist das genau der zuletzt abgeglichene */
+    const before = dataRef.current;
     if (decision === 'nichts') {
       setStatus('synchron');
       setError('');
@@ -220,7 +222,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     const { data: row, error: err2 } = await supabase.from('user_data').select('data, updated_at').eq('user_id', u.id).single();
     if (err2) throw err2;
     if (decision === 'herunterladen') {
-      applyRemote(row.data, row.updated_at as string, u.id);
+      if (dataRef.current === before) applyRemote(row.data, row.updated_at as string, u.id);
+      // Während des Ladens wurde hier etwas eingetragen (z. B. +1 gleich nach dem Öffnen):
+      // nicht überschreiben, sondern mit dem alten Stand als Grundlage zusammenführen
+      else mergeRef.current(before, normalize(row.data), row.updated_at as string, u.id);
       return;
     }
     // Beide Seiten haben sich geändert: pro Eintrag zusammenführen (Sync 2.0)

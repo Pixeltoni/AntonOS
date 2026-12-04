@@ -18,7 +18,7 @@ describe('Fokus-Timer', () => {
     let t = start(idleTimer(cfg), 0);
     t = { ...t, distractions: 2 };
     let r = tick(t, 25 * MIN);
-    expect(r.finished).toEqual([{ session: { minutes: 25, courseId: 'ana', distractions: 2, mode: 'lernen', taskId: null }, next: 'pause' }]);
+    expect(r.finished).toEqual([{ session: { minutes: 25, courseId: 'ana', distractions: 2, mode: 'lernen', taskId: null }, next: 'pause', endedAt: 25 * MIN }]);
     expect(r.timer).toMatchObject({ phase: 'pause', round: 1, running: true, endAt: 30 * MIN, distractions: 2 });
     r = tick(r.timer, 30 * MIN);
     expect(r.timer).toMatchObject({ phase: 'fokus', round: 2, distractions: 0 });
@@ -63,5 +63,14 @@ describe('Fokus-Timer', () => {
     ], ['a', 'b']);
     expect(week[0]).toEqual({ date: 'a', parts: [{ courseId: 'x', minutes: 50 }, { courseId: 'y', minutes: 50 }], total: 100 });
     expect(week[1].total).toBe(0);
+  });
+});
+
+describe('Runde über Mitternacht', () => {
+  it('merkt sich das Ende der Phase, damit die Runde am richtigen Tag zählt', () => {
+    const t0 = new Date(2026, 11, 4, 23, 50).getTime();
+    const running = start(idleTimer({ ...defaultFocusConfig(), rounds: 1, long: 0 }), t0);
+    const next = tick(running, new Date(2026, 11, 5, 8, 0).getTime());
+    expect(next.finished[0].endedAt).toBe(t0 + 25 * 60_000);
   });
 });

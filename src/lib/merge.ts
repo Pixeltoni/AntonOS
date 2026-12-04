@@ -172,3 +172,50 @@ export function mergeData(base: Data | null, local: Data, remote: Data): { data:
   if (out.schemaVersion === undefined) delete out.schemaVersion;
   return { data: out as unknown as Data, stats };
 }
+
+type DailyLists = Pick<Data, 'habitLogs'> & Partial<Pick<Data, 'water'>>;
+
+/**
+ * Tageswerte, die es pro Tag nur einmal geben darf (Gewohnheit + Tag, Wasser je Tag). Tragen zwei
+ * Geräte unabhängig voneinander etwas ein, entstehen beim Zusammenführen zwei Einträge mit
+ * verschiedener `id` – angezeigt wurde dann nur der erste. Hier werden sie zu einem zusammengelegt
+ * (Mengen addiert, beide wurden ja wirklich eingetragen). Gibt dieselbe Liste zurück, wenn nichts doppelt ist.
+ */
+export function combineDailyLogs<T extends DailyLists>(data: T): T {
+  let out = data;
+  const logs = data.habitLogs;
+  const seenLog = new Map<string, number>();
+  let mergedLogs: typeof logs | null = null;
+  logs.forEach((l, i) => {
+    const key = `${l.habitId}|${l.date}`;
+    const first = seenLog.get(key);
+    if (first === undefined) {
+      seenLog.set(key, mergedLogs ? mergedLogs.length : i);
+      if (mergedLogs) mergedLogs.push(l);
+      return;
+    }
+    mergedLogs ??= logs.slice(0, i);
+    const a = mergedLogs[first];
+    const amount = a.amount === undefined && l.amount === undefined ? undefined : Math.round(((a.amount ?? 0) + (l.amount ?? 0)) * 1000) / 1000;
+    mergedLogs[first] = amount === undefined ? a : { ...a, amount };
+  });
+  if (mergedLogs) out = { ...out, habitLogs: mergedLogs };
+
+  const water = data.water;
+  if (Array.isArray(water)) {
+    const seen = new Map<string, number>();
+    let merged: typeof water | null = null;
+    water.forEach((w, i) => {
+      const first = seen.get(w.date);
+      if (first === undefined) {
+        seen.set(w.date, merged ? merged.length : i);
+        if (merged) merged.push(w);
+        return;
+      }
+      merged ??= water.slice(0, i);
+      merged[first] = { ...merged[first], ml: Math.min(10_000, (merged[first].ml || 0) + (w.ml || 0)) };
+    });
+    if (merged) out = { ...out, water: merged };
+  }
+  return out;
+}

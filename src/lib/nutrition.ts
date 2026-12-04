@@ -427,6 +427,6 @@ export function weekSummary(data: Pick<Data, 'foodLog' | 'water' | 'workouts'>, 
 /** „1.640 kcal · 112 g Eiweiß · 1,8 l“ */
 export function summaryLine(s: Pick<DaySummary, 'kcal' | 'protein' | 'water'>): string {
   const parts = [`${Math.round(s.kcal).toLocaleString('de-DE')} kcal`, `${Math.round(s.protein)} g Eiweiß`];
-  if (s.water > 0) parts.push(`${(s.water / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} l`);
+  if (s.water > 0) parts.push(`${(s.water / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 })} l`);
   return parts.join(' · ');
 }

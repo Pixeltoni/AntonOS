@@ -74,6 +74,8 @@ export interface Finished {
   session?: Omit<FocusSession, 'id' | 'date'>;
   /** Was als Nächstes kommt – für den Hinweis */
   next: FocusPhase | 'fertig';
+  /** Ende der Phase (ms) – fürs Datum der Runde, falls die App dazwischen geschlossen war */
+  endedAt: number;
 }
 
 /** Nächste Phase nach dem Ende der aktuellen (ohne Speichern). */
@@ -107,6 +109,7 @@ export function tick(timer: FocusTimer, now: number): { timer: FocusTimer; finis
         ? { minutes: ended.config.work, courseId: ended.config.courseId, distractions: ended.distractions, mode: ended.config.mode, taskId: ended.config.taskId ?? null }
         : undefined,
       next: label,
+      endedAt: ended.endAt,
     });
     t = next;
   }

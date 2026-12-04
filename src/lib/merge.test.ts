@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Data, Note } from '../types';
 import { emptyData } from '../store';
-import { mergeData, same } from './merge';
+import { combineDailyLogs, mergeData, same } from './merge';
 
 const note = (id: string, title: string, extra: Partial<Note> = {}): Note => ({ id, title, content: '', courseId: null, updated: '2026-11-29', ...extra } as Note);
 const withNotes = (notes: Note[], patch: Partial<Data> = {}): Data => ({ ...emptyData(), notes, ...patch });
@@ -76,3 +76,46 @@ describe('Sync 2.0: Zusammenführen', () => {
     expect(data.schemaVersion).toBe(17);
   });
 });
+
+describe('combineDailyLogs', () => {
+  it('legt doppelte Gewohnheits-Einträge eines Tages zusammen und addiert Mengen', () => {
+    const data = {
+      habitLogs: [
+        { id: 'a', habitId: 'w', date: '2026-12-04', amount: 0.5 },
+        { id: 'x', habitId: 'm', date: '2026-12-04' },
+        { id: 'b', habitId: 'w', date: '2026-12-04', amount: 0.25 },
+        { id: 'y', habitId: 'm', date: '2026-12-04' },
+        { id: 'c', habitId: 'w', date: '2026-12-05', amount: 1 },
+      ],
+      water: [
+        { id: 'w1', date: '2026-12-04', ml: 250 },
+        { id: 'w2', date: '2026-12-04', ml: 500 },
+      ],
+    };
+    const out = combineDailyLogs(data);
+    expect(out.habitLogs).toEqual([
+      { id: 'a', habitId: 'w', date: '2026-12-04', amount: 0.75 },
+      { id: 'x', habitId: 'm', date: '2026-12-04' },
+      { id: 'c', habitId: 'w', date: '2026-12-05', amount: 1 },
+    ]);
+    expect(out.water).toEqual([{ id: 'w1', date: '2026-12-04', ml: 750 }]);
+  });
+
+  it('lässt saubere Daten unverändert (gleiches Objekt)', () => {
+    const data = { habitLogs: [{ id: 'a', habitId: 'w', date: '2026-12-04' }], water: [] };
+    expect(combineDailyLogs(data)).toBe(data);
+  });
+
+  it('nach dem Zusammenführen zweier Geräte bleibt pro Tag ein Eintrag', () => {
+    const base = { ...emptyForMerge(), habitLogs: [] };
+    const local = { ...base, habitLogs: [{ id: 'a', habitId: 'w', date: '2026-12-04', amount: 0.5 }] };
+    const remote = { ...base, habitLogs: [{ id: 'b', habitId: 'w', date: '2026-12-04', amount: 0.5 }] };
+    const merged = combineDailyLogs(mergeData(base as never, local as never, remote as never).data);
+    expect(merged.habitLogs).toHaveLength(1);
+    expect(merged.habitLogs[0].amount).toBe(1);
+  });
+});
+
+function emptyForMerge() {
+  return { settings: {} };
+}

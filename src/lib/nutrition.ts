@@ -430,3 +430,61 @@ export function summaryLine(s: Pick<DaySummary, 'kcal' | 'protein' | 'water'>): 
   if (s.water > 0) parts.push(`${(s.water / 1000).toLocaleString('de-DE', { maximumFractionDigits: 2 })} l`);
   return parts.join(' · ');
 }
+
+/* ---------- Wasser: Gewohnheit und Essen sind ein Zähler ---------- */
+
+/** ml je Einheit der Gewohnheit (null = keine Wassermenge) */
+function mlPerUnit(unit: string | undefined): number | null {
+  const u = (unit ?? '').trim().toLowerCase();
+  if (u === 'l' || u === 'liter') return 1000;
+  if (u === 'ml') return 1;
+  return null;
+}
+
+/** Die Wasser-Gewohnheit (z. B. „2 Liter Wasser“ mit Einheit l), falls es eine gibt */
+export function waterHabit(habits: Data['habits']): { id: ID; ml: number } | null {
+  for (const h of habits) {
+    const ml = mlPerUnit(h.unit);
+    if (ml && h.target && (/wasser|water|trinken/i.test(h.name) || h.icon === '💧')) return { id: h.id, ml };
+  }
+  return null;
+}
+
+/**
+ * Hält Wasser bei Essen und die Wasser-Gewohnheit gleich: Hat sich eine Seite für einen Tag
+ * geändert, zieht die andere mit (die Gewohnheit gewinnt, wenn sich beide geändert haben).
+ * Gibt `next` unverändert zurück, wenn nichts zu tun ist.
+ */
+export function linkWater(prev: Data, next: Data, newId: () => ID): Data {
+  if (prev.habitLogs === next.habitLogs && prev.water === next.water && prev.habits === next.habits) return next;
+  const habit = waterHabit(next.habits);
+  if (!habit) return next;
+  const logMl = (d: Data, date: DateStr) => {
+    const l = d.habitLogs.find((x) => x.habitId === habit.id && x.date === date);
+    return l ? Math.round((l.amount ?? 0) * habit.ml) : 0;
+  };
+  const days = new Set<DateStr>();
+  for (const l of [...prev.habitLogs, ...next.habitLogs]) if (l.habitId === habit.id) days.add(l.date);
+  for (const w of [...(prev.water ?? []), ...(next.water ?? [])]) days.add(w.date);
+  let out = next;
+  for (const date of days) {
+    const habitNow = logMl(next, date);
+    const waterNow = waterOn(next.water ?? [], date);
+    if (habitNow === waterNow) continue;
+    const habitChanged = habitNow !== logMl(prev, date);
+    const waterChanged = waterNow !== waterOn(prev.water ?? [], date);
+    if (habitChanged) {
+      out = addWater(out, date, habitNow - waterOn(out.water ?? [], date), newId);
+    } else if (waterChanged) {
+      const amount = Math.round((waterNow / habit.ml) * 1000) / 1000;
+      const log = out.habitLogs.find((x) => x.habitId === habit.id && x.date === date);
+      const habitLogs = amount === 0
+        ? out.habitLogs.filter((x) => x !== log)
+        : log
+          ? out.habitLogs.map((x) => (x === log ? { ...x, amount } : x))
+          : [...out.habitLogs, { id: newId(), habitId: habit.id, date, amount }];
+      out = { ...out, habitLogs };
+    }
+  }
+  return out;
+}

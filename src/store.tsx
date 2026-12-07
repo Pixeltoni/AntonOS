@@ -3,6 +3,7 @@ import type { Appearance, Collection, Data, ID, Settings, Task } from './types';
 import { repeatTasks } from './lib/tasks';
 import { normalizeAppearanceData } from './lib/appearance';
 import { combineDailyLogs } from './lib/merge';
+import { linkWater } from './lib/nutrition';
 import { defaultAppearance, defaultFinance, defaultSemester, defaultSettings, demoData } from './demo';
 import { defaultRingGoals } from './lib/rings';
 import { SCHEMA_VERSION } from './lib/version';
@@ -135,7 +136,11 @@ interface Store {
 const StoreContext = createContext<Store | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [data, setData] = useState<Data>(load);
+  const [data, setStoreData] = useState<Data>(load);
+  // Jede Änderung: Wasser bei Essen und die Wasser-Gewohnheit gleich halten
+  const setData = useCallback((fn: Data | ((d: Data) => Data)) => {
+    setStoreData((d) => linkWater(d, typeof fn === 'function' ? fn(d) : fn, newId));
+  }, []);
   const [saveFailed, setSaveFailed] = useState(false);
 
   // Kurz gebündelt speichern statt bei jedem Tastendruck alles (inkl. Bilder) neu zu schreiben

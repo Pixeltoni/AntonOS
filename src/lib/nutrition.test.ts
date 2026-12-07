@@ -4,6 +4,7 @@ import { emptyData } from '../store';
 import {
   addWater, dayTotals, defaultNutrition, fromOff, gramsOf, isBarcode, logFor, logRecipe, matchBasic, proteinGoal, recentFoods, recipeNutrition, searchFoods, summaryLine, waterOn, weekSummary, choiceOf,
 } from './nutrition';
+import { linkWater } from './nutrition';
 
 let n = 0;
 const newId = () => `n${++n}`;
@@ -124,5 +125,41 @@ describe('Essen: Tage, Ziele und Wasser', () => {
     const recent = recentFoods(entries, '2026-11-29');
     expect(recent.map((r) => r.name)).toEqual(['skyr', 'Apfel']);
     expect(recent[0].amount).toBe(200);
+  });
+});
+
+describe('linkWater', () => {
+  const ids = () => { let n = 0; return () => `n${++n}`; };
+  const base = () => ({
+    habits: [{ id: 'h', name: '2 Liter Wasser', icon: '💧', target: 2, unit: 'l' }],
+    habitLogs: [] as { id: string; habitId: string; date: string; amount?: number }[],
+    water: [] as { id: string; date: string; ml: number }[],
+  }) as unknown as Data;
+
+  it('Wasser bei Essen zählt für die Gewohnheit', () => {
+    const prev = base();
+    const next = { ...prev, water: [{ id: 'w', date: '2026-12-07', ml: 250 }] };
+    const out = linkWater(prev, next, ids());
+    expect(out.habitLogs).toEqual([{ id: 'n1', habitId: 'h', date: '2026-12-07', amount: 0.25 }]);
+  });
+
+  it('Gewohnheit zählt für Wasser bei Essen', () => {
+    const prev = { ...base(), water: [{ id: 'w', date: '2026-12-07', ml: 250 }], habitLogs: [{ id: 'l', habitId: 'h', date: '2026-12-07', amount: 0.25 }] };
+    const next = { ...prev, habitLogs: [{ id: 'l', habitId: 'h', date: '2026-12-07', amount: 0.75 }] };
+    expect(linkWater(prev, next, ids()).water).toEqual([{ id: 'w', date: '2026-12-07', ml: 750 }]);
+  });
+
+  it('Abhaken ohne Menge und Entfernen ziehen mit', () => {
+    const prev = { ...base(), water: [{ id: 'w', date: '2026-12-07', ml: 500 }], habitLogs: [{ id: 'l', habitId: 'h', date: '2026-12-07', amount: 0.5 }] };
+    const done = linkWater(prev, { ...prev, habitLogs: [{ id: 'l', habitId: 'h', date: '2026-12-07', amount: 2 }] }, ids());
+    expect(done.water[0].ml).toBe(2000);
+    const zero = linkWater(prev, { ...prev, water: [{ id: 'w', date: '2026-12-07', ml: 0 }] }, ids());
+    expect(zero.habitLogs).toEqual([]);
+  });
+
+  it('ohne Wasser-Gewohnheit bleibt alles, wie es ist', () => {
+    const prev = { ...base(), habits: [] };
+    const next = { ...prev, water: [{ id: 'w', date: '2026-12-07', ml: 250 }] };
+    expect(linkWater(prev, next, ids())).toBe(next);
   });
 });

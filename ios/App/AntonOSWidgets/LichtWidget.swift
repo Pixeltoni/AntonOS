@@ -239,7 +239,8 @@ struct LichtProvider: AppIntentTimelineProvider {
     }
 }
 
-private let lichtColor = Color.orange
+/// Auf dem gelben Verlauf dunkel
+private let lichtColor = Color.primary
 
 private extension LichtGeraet {
     /// Farbe der Kachel: die Lampenfarbe, sonst warmes Licht
@@ -333,7 +334,7 @@ struct LichtWidget: Widget {
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: Self.kind, intent: LichtConfigIntent.self, provider: LichtProvider()) { entry in
-            LichtView(entry: entry).widgetBackground(tint: lichtColor).widgetURL(AppLink.page("licht"))
+            LichtView(entry: entry).widgetBackground(.geld).widgetURL(AppLink.page("licht"))
         }
         .configurationDisplayName("Licht")
         .description("Govee-Lampen mit einem Tipp an- und ausschalten.")

@@ -226,7 +226,7 @@ struct KartenWidget: Widget {
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: Self.kind, provider: SnapshotProvider()) { entry in
-            KartenView(entry: entry).widgetBackground(tint: .purple).widgetURL(AppLink.page("lernen"))
+            KartenView(entry: entry).widgetBackground(.lernen).widgetURL(AppLink.page("lernen"))
         }
         .configurationDisplayName("Lernkarten")
         .description("Fällige Karte umdrehen und bewerten, ohne die App zu öffnen.")

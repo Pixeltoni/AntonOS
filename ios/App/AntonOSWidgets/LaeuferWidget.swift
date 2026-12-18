@@ -64,7 +64,7 @@ struct LaeuferView: View {
 struct LaeuferWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSLaeufer", provider: LaeuferProvider()) { entry in
-            LaeuferView(entry: entry).widgetBackground()
+            LaeuferView(entry: entry).widgetBackground(.gruen)
         }
         .configurationDisplayName("Läufer")
         .description("Ein Strichmännchen, das über deinen Sperrbildschirm läuft.")

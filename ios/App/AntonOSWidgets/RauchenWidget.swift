@@ -273,7 +273,7 @@ struct RauchenWidget: Widget {
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: Self.kind, provider: RauchenProvider()) { entry in
-            RauchenView(entry: entry).widgetBackground(hero: true).widgetURL(AppLink.page("rauchen"))
+            RauchenView(entry: entry).widgetBackground(.rauchen).widgetURL(AppLink.page("rauchen"))
         }
         .configurationDisplayName("Rauchen")
         .description("Zigaretten mit einem Tipp zählen – mit Limit, Kosten und wann die letzte war.")

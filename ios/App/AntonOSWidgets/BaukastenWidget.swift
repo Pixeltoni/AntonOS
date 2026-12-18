@@ -358,11 +358,11 @@ struct BaukastenWidget: Widget {
             let first = entry.widget?.rows.flatMap { $0 }.first { !$0.url.isEmpty }
             Group {
                 if look == "hell" {
-                    BaukastenView(entry: entry).widgetBackground(tint: brandGreen)
+                    BaukastenView(entry: entry).widgetBackground(.gruen)
                 } else if look == "gruen" {
-                    BaukastenView(entry: entry).environment(\.colorScheme, .dark).widgetBackground(Color(hex: "#1F9D50"))
+                    BaukastenView(entry: entry).environment(\.colorScheme, .dark).widgetBackground(color: Color(hex: "#1F9D50"))
                 } else {
-                    BaukastenView(entry: entry).environment(\.colorScheme, .dark).widgetBackground(hero: true)
+                    BaukastenView(entry: entry).widgetBackground(.rauchen)
                 }
             }
             .widgetURL(first?.link ?? AppLink.page("baukasten"))

@@ -56,18 +56,38 @@ struct CountdownProvider: AppIntentTimelineProvider {
 
 /* ---------- Bausteine ---------- */
 
+/// Bereich eines Widgets: bestimmt den Farbverlauf (Look „Verlauf“)
+enum WidgetArea {
+    case wecker, ringe, kalender, gewohnheit, gruen, lernen, geld, rauchen, haustier
+
+    /// Von oben links nach unten rechts, jeweils in eine Nachbarfarbe
+    var colors: [Color] {
+        switch self {
+        case .wecker: return [Color(hex: "#FFA23C"), Color(hex: "#FF4E6B")]
+        case .ringe: return [Color(hex: "#1FB86A"), Color(hex: "#0B8C8E")]
+        case .kalender: return [Color(hex: "#3D82FF"), Color(hex: "#5B3BE8")]
+        case .gewohnheit: return [Color(hex: "#FF6FA0"), Color(hex: "#FF8E5A")]
+        case .gruen: return [Color(hex: "#34D07A"), Color(hex: "#0E9FA0")]
+        case .lernen: return [Color(hex: "#7B5CFF"), Color(hex: "#C553E6")]
+        case .geld: return [Color(hex: "#FFE65A"), Color(hex: "#FF9C2A")]
+        case .rauchen: return [Color(hex: "#4B5BD6"), Color(hex: "#2A2F7A")]
+        case .haustier: return [Color(hex: "#2EC4B6"), Color(hex: "#1B8FD1")]
+        }
+    }
+
+    /// Helle Verläufe (Gelb) brauchen dunkle Schrift
+    var darkText: Bool { self == .geld }
+}
+
 /// Hintergrund nur auf dem Homescreen; auf dem Sperrbildschirm zeichnet iOS selbst.
-/// Look „Klares Glas“: dunkle Glasfläche mit Lichtkante, die Bereichsfarbe nur an großer Zahl,
-/// Ring und Haken. Inhalt immer im dunklen Schema. In den Modi „Getönt“ und „Klar“ ersetzt
-/// iOS die Fläche durch echtes Glas und färbt alles weiß (`widgetAccentable` hebt hervor).
+/// Look „Verlauf“: jeder Bereich ist eine Farbfläche, die in eine Nachbarfarbe übergeht,
+/// Schrift weiß (auf Gelb dunkel), große Zahlen rund und fett. In den Modi „Getönt“ und
+/// „Klar“ ersetzt iOS die Fläche durch Glas (`widgetAccentable` hebt die Zahlen hervor).
 struct WidgetBackground: ViewModifier {
     @Environment(\.widgetFamily) private var family
     /// Eigene Flächenfarbe (nur noch der Baukasten-Look „Grün“)
     var color: Color? = nil
-    /// Bereichsfarbe: schimmert schwach durchs Glas
-    var tint: Color? = nil
-    /// Früher dunkle Hero-Karte; im Glas-Look gleich wie alle anderen
-    var hero = false
+    var area: WidgetArea = .gruen
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -78,55 +98,34 @@ struct WidgetBackground: ViewModifier {
             if let color {
                 content.environment(\.colorScheme, .dark).containerBackground(for: .widget) { color }
             } else {
-                content.environment(\.colorScheme, .dark).containerBackground(for: .widget) { GlassBackground(tint: tint) }
+                content
+                    .environment(\.colorScheme, area.darkText ? .light : .dark)
+                    .containerBackground(for: .widget) { GradientBackground(area: area) }
             }
         }
     }
 }
 
-/// Dunkles Glas: fast schwarze, leicht durchscheinend wirkende Fläche, oben heller,
-/// eine feine Lichtkante und ein schwacher Schimmer der Bereichsfarbe oben links.
-struct GlassBackground: View {
-    var tint: Color? = nil
+/// Farbverlauf eines Bereichs mit leichtem Glanz oben links
+struct GradientBackground: View {
+    let area: WidgetArea
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(hex: "#2A2B30"), Color(hex: "#17181B")], startPoint: .top, endPoint: .bottom)
-            if let tint {
-                RadialGradient(colors: [tint.opacity(0.22), tint.opacity(0)], center: .topLeading, startRadius: 0, endRadius: 190)
-            }
-            LinearGradient(stops: [
-                .init(color: Color.white.opacity(0.10), location: 0),
-                .init(color: Color.white.opacity(0), location: 0.42),
-                .init(color: Color.white.opacity(0), location: 0.8),
-                .init(color: Color.white.opacity(0.04), location: 1),
-            ], startPoint: .topLeading, endPoint: .bottomTrailing)
-            ContainerRelativeShape()
-                .strokeBorder(LinearGradient(colors: [Color.white.opacity(0.32), Color.white.opacity(0.06), Color.white.opacity(0.10)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+            LinearGradient(colors: area.colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+            RadialGradient(colors: [Color.white.opacity(0.18), Color.white.opacity(0)], center: .topLeading, startRadius: 0, endRadius: 170)
         }
     }
 }
 
-/// Leuchtende Bereichsfarben im Glas-Look (für große Zahlen)
-enum GlassColor {
-    static let green = Color(hex: "#3DDC7A")
-    static let orange = Color(hex: "#FF8A3D")
-    static let purple = Color(hex: "#9B85FF")
-    static let yellow = Color(hex: "#FFD84A")
-    static let blue = Color(hex: "#5B8CFF")
-    static let pink = Color(hex: "#FF6F9E")
-    static let red = Color(hex: "#FF5A5F")
-}
-
-/// Große Zahl im Glas-Look: rund, sehr fett, in der Bereichsfarbe
+/// Große Zahl: rund, sehr fett, in Schriftfarbe der Fläche
 struct BigNumber: ViewModifier {
     var size: CGFloat
-    var color: Color
 
     func body(content: Content) -> some View {
         content
             .font(.system(size: size, weight: .black, design: .rounded))
-            .foregroundStyle(color)
+            .foregroundStyle(.primary)
             .minimumScaleFactor(0.5)
             .lineLimit(1)
             .widgetAccentable()
@@ -134,8 +133,9 @@ struct BigNumber: ViewModifier {
 }
 
 extension View {
-    func widgetBackground(_ color: Color? = nil, tint: Color? = nil, hero: Bool = false) -> some View { modifier(WidgetBackground(color: color, tint: tint, hero: hero)) }
-    func bigNumber(_ size: CGFloat, _ color: Color) -> some View { modifier(BigNumber(size: size, color: color)) }
+    func widgetBackground(_ area: WidgetArea = .gruen) -> some View { modifier(WidgetBackground(area: area)) }
+    func widgetBackground(color: Color) -> some View { modifier(WidgetBackground(color: color)) }
+    func bigNumber(_ size: CGFloat) -> some View { modifier(BigNumber(size: size)) }
 }
 
 struct Caption: View {
@@ -145,10 +145,11 @@ struct Caption: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            if let icon { Image(systemName: icon).foregroundStyle(color) }
-            Text(text).foregroundStyle(icon == nil ? color : Color.secondary)
+            // Auf dem Farbverlauf ginge die Bereichsfarbe unter: Symbol und Text in Schriftfarbe
+            if let icon { Image(systemName: icon).foregroundStyle(.primary) }
+            Text(text).foregroundStyle(.primary.opacity(0.85))
         }
-        .font(.system(size: 12, weight: .medium))
+        .font(.system(size: 12, weight: .bold, design: .rounded))
         .lineLimit(1)
     }
 }
@@ -165,21 +166,30 @@ struct EmptyHint: View {
     }
 }
 
+/// Ringfarben auf dem grünen Verlauf: Weiß, Dunkelgrün, Limette (außen nach innen)
+enum RingOnGradient {
+    static let colors = ["#FFFFFF", "#0B4D24", "#D8FF6A"]
+    static let tracks = [Color.white.opacity(0.25), Color.black.opacity(0.15), Color.white.opacity(0.22)]
+    static func color(_ index: Int) -> Color { Color(hex: colors[min(index, colors.count - 1)]) }
+}
+
 struct RingsView: View {
     let rings: [WRing]
     var lineWidth: CGFloat = 10
     var monochrome = false
+    /// Farben für den grünen Verlauf statt der Ringfarben der App
+    var onGradient = false
 
     var body: some View {
         ZStack {
             ForEach(Array(rings.prefix(3).enumerated()), id: \.offset) { index, ring in
                 let inset = CGFloat(index) * (lineWidth + 2) + lineWidth / 2
                 Circle()
-                    .stroke(monochrome ? Color.primary.opacity(0.2) : Color(hex: ring.track), lineWidth: lineWidth)
+                    .stroke(monochrome ? Color.primary.opacity(0.2) : onGradient ? RingOnGradient.tracks[min(index, 2)] : Color(hex: ring.track), lineWidth: lineWidth)
                     .padding(inset)
                 Circle()
                     .trim(from: 0, to: CGFloat(min(max(ring.share, 0), 1)))
-                    .stroke(monochrome ? Color.primary : Color(hex: ring.color), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                    .stroke(monochrome ? Color.primary : onGradient ? RingOnGradient.color(index) : Color(hex: ring.color), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                     .padding(inset)
             }
@@ -196,7 +206,7 @@ struct TaskRow: View {
             HStack(spacing: 7) {
                 Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 17))
-                    .foregroundStyle(task.done ? Color.green : (task.overdue ? Color.red : Color.secondary))
+                    .foregroundStyle(task.done ? Color.primary : (task.overdue ? Color(hex: "#FF5C7A") : Color.secondary))
                 Text(task.title)
                     .font(.caption.weight(.medium))
                     .strikethrough(task.done)
@@ -278,7 +288,7 @@ struct AlarmView: View {
                 if entry.empty {
                     EmptyHint()
                 } else if let next, let alarm = ring {
-                    Text(Fmt.time(next)).bigNumber(44, GlassColor.orange)
+                    Text(Fmt.time(next)).bigNumber(46)
                     Text("\(Fmt.dayLabel(next, now: entry.date)) · \(alarm.repeatText)")
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     Spacer(minLength: 0)
@@ -298,7 +308,7 @@ struct AlarmView: View {
 struct AlarmWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSAlarm", provider: SnapshotProvider()) { entry in
-            AlarmView(entry: entry).widgetBackground(tint: .orange).widgetURL(AppLink.page("wecker"))
+            AlarmView(entry: entry).widgetBackground(.wecker).widgetURL(AppLink.page("wecker"))
         }
         .configurationDisplayName("Nächster Wecker")
         .description("Wann dein nächster Daywerk-Wecker klingelt.")
@@ -367,7 +377,7 @@ struct AlarmListView: View {
 struct AlarmListWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSAlarmList", provider: SnapshotProvider()) { entry in
-            AlarmListView(entry: entry).widgetBackground(tint: .orange).widgetURL(AppLink.page("wecker"))
+            AlarmListView(entry: entry).widgetBackground(.wecker).widgetURL(AppLink.page("wecker"))
         }
         .configurationDisplayName("Aktive Wecker")
         .description("Alle eingeschalteten Daywerk-Wecker – auch auf dem Sperrbildschirm.")
@@ -402,12 +412,12 @@ struct RingsWidgetView: View {
         default:
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 10) {
-                    RingsView(rings: rings, lineWidth: 11)
+                    RingsView(rings: rings, lineWidth: 11, onGradient: true)
                     VStack(alignment: .leading, spacing: 4) {
-                        ForEach(Array(rings.prefix(3).enumerated()), id: \.offset) { _, ring in
+                        ForEach(Array(rings.prefix(3).enumerated()), id: \.offset) { index, ring in
                             Text(ring.text)
-                                .font(.system(size: 12, weight: .semibold, design: .rounded))
-                                .foregroundStyle(Color(hex: ring.color))
+                                .font(.system(size: 12, weight: .heavy, design: .rounded))
+                                .foregroundStyle(RingOnGradient.color(index))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.7)
                         }
@@ -416,7 +426,7 @@ struct RingsWidgetView: View {
                 Spacer(minLength: 0)
                 Text(entry.snapshot.ringsClosed ? "Alle Ringe geschlossen 🎉" : rings.map(\.label).joined(separator: " · "))
                     .font(.caption2)
-                    .foregroundStyle(Color.gray)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
@@ -428,7 +438,7 @@ struct RingsWidgetView: View {
 struct RingsWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSRings", provider: SnapshotProvider()) { entry in
-            RingsWidgetView(entry: entry).widgetBackground(hero: true).widgetURL(AppLink.page("gewohnheiten"))
+            RingsWidgetView(entry: entry).widgetBackground(.ringe).widgetURL(AppLink.page("gewohnheiten"))
         }
         .configurationDisplayName("Aktivitätsringe")
         .description("Deine drei Ringe mit dem Stand von heute.")
@@ -452,7 +462,7 @@ struct TodayView: View {
                     .font(.system(.subheadline, design: .rounded, weight: .bold))
                     .lineLimit(1)
                 Spacer()
-                Text("HEUTE").font(.system(size: 11, weight: .semibold)).foregroundStyle(.red)
+                Text("HEUTE").font(.system(size: 11, weight: .bold)).foregroundStyle(.primary)
             }
             if entry.empty {
                 EmptyHint()
@@ -493,7 +503,7 @@ struct TodayView: View {
 struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSToday", provider: SnapshotProvider()) { entry in
-            TodayView(entry: entry).widgetBackground(tint: .blue).widgetURL(AppLink.page("kalender"))
+            TodayView(entry: entry).widgetBackground(.kalender).widgetURL(AppLink.page("kalender"))
         }
         .configurationDisplayName("Heute")
         .description("Nächste Termine und Aufgaben für heute – zum Abhaken.")
@@ -505,8 +515,10 @@ struct TodayWidget: Widget {
 
 /// Farbe der Gewohnheiten wie in der App (Mini-Ringe auf der Gewohnheiten-Seite)
 enum HabitStyle {
-    static let accent = Color(hex: "#00B8D4")
-    static let track = Color(hex: "#00B8D4").opacity(0.18)
+    /// Weiß auf dem Verlauf (Look „Verlauf“), Haken in der Bereichsfarbe
+    static let accent = Color.white
+    static let track = Color.white.opacity(0.3)
+    static let ink = Color(hex: "#F0567E")
     /// Wochentage der letzten 7 Tage, heute zuletzt („M D M D F S S“)
     static func weekLetters(_ now: Date) -> [String] {
         let letters = ["S", "M", "D", "M", "D", "F", "S"]
@@ -540,7 +552,7 @@ struct HabitCheck: View {
         ZStack {
             if habit.done {
                 Circle().fill(HabitStyle.accent)
-                Image(systemName: "checkmark").font(.system(size: size * 0.42, weight: .heavy)).foregroundStyle(Color.white)
+                Image(systemName: "checkmark").font(.system(size: size * 0.42, weight: .heavy)).foregroundStyle(HabitStyle.ink)
             } else {
                 Circle().stroke(HabitStyle.track, lineWidth: line)
                 if habit.share > 0 {
@@ -851,7 +863,7 @@ struct HabitsView: View {
 struct HabitsWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSHabits", provider: SnapshotProvider()) { entry in
-            HabitsView(entry: entry).widgetBackground(tint: HabitStyle.accent).widgetURL(AppLink.page("gewohnheiten"))
+            HabitsView(entry: entry).widgetBackground(.gewohnheit).widgetURL(AppLink.page("gewohnheiten"))
         }
         .configurationDisplayName("Gewohnheiten")
         .description("Tagesstand, Serien und die letzten 7 Tage – mit einem Tipp abhaken, Mengen Portion für Portion.")
@@ -876,7 +888,7 @@ struct TrainingView: View {
                     Text(t.detail).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
                 }
                 if t.doneToday {
-                    Label("Erledigt", systemImage: "checkmark.circle.fill").font(.caption2.weight(.semibold)).foregroundStyle(.green)
+                    Label("Erledigt", systemImage: "checkmark.circle.fill").font(.caption2.weight(.bold)).foregroundStyle(.primary)
                 } else if t.fromPlan {
                     Text("Als Nächstes laut Plan").font(.caption2).foregroundStyle(.secondary)
                 }
@@ -884,7 +896,7 @@ struct TrainingView: View {
                 if t.weekGoal > 0 {
                     HStack(spacing: 3) {
                         ForEach(0..<min(t.weekGoal, 7), id: \.self) { i in
-                            Capsule().fill(i < t.weekDone ? Color.green : Color.secondary.opacity(0.25)).frame(height: 6)
+                            Capsule().fill(i < t.weekDone ? Color.primary : Color.primary.opacity(0.25)).frame(height: 6)
                         }
                     }
                     Text("\(t.weekDone) von \(t.weekGoal) diese Woche").font(.caption2).foregroundStyle(.secondary)
@@ -902,7 +914,7 @@ struct TrainingView: View {
 struct TrainingWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSTraining", provider: SnapshotProvider()) { entry in
-            TrainingView(entry: entry).widgetBackground(tint: .green).widgetURL(AppLink.page("training"))
+            TrainingView(entry: entry).widgetBackground(.gruen).widgetURL(AppLink.page("training"))
         }
         .configurationDisplayName("Training heute")
         .description("Was im Training dran ist und dein Wochenstand.")
@@ -964,7 +976,7 @@ struct CountdownView: View {
                 } else if let item, let days {
                     Spacer(minLength: 0)
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text(number).bigNumber(46, isTrip ? GlassColor.green : GlassColor.purple)
+                        Text(number).bigNumber(50)
                         if days > 0 { Text(days == 1 ? "Tag" : "Tage").font(.headline) }
                     }
                     Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
@@ -986,7 +998,7 @@ struct CountdownView: View {
 struct CountdownWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "AntonOSCountdown", intent: CountdownConfigIntent.self, provider: CountdownProvider()) { entry in
-            CountdownView(entry: entry).widgetBackground(tint: .orange).widgetURL(AppLink.page(entry.snapshot.exam != nil && entry.target != .trip ? "pruefungen" : "reisen"))
+            CountdownView(entry: entry).widgetBackground(entry.snapshot.exam != nil && entry.target != .trip ? .lernen : .gruen).widgetURL(AppLink.page(entry.snapshot.exam != nil && entry.target != .trip ? "pruefungen" : "reisen"))
         }
         .configurationDisplayName("Countdown")
         .description("Tage bis zur nächsten Prüfung oder Reise. Lange drücken zum Auswählen.")
@@ -1018,7 +1030,7 @@ struct BudgetView: View {
                     EmptyHint()
                 } else if let b {
                     Spacer(minLength: 0)
-                    Text(Fmt.money(b.available)).bigNumber(34, b.available < 0 ? GlassColor.red : GlassColor.yellow)
+                    Text(Fmt.money(b.available)).bigNumber(36)
                     Text(b.budget > 0 ? "übrig von \(Fmt.money(b.budget))" : "Saldo diesen Monat").font(.caption).foregroundStyle(.secondary)
                     Spacer(minLength: 0)
                     if b.budget > 0 {
@@ -1045,7 +1057,7 @@ struct BudgetView: View {
 struct BudgetWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSBudget", provider: SnapshotProvider()) { entry in
-            BudgetView(entry: entry).widgetBackground(tint: .orange).widgetURL(AppLink.page("finanzen"))
+            BudgetView(entry: entry).widgetBackground(.geld).widgetURL(AppLink.page("finanzen"))
         }
         .configurationDisplayName("Budget")
         .description("Wie viel vom Monatsbudget noch übrig ist.")
@@ -1063,7 +1075,7 @@ struct ShoppingRow: View {
             HStack(spacing: 6) {
                 Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 17))
-                    .foregroundStyle(item.done ? Color.green : Color.secondary)
+                    .foregroundStyle(item.done ? Color.primary : Color.secondary)
                 Text(item.amount.isEmpty ? item.name : "\(item.amount) \(item.name)")
                     .font(.caption)
                     .strikethrough(item.done)
@@ -1107,7 +1119,7 @@ struct ShoppingView: View {
 struct ShoppingWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSShopping", provider: SnapshotProvider()) { entry in
-            ShoppingView(entry: entry).widgetBackground(tint: .green).widgetURL(AppLink.page("einkauf"))
+            ShoppingView(entry: entry).widgetBackground(.gruen).widgetURL(AppLink.page("einkauf"))
         }
         .configurationDisplayName("Einkaufsliste")
         .description("Offene Einträge zum Abhaken im Laden.")
@@ -1147,7 +1159,7 @@ struct NextEventView: View {
 struct NextEventWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSNextEvent", provider: SnapshotProvider()) { entry in
-            NextEventView(entry: entry).widgetBackground(tint: .red).widgetURL(AppLink.page("kalender"))
+            NextEventView(entry: entry).widgetBackground(.kalender).widgetURL(AppLink.page("kalender"))
         }
         .configurationDisplayName("Nächster Termin")
         .description("Der nächste Termin auf dem Sperrbildschirm, auch über der Uhr.")

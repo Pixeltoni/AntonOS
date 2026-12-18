@@ -57,14 +57,16 @@ struct CountdownProvider: AppIntentTimelineProvider {
 /* ---------- Bausteine ---------- */
 
 /// Hintergrund nur auf dem Homescreen; auf dem Sperrbildschirm zeichnet iOS selbst.
-/// Gleicher Look wie die App (Karten-Look): ruhige helle bzw. dunkle Fläche, für Ringe eine
-/// fast schwarze Hero-Karte. In den Modi „Getönt“ und „Klar“ ersetzt iOS ihn selbst.
+/// Look „Klares Glas“: dunkle Glasfläche mit Lichtkante, die Bereichsfarbe nur an großer Zahl,
+/// Ring und Haken. Inhalt immer im dunklen Schema. In den Modi „Getönt“ und „Klar“ ersetzt
+/// iOS die Fläche durch echtes Glas und färbt alles weiß (`widgetAccentable` hebt hervor).
 struct WidgetBackground: ViewModifier {
     @Environment(\.widgetFamily) private var family
+    /// Eigene Flächenfarbe (nur noch der Baukasten-Look „Grün“)
     var color: Color? = nil
-    /// Farbe des Bereichs, wie die Karten in der App
+    /// Bereichsfarbe: schimmert schwach durchs Glas
     var tint: Color? = nil
-    /// Dunkle Hero-Karte (Ringe, wie Wallet und Ringe in der App)
+    /// Früher dunkle Hero-Karte; im Glas-Look gleich wie alle anderen
     var hero = false
 
     @ViewBuilder
@@ -73,39 +75,67 @@ struct WidgetBackground: ViewModifier {
         case .accessoryCircular, .accessoryRectangular, .accessoryInline:
             content.containerBackground(for: .widget) { Color.clear }
         default:
-            if hero {
-                content.containerBackground(for: .widget) { HeroBackground() }
-            } else if let color {
-                content.containerBackground(for: .widget) { color }
-            } else if let tint {
-                content.containerBackground(for: .widget) { MeshBackground(tint: tint) }
+            if let color {
+                content.environment(\.colorScheme, .dark).containerBackground(for: .widget) { color }
             } else {
-                content.containerBackground(.background, for: .widget)
+                content.environment(\.colorScheme, .dark).containerBackground(for: .widget) { GlassBackground(tint: tint) }
             }
         }
     }
 }
 
-/// Ruhige Fläche wie der Hintergrund der App (Karten-Look). Die Bereichsfarbe färbt
-/// nicht mehr den Hintergrund, `tint` bleibt nur, damit die Aufrufe gleich bleiben.
-struct MeshBackground: View {
-    @Environment(\.colorScheme) private var scheme
-    let tint: Color
+/// Dunkles Glas: fast schwarze, leicht durchscheinend wirkende Fläche, oben heller,
+/// eine feine Lichtkante und ein schwacher Schimmer der Bereichsfarbe oben links.
+struct GlassBackground: View {
+    var tint: Color? = nil
 
     var body: some View {
-        scheme == .dark ? Color(hex: "#181A18") : Color(hex: "#F3F4F1")
+        ZStack {
+            LinearGradient(colors: [Color(hex: "#2A2B30"), Color(hex: "#17181B")], startPoint: .top, endPoint: .bottom)
+            if let tint {
+                RadialGradient(colors: [tint.opacity(0.22), tint.opacity(0)], center: .topLeading, startRadius: 0, endRadius: 190)
+            }
+            LinearGradient(stops: [
+                .init(color: Color.white.opacity(0.10), location: 0),
+                .init(color: Color.white.opacity(0), location: 0.42),
+                .init(color: Color.white.opacity(0), location: 0.8),
+                .init(color: Color.white.opacity(0.04), location: 1),
+            ], startPoint: .topLeading, endPoint: .bottomTrailing)
+            ContainerRelativeShape()
+                .strokeBorder(LinearGradient(colors: [Color.white.opacity(0.32), Color.white.opacity(0.06), Color.white.opacity(0.10)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
+        }
     }
 }
 
-/// Dunkle Hero-Karte wie in der App: fast schwarz, ohne Verlauf
-struct HeroBackground: View {
-    var body: some View {
-        Color(hex: "#121412")
+/// Leuchtende Bereichsfarben im Glas-Look (für große Zahlen)
+enum GlassColor {
+    static let green = Color(hex: "#3DDC7A")
+    static let orange = Color(hex: "#FF8A3D")
+    static let purple = Color(hex: "#9B85FF")
+    static let yellow = Color(hex: "#FFD84A")
+    static let blue = Color(hex: "#5B8CFF")
+    static let pink = Color(hex: "#FF6F9E")
+    static let red = Color(hex: "#FF5A5F")
+}
+
+/// Große Zahl im Glas-Look: rund, sehr fett, in der Bereichsfarbe
+struct BigNumber: ViewModifier {
+    var size: CGFloat
+    var color: Color
+
+    func body(content: Content) -> some View {
+        content
+            .font(.system(size: size, weight: .black, design: .rounded))
+            .foregroundStyle(color)
+            .minimumScaleFactor(0.5)
+            .lineLimit(1)
+            .widgetAccentable()
     }
 }
 
 extension View {
     func widgetBackground(_ color: Color? = nil, tint: Color? = nil, hero: Bool = false) -> some View { modifier(WidgetBackground(color: color, tint: tint, hero: hero)) }
+    func bigNumber(_ size: CGFloat, _ color: Color) -> some View { modifier(BigNumber(size: size, color: color)) }
 }
 
 struct Caption: View {
@@ -248,10 +278,7 @@ struct AlarmView: View {
                 if entry.empty {
                     EmptyHint()
                 } else if let next, let alarm = ring {
-                    Text(Fmt.time(next))
-                        .font(.system(size: 42, weight: .semibold, design: .rounded))
-                        .minimumScaleFactor(0.6)
-                        .lineLimit(1)
+                    Text(Fmt.time(next)).bigNumber(44, GlassColor.orange)
                     Text("\(Fmt.dayLabel(next, now: entry.date)) · \(alarm.repeatText)")
                         .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     Spacer(minLength: 0)
@@ -937,7 +964,7 @@ struct CountdownView: View {
                 } else if let item, let days {
                     Spacer(minLength: 0)
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text(number).font(.system(size: 44, weight: .semibold, design: .rounded)).minimumScaleFactor(0.5).lineLimit(1)
+                        Text(number).bigNumber(46, isTrip ? GlassColor.green : GlassColor.purple)
                         if days > 0 { Text(days == 1 ? "Tag" : "Tage").font(.headline) }
                     }
                     Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
@@ -991,11 +1018,7 @@ struct BudgetView: View {
                     EmptyHint()
                 } else if let b {
                     Spacer(minLength: 0)
-                    Text(Fmt.money(b.available))
-                        .font(.system(size: 30, weight: .semibold, design: .rounded))
-                        .foregroundStyle(b.available < 0 ? Color.red : Color.primary)
-                        .minimumScaleFactor(0.5)
-                        .lineLimit(1)
+                    Text(Fmt.money(b.available)).bigNumber(34, b.available < 0 ? GlassColor.red : GlassColor.yellow)
                     Text(b.budget > 0 ? "übrig von \(Fmt.money(b.budget))" : "Saldo diesen Monat").font(.caption).foregroundStyle(.secondary)
                     Spacer(minLength: 0)
                     if b.budget > 0 {

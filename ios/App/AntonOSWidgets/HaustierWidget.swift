@@ -325,7 +325,7 @@ struct HaustierView: View {
 struct HaustierWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSHaustier", provider: HaustierProvider()) { entry in
-            HaustierView(entry: entry).widgetBackground()
+            HaustierView(entry: entry).widgetBackground(.haustier)
         }
         .configurationDisplayName("Haustier")
         .description("Knubbel, dein Tamagotchi. Füttere ihn direkt im Widget, sonst wird er hungrig, krank und stirbt.")

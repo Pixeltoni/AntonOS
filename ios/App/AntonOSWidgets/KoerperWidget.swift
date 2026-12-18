@@ -102,7 +102,9 @@ struct KoerperProvider: AppIntentTimelineProvider {
     }
 }
 
-private let koerperColor = Color.orange
+/// Weiß auf dem orangen Verlauf; Plus-Knöpfe weiß mit oranger Schrift
+private let koerperColor = Color.white
+private let koerperInk = Color(hex: "#F2603F")
 
 /// „+20“ bzw. „−“
 private struct RepsButton: View {
@@ -120,7 +122,7 @@ private struct RepsButton: View {
                 }
             }
             .font((big ? Font.subheadline : Font.caption).weight(.bold))
-            .foregroundStyle(minus ? Color.primary : Color.white)
+            .foregroundStyle(minus ? Color.primary : koerperInk)
             .frame(maxWidth: minus ? nil : .infinity)
             .frame(width: minus ? (big ? 34 : 28) : nil, height: big ? 34 : 28)
             .padding(.horizontal, minus ? 0 : 6)
@@ -212,7 +214,7 @@ struct KoerperView: View {
     private func small(_ ex: WBodyExercise) -> some View {
         Text(ex.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
         HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text(Fmt.number(ex.today)).font(.system(size: 30, weight: .bold, design: .rounded)).foregroundStyle(koerperColor).contentTransition(.numericText())
+            Text(Fmt.number(ex.today)).bigNumber(32).contentTransition(.numericText())
             Text("\(ex.unit) heute").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
         }
         WeekBars(week: ex.week, height: 14)
@@ -229,7 +231,7 @@ struct KoerperWidget: Widget {
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: Self.kind, intent: KoerperConfigIntent.self, provider: KoerperProvider()) { entry in
-            KoerperView(entry: entry).widgetBackground(tint: koerperColor).widgetURL(AppLink.page("training"))
+            KoerperView(entry: entry).widgetBackground(.wecker).widgetURL(AppLink.page("training"))
         }
         .configurationDisplayName("Körpertraining")
         .description("Liegestütze & Co. mit einem Tipp eintragen – nur Wiederholungen, kein Gewicht.")

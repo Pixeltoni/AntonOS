@@ -6,6 +6,7 @@ import { normalizeTabs } from '../lib/areas';
 import { Icon, NavIcon, PAGE_ICONS, Sym } from './icons';
 import { openSpotlight } from './spotlight';
 import { openAssistant } from './assistant';
+import { openBrainDump } from './braindump';
 import { useFocus } from './focus';
 
 /** Alle Seiten in der Reihenfolge und mit den Namen aus der Sidebar */
@@ -62,7 +63,8 @@ export function TabBar({ current }: { current: string }) {
   );
 }
 
-const PLUS_ACTIONS: { label: string; emoji: string; prefill?: string; run?: 'focus' }[] = [
+const PLUS_ACTIONS: { label: string; emoji: string; prefill?: string; run?: 'focus' | 'dump' }[] = [
+  { label: 'Gedanken-Dump', emoji: '🧠', run: 'dump' },
   { label: 'Aufgabe', emoji: '✓', prefill: 'Aufgabe: ' },
   { label: 'Termin', emoji: '📅', prefill: 'Termin: ' },
   { label: 'Ausgabe', emoji: '€', prefill: 'Ausgabe: ' },
@@ -100,7 +102,8 @@ export function PlusButton({ hidden }: { hidden?: boolean }) {
     if (a.run === 'focus') {
       if (!focus.timer.running) focus.start();
       location.hash = '#/fokus';
-    } else openAssistant(a.prefill ?? '');
+    } else if (a.run === 'dump') openBrainDump();
+    else openAssistant(a.prefill ?? '');
   };
 
   return (

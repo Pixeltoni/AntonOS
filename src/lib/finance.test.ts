@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Recurring, Transaction } from '../types';
-import { accountBalance, applyRecurring, balanceCorrection, bookingDate, budgetStatus, donutSegments, dueRecurring, nextBooking, toCsv } from './finance';
+import { accountBalance, applyRecurring, balanceUntil, balanceCorrection, bookingDate, budgetStatus, donutSegments, dueRecurring, monthForecast, nextBooking, toCsv } from './finance';
 
 const rent: Recurring = { id: 'r', type: 'Ausgabe', description: 'Miete', amount: 390, category: 'Miete', account: 'Giro', day: 1, start: '2026-08', lastBooked: null };
 const tx = (p: Partial<Transaction>): Transaction => ({ id: Math.random().toString(), type: 'Ausgabe', description: '', amount: 10, category: 'Sonstiges', account: 'Giro', date: '2026-10-05', ...p });
@@ -122,5 +122,31 @@ describe('CSV-Export', () => {
     const lines = csv.trim().split('\r\n');
     expect(lines[1]).toBe('01.10.2026;Einnahme;"Job; Oktober";Sonstiges;Giro;620,00');
     expect(lines[2]).toBe(`02.10.2026;Ausgabe;"'=HYPERLINK(""x"")";Sonstiges;Giro;-12,50`);
+  });
+});
+
+describe('Monatsprognose', () => {
+  it('rechnet Daueraufträge und den Alltagsschnitt bis zum Monatsende hoch', () => {
+    const txs = [
+      tx({ type: 'Einnahme', amount: 1000, date: '2026-09-01' }),
+      // 90 Tage lang Alltag: 9 × 30 € = 270 € → 3 € pro Tag
+      ...Array.from({ length: 9 }, (_, i) => tx({ amount: 30, date: `2026-${String(9 + Math.floor(i / 4)).padStart(2, '0')}-${String(10 + (i % 4) * 4).padStart(2, '0')}` })),
+      tx({ id: 'rec-r-2026-10', description: 'Miete', amount: 390, date: '2026-10-01' }),
+      tx({ amount: 50, date: '2026-10-29', potId: 'p' }),
+    ];
+    const abo: Recurring = { ...rent, id: 'abo', description: 'Handy', amount: 15, day: 28 };
+    const f = monthForecast(txs, [rent, abo], { budget: 0, categoryBudgets: [] }, '2026-10-20');
+    expect(f.daysLeft).toBe(11);
+    // Schon eingetragene spätere Buchung (hier in den Spartopf) zählt nicht zu „jetzt“, sondern zu „kommt noch“
+    expect(f.upcoming.map((u) => [u.description, u.amount, u.date])).toEqual([['', 30, '2026-10-22'], ['Handy', 15, '2026-10-28'], ['', 50, '2026-10-29']]);
+    expect(f.now).toBe(balanceUntil(txs, [], '2026-10-20'));
+    expect(f.perDay).toBeGreaterThan(0);
+    expect(f.end).toBe(Math.round((f.now - 30 - 15 - 50 - f.variable) * 100) / 100);
+  });
+
+  it('schätzt ohne genug Verlauf keine Alltagsausgaben', () => {
+    const f = monthForecast([tx({ date: '2026-10-15' })], [], { budget: 300, categoryBudgets: [] }, '2026-10-20');
+    expect(f.variable).toBe(0);
+    expect(f.budgetLeft).toBe(290);
   });
 });

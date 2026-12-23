@@ -1,4 +1,5 @@
 import UIKit
+import CoreSpotlight
 import Capacitor
 
 @UIApplicationMain
@@ -43,6 +44,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // Called when the app was launched with an activity, including Universal Links.
         // Feel free to add additional processing here, but if you want the App API to support
         // tracking app url opens, make sure to keep this call
+        // Treffer aus der iPhone-Suche: Daywerk holt die Seite über die Intent-Warteschlange ab
+        if userActivity.activityType == CSSearchableItemActionType,
+           let identifier = userActivity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
+           let link = AntonWidgetsPlugin.searchLink(identifier) {
+            IntentQueue.push(kind: "seite", text: link)
+            return true
+        }
         return ApplicationDelegateProxy.shared.application(application, continue: userActivity, restorationHandler: restorationHandler)
     }
 

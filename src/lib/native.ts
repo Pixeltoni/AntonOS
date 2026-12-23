@@ -182,6 +182,8 @@ interface AntonWidgetsPlugin {
   setPet(opts: { born: number; fed: number; meals: number }): Promise<void>;
   /** Govee-Schlüssel und Lampen (JSON-Liste `WidgetLight`) fürs Licht-Widget und den Schalter im Kontrollzentrum; leerer Schlüssel löscht beides */
   setLights(opts: { key: string; lights: string }): Promise<void>;
+  /** Ersetzt die Daywerk-Einträge in der iPhone-Suche (JSON-Liste `SearchItem`, lib/systemsearch.ts) */
+  setSearch(opts: { items: string }): Promise<void>;
 }
 
 export const AntonWidgets = registerPlugin<AntonWidgetsPlugin>('AntonWidgets');
@@ -216,7 +218,7 @@ export interface FocusActivityState {
 
 /** Aus Siri, Kurzbefehlen oder der Aktionstaste – wartet, bis Daywerk es übernimmt */
 export interface NativeIntent {
-  kind: 'text' | 'einkauf' | 'fokus' | 'seite';
+  kind: 'text' | 'einkauf' | 'fokus' | 'seite' | 'gedanken';
   text: string;
   at: number;
 }

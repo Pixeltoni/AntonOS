@@ -4,7 +4,7 @@ import type { Recurring } from '../types';
 import { formatDate, relativeLabel, today } from '../lib/dates';
 import { formatMoney, monthKey } from '../lib/life';
 import { categoryStyle, nextBooking } from '../lib/finance';
-import { contractStatus, detectSubscriptions, everyLabel, INTERVALS, isRunning, perMonth, subscriptionTotals, type ContractStatus } from '../lib/subscriptions';
+import { contractStatus, detectSubscriptions, everyLabel, INTERVALS, isRunning, perMonth, priceChanges, subscriptionTotals, type ContractStatus } from '../lib/subscriptions';
 import { Empty, PageHeader, Panel } from '../components/ui';
 import { AddButton, Sheet } from '../components/sheet';
 import { useToast } from '../components/toast';
@@ -166,6 +166,7 @@ export function Subscriptions() {
   const totals = subscriptionTotals(data.recurring, t);
   const deadlines = running.map((r) => ({ r, s: contractStatus(r, t) })).filter((x) => x.s.state === 'frist');
   const hints = detectSubscriptions(data.transactions, data.recurring, t).filter((h) => !dismissed.includes(h.description.toLowerCase()));
+  const changes = priceChanges(data.transactions, data.recurring, t).filter((c) => !dismissed.includes(`preis:${c.recurringId}:${c.to}`));
   const sum = yearly ? totals.year : totals.month;
 
   const dismiss = (name: string) => {
@@ -228,19 +229,35 @@ export function Subscriptions() {
               </div>
             </div>
           ))}
-          {hints.slice(0, 3).map((h) => (
+          {changes.map((c) => (
+            <div key={c.recurringId} className="abo-hint abo-price" role="status">
+              <strong>{c.description}: Preis {c.to > c.from ? 'gestiegen' : 'gesunken'}</strong>
+              <span>
+                Am {formatDate(c.date)} hast du {formatMoney(c.to)} eingetragen, im Abo stehen {formatMoney(c.from)}
+                {' '}({c.to > c.from ? '+' : '−'}{formatMoney(Math.abs(c.to - c.from) * 12 / Math.max(1, data.recurring.find((r) => r.id === c.recurringId)?.every ?? 1))} im Jahr).
+              </span>
+              <div className="row">
+                <button type="button" onClick={() => { update('recurring', c.recurringId, { amount: c.to }); show(`„${c.description}“ kostet jetzt ${formatMoney(c.to)}`); }}>Betrag anpassen</button>
+                <button type="button" className="link-button" onClick={() => dismiss(`preis:${c.recurringId}:${c.to}`)}>Passt so</button>
+              </div>
+            </div>
+          ))}
+          {hints.slice(0, 4).map((h) => (
             <div key={h.description} className="abo-hint">
-              <span>Neu erkannt: „{h.description}“ über {formatMoney(h.amount)} kam in {h.months} Monaten – als Abo speichern?</span>
+              <strong>Abo erkannt: {h.description}</strong>
+              <span>
+                {formatMoney(h.amount)} {INTERVALS.find((i) => i.months === h.every)?.label ?? 'regelmäßig'}, schon {h.months}× bezahlt
+                {h.priceChange && <> · zuletzt teurer: vorher {formatMoney(h.priceChange.from)}</>}
+              </span>
               <div className="row">
                 <button
                   type="button"
                   onClick={() => {
-                    const last = data.transactions.filter((x) => x.description === h.description && x.amount === h.amount).map((x) => monthKey(x.date)).sort().pop() ?? monthKey(t);
-                    mutate((d) => ({ ...d, recurring: [...d.recurring, { id: crypto.randomUUID(), type: 'Ausgabe', description: h.description, amount: h.amount, category: h.category === 'Sonstiges' ? 'Abos' : h.category, account: h.account, day: h.day, start: last, lastBooked: last, every: 1 }] }));
+                    mutate((d) => ({ ...d, recurring: [...d.recurring, { id: crypto.randomUUID(), type: 'Ausgabe', description: h.description, amount: h.amount, category: h.category === 'Sonstiges' ? 'Abos' : h.category, account: h.account, day: h.day, start: h.last, lastBooked: h.last, every: h.every }] }));
                     show(`„${h.description}“ als Abo gespeichert`);
                   }}
                 >
-                  Speichern
+                  Als Abo speichern
                 </button>
                 <button type="button" className="link-button" onClick={() => dismiss(h.description)}>Kein Abo</button>
               </div>

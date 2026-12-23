@@ -1729,6 +1729,16 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .segmented.dark button.selected { background: #636366; color: #fff; }
 .abo-deadline { background: color-mix(in srgb, #FF9500 14%, var(--surface)); border: 1px solid color-mix(in srgb, #FF9500 35%, var(--surface)); border-radius: var(--r-m); padding: 0.9rem 1rem; display: flex; flex-direction: column; gap: 0.4rem; }
 .abo-hint { background: var(--accent-soft); border-radius: var(--r-m); padding: 0.7rem 0.9rem; display: flex; flex-direction: column; gap: 0.4rem; font-size: var(--fs-small); }
+.abo-price { background: color-mix(in srgb, #FF9500 14%, var(--card)); }
+.abo-hint strong { font-size: var(--fs-body); }
+/* Monatsprognose (Finanzen) */
+.forecast { display: flex; flex-direction: column; gap: 0.6rem; }
+.forecast-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.forecast-value { font-size: var(--fs-number); font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.forecast-value.negative { color: #FF3B30; }
+.forecast-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; font-size: var(--fs-small); }
+.forecast-list li { display: flex; justify-content: space-between; gap: 1rem; font-variant-numeric: tabular-nums; }
+.forecast-list li span:first-child { color: var(--muted); }
 .abo-list li { padding: 0; }
 .abo-open { display: flex; align-items: center; gap: 0.75rem; width: 100%; text-align: left; background: none !important; border: 0 !important; padding: 0.6rem 0.25rem; color: var(--text); border-radius: var(--r-s); }
 .abo-open:hover { background: var(--surface-2) !important; }
@@ -4154,23 +4164,47 @@ input.switch:checked { background: var(--brand); }
 .exam-result span { opacity: 0.75; font-size: var(--fs-small); }
 .slide-open { display: inline-flex; align-items: center; gap: 6px; }
 
-/* Konto automatisch (components/bank.tsx) */
-.bank { display: flex; flex-direction: column; gap: 0.7rem; }
-.bank p { margin: 0; }
-.bank-conn { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.7rem 0.8rem; border-radius: var(--r-m); background: var(--fill); }
-.bank-conn-head { display: flex; align-items: center; gap: 0.5rem; }
-.bank-warn { color: #C93400; font-weight: 600; }
-.bank-accounts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
-.bank-accounts li { display: flex; flex-direction: column; gap: 0.4rem; padding-top: 0.45rem; border-top: 0.5px solid var(--border); }
-.bank-accounts li:first-child { border-top: 0; padding-top: 0; }
-.bank-acc-head { display: flex; align-items: center; gap: 0.6rem; }
-.bank-acc-head .grow { display: flex; flex-direction: column; min-width: 0; }
-.bank-acc-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.8rem; }
-.bank-acc-meta label { display: inline-flex; align-items: center; gap: 0.35rem; font-size: var(--fs-small); color: var(--muted); }
-.bank-acc-meta select, .bank-acc-meta input { font-size: var(--fs-small); padding: 0.25rem 0.45rem; }
-.bank-actions { flex-wrap: wrap; gap: 0.5rem; }
-.bank-picker { display: flex; flex-direction: column; gap: 0.5rem; }
-.bank-list { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
-.bank-list button { width: 100%; display: flex; align-items: center; gap: 0.6rem; text-align: left; border: 0; background: transparent; padding: 0.45rem 0.4rem; border-radius: var(--r-s); }
-.bank-list button:hover:not(:disabled) { background: var(--fill); }
-.bank-list img, .bank-logo { width: 28px; height: 28px; object-fit: contain; border-radius: 6px; background: #fff; flex: none; display: grid; place-items: center; }
+
+/* Gedanken-Dump (components/braindump.tsx) */
+.dump-body { display: flex; flex-direction: column; gap: 0.8rem; }
+.dump-text { width: 100%; min-height: 9rem; resize: vertical; font-size: var(--fs-body); line-height: 1.45; }
+.dump-mic { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; align-self: center; border: 0; background: transparent; color: var(--muted); font-size: var(--fs-small); }
+.dump-mic svg { box-sizing: content-box; padding: 1.1rem; border-radius: 50%; background: var(--brand); color: #fff; }
+.dump-mic.on svg { background: var(--ink, #1c1c1e); animation: dump-pulse 1.4s ease-in-out infinite; }
+@keyframes dump-pulse { 50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--brand) 25%, transparent); } }
+.dump-wait { display: flex; align-items: center; gap: 0.5rem; color: var(--muted); margin: 0; }
+.dump-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.dump-item { display: flex; align-items: flex-start; gap: 0.7rem; padding: 0.7rem 0.8rem; border-radius: var(--r-m); background: var(--card); box-shadow: var(--card-shadow); cursor: pointer; }
+.dump-item input { margin-top: 0.2rem; accent-color: var(--brand); width: 1.15rem; height: 1.15rem; flex: none; }
+.dump-item-text { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.dump-item-text strong { font-weight: 600; overflow-wrap: anywhere; }
+.assistant-dump { margin-top: 0.4rem; }
+
+/* ---------- WG-Modus (pages/SharedWg.tsx) ---------- */
+.wg-tabs { margin: 0 0 0.8rem; max-width: 420px; }
+.wg-add { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.wg-add input { flex: 1 1 180px; }
+.wg-presets { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.wg-chore strong { font-weight: 600; }
+.wg-chore.late .wg-when { color: var(--danger, #d64545); font-weight: 600; }
+.wg-chore.due .wg-when { color: var(--brand-ink, var(--brand)); font-weight: 600; }
+.wg-next { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--muted); white-space: nowrap; }
+.wg-points { font-size: var(--fs-micro); font-weight: 700; color: var(--muted); background: var(--surface-2); border-radius: 999px; padding: 0.1rem 0.45rem; white-space: nowrap; }
+.wg-table li { gap: 0.6rem; }
+.wg-rank { width: 1.2rem; text-align: center; color: var(--muted); font-weight: 700; font-size: var(--fs-small); }
+.wg-bar { display: block; height: 5px; border-radius: 999px; background: var(--surface-2); margin-top: 3px; overflow: hidden; }
+.wg-bar i { display: block; height: 100%; border-radius: inherit; background: var(--brand); transition: width 0.4s ease; }
+.wg-balance { display: flex; flex-direction: column; gap: 0.1rem; padding: 0.9rem 1rem; border-radius: var(--r-m); background: var(--hero-dark, #111); color: #fff; }
+.wg-balance .muted { color: rgba(255, 255, 255, 0.65); }
+.wg-balance strong { font-size: clamp(1.25rem, 5vw, 1.7rem); line-height: 1.15; font-weight: 750; letter-spacing: -0.01em; }
+.wg-balance.plus strong { color: #7ee2a0; }
+.wg-balance.minus strong { color: #ffb3a7; }
+.wg-expense { display: flex; flex-direction: column; gap: 0.5rem; }
+.wg-expense .narrow { width: 7.5rem; }
+.wg-expense > button.primary { align-self: flex-start; }
+.wg-split { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.wg-chip { border-radius: 999px; padding: 0.25rem 0.75rem; font-size: var(--fs-small); background: var(--surface-2); border: 1px solid var(--border); }
+.wg-chip.on { background: var(--ink); color: var(--ink-text); border-color: var(--ink); }
+.wg-h { font-size: var(--fs-small); color: var(--muted); margin: 0.8rem 0 0.1rem; font-weight: 700; }
+.wg-exp.settle { opacity: 0.75; }
+.wg-transfer { gap: 0.5rem; }

@@ -9,6 +9,8 @@ import { useFocus } from './focus';
 import { useRest } from './rest';
 import { useRoutine } from './routine';
 import { useLightsWidget } from './lights';
+import { searchHash, searchItems } from '../lib/systemsearch';
+import { today } from '../lib/dates';
 
 const APPLIED_KEY = 'antonos:widget-uebernommen';
 
@@ -50,6 +52,21 @@ export function useNativeWidgets() {
   };
   const pushRef = useRef(push);
   pushRef.current = push;
+
+  // iPhone-Suche: nur bei Änderungen neu hochladen, mit längerer Pause (Spotlight indiziert im Hintergrund)
+  const searchSent = useRef('');
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    const timer = setTimeout(() => {
+      const items = searchItems(latest.current.data, today());
+      const hash = searchHash(items);
+      if (hash === searchSent.current) return;
+      AntonWidgets.setSearch({ items: JSON.stringify(items) })
+        .then(() => { searchSent.current = hash; })
+        .catch(() => undefined);
+    }, 5000);
+    return () => clearTimeout(timer);
+  }, [data]);
 
   // Stand ablegen – kurz gewartet, damit schnelles Tippen nicht jedes Mal neu zeichnet
   useEffect(() => {

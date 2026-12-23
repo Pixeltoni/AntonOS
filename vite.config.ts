@@ -49,7 +49,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.endsWith('/version.json')) return;
 
-  // Eigene Unterseiten (z. B. bank.html, Rücksprung von der Bank) nicht als App-Seite merken
+  // Eigene Unterseiten nicht als App-Seite merken
   if (req.mode === 'navigate' && !url.pathname.endsWith('/') && !url.pathname.endsWith('/index.html')) return;
 
   // Seitenaufrufe: zuerst Netz (für Updates), offline die gespeicherte App

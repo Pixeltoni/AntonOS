@@ -15,6 +15,7 @@
 		A1A1A1A12F00000600000001 /* KartenWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1A1A1A12F00000600000002 /* KartenWidget.swift */; };
 		A1A1A1A12F00004B00000001 /* KoerperWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1A1A1A12F00004B00000002 /* KoerperWidget.swift */; };
 		A1A1A1A12F00005C00000001 /* RauchenWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1A1A1A12F00005C00000002 /* RauchenWidget.swift */; };
+		A1A1A1A12F00005E00000001 /* IdeenWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1A1A1A12F00005E00000002 /* IdeenWidgets.swift */; };
 		A1A1A1A12F00005D00000001 /* BaukastenWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1A1A1A12F00005D00000002 /* BaukastenWidget.swift */; };
 		A1A1A1A12F00004C00000001 /* LichtWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1A1A1A12F00004C00000002 /* LichtWidget.swift */; };
 		A1A1A1A12F00000500000020 /* AntonTierNormal.otf in Resources */ = {isa = PBXBuildFile; fileRef = A1A1A1A12F00000500000030 /* AntonTierNormal.otf */; };
@@ -92,6 +93,7 @@
 		A1A1A1A12F00000600000002 /* KartenWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KartenWidget.swift; sourceTree = "<group>"; };
 		A1A1A1A12F00004B00000002 /* KoerperWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KoerperWidget.swift; sourceTree = "<group>"; };
 		A1A1A1A12F00005C00000002 /* RauchenWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RauchenWidget.swift; sourceTree = "<group>"; };
+		A1A1A1A12F00005E00000002 /* IdeenWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IdeenWidgets.swift; sourceTree = "<group>"; };
 		A1A1A1A12F00005D00000002 /* BaukastenWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BaukastenWidget.swift; sourceTree = "<group>"; };
 		A1A1A1A12F00004C00000002 /* LichtWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LichtWidget.swift; sourceTree = "<group>"; };
 		A1A1A1A12F00000500000030 /* AntonTierNormal.otf */ = {isa = PBXFileReference; lastKnownFileType = file; path = AntonTierNormal.otf; sourceTree = "<group>"; };
@@ -224,6 +226,7 @@
 				A1A1A1A12F00000600000002 /* KartenWidget.swift */,
 				A1A1A1A12F00004B00000002 /* KoerperWidget.swift */,
 				A1A1A1A12F00005C00000002 /* RauchenWidget.swift */,
+				A1A1A1A12F00005E00000002 /* IdeenWidgets.swift */,
 				A1A1A1A12F00005D00000002 /* BaukastenWidget.swift */,
 				A1A1A1A12F00004C00000002 /* LichtWidget.swift */,
 				A1A1A1A12F00000500000030 /* AntonTierNormal.otf */,
@@ -400,6 +403,7 @@
 				A1A1A1A12F00000600000001 /* KartenWidget.swift in Sources */,
 				A1A1A1A12F00004B00000001 /* KoerperWidget.swift in Sources */,
 				A1A1A1A12F00005C00000001 /* RauchenWidget.swift in Sources */,
+				A1A1A1A12F00005E00000001 /* IdeenWidgets.swift in Sources */,
 				A1A1A1A12F00005D00000001 /* BaukastenWidget.swift in Sources */,
 				A1A1A1A12F00004C00000001 /* LichtWidget.swift in Sources */,
 			);

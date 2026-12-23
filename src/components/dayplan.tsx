@@ -2,15 +2,23 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerE
 import { useStore } from '../store';
 import { today } from '../lib/dates';
 import { tap } from '../lib/haptics';
+import { AlarmClock, Dumbbell, Moon, Sun, Timer } from 'lucide-react';
+import { habitAmount, habitSteps, isHabitDone } from '../lib/life';
+import { onDay } from '../lib/calendar';
+import { useAddAmount, useToggleHabit } from '../pages/Habits';
+import { Icon, stripEmoji } from './icons';
+import { CheckCircle } from './ui';
 import {
-  buildDayPlan, findSlot, minutesLabel, snapTo, toHHMM, type DayPlan, type Gap, type PlanBlock, type PlanItem,
+  buildDayPlan, findSlot, minutesLabel, planStatus, snapTo, suggestFocus, toHHMM, type DayPlan, type Gap, type PlanBlock, type PlanItem,
 } from '../lib/dayplan';
 import { useCalendarEntries } from './calendar';
 import { Sheet } from './sheet';
 import { useToast } from './toast';
 
 /** Pixel pro Minute in der Zeitleiste */
-const PX = 1.15;
+const PX = 0.85;
+/** So viel Platz (Minuten) braucht die Beschriftung unter der Jetzt-Linie */
+const NOW_LABEL_MINUTES = 25;
 
 /** Minuten seit Mitternacht, alle 30 Sekunden neu */
 function useMinuteOfDay(): number {
@@ -80,12 +88,12 @@ function GapSheet({ gap, plan, from, onPick, onClose }: { gap: Gap; plan: DayPla
   return (
     <Sheet title={`Frei ab ${toHHMM(start)}`} onClose={onClose}>
       <p className="muted small">{minutesLabel(length)} bis {toHHMM(gap.end)}. Was soll hier hinein?</p>
-      {plan.open.length === 0 && <p className="muted">Für heute ist alles eingeplant 🎉</p>}
+      {plan.open.length === 0 && <p className="muted">Für heute ist alles eingeplant.</p>}
       <ul className="ios-list dp-pick">
         {[...fits, ...rest].map((o) => (
           <li key={`${o.kind}-${o.id}`}>
             <button type="button" className="grow row-button" onClick={() => { onPick(o, start); onClose(); }}>
-              <span className="task-title">{o.kind === 'training' ? '🏋️ ' : ''}{o.title}</span>
+              <span className="task-title">{o.title}</span>
               <span className={`small ${o.minutes > length ? 'danger' : 'muted'}`}>{o.estimated ? '' : '≈ '}{minutesLabel(o.minutes)}{o.minutes > length ? ' · länger als die Lücke' : ''}</span>
             </button>
           </li>
@@ -95,10 +103,33 @@ function GapSheet({ gap, plan, from, onPick, onClose }: { gap: Gap; plan: DayPla
   );
 }
 
+/** Gewohnheiten von heute am Fuß des Zeitstrahls: antippen hakt ab, bei Mengen kommt eine Portion dazu */
+function HabitChips({ day }: { day: string }) {
+  const { data } = useStore();
+  const toggle = useToggleHabit();
+  const addAmount = useAddAmount();
+  if (!data.habits.length) return null;
+  const rows = data.habits.map((h) => ({ h, done: isHabitDone(data.habitLogs, h, day) }));
+  return (
+    <div className="dp-habits" aria-label="Gewohnheiten heute">
+      {[...rows.filter((r) => !r.done), ...rows.filter((r) => r.done)].map(({ h, done }) => {
+        const amount = habitAmount(data.habitLogs, h.id, day);
+        return (
+          <button key={h.id} type="button" className={done ? 'done' : ''} aria-pressed={done} onClick={() => (h.target && !done ? addAmount(h, day, habitSteps(h)[0]) : toggle(h.id, day))}>
+            {done ? '✓ ' : ''}{stripEmoji(h.name)}
+            {!!h.target && !done && <small>{amount.toLocaleString('de-DE', { maximumFractionDigits: 2 })}/{h.target.toLocaleString('de-DE')} {h.unit}</small>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 /**
- * „Plan“ auf Heute: senkrechte Zeitleiste vom Wecker bis zur Schlafenszeit mit allen Blöcken,
- * freien Lücken und der Jetzt-Linie. Aufgaben ohne Uhrzeit liegen unten in einer Leiste:
- * antippen legt sie in die nächste passende Lücke, nach oben ziehen an eine bestimmte Stelle.
+ * „Zeitstrahl“ auf Heute: senkrechte Linie vom Wecker bis zur Schlafenszeit mit allen Blöcken,
+ * einem Vorschlag für Fokuszeit und der Jetzt-Linie. Aufgaben ohne Uhrzeit liegen oben als Chips:
+ * antippen legt sie in die nächste passende Lücke, nach unten ziehen an eine bestimmte Stelle.
+ * Freie Stellen antippen legt dort etwas hinein.
  */
 export function DayPlanView() {
   const { data, update } = useStore();
@@ -107,7 +138,11 @@ export function DayPlanView() {
   const t = today();
   const nowMin = useMinuteOfDay();
   const plan = useMemo(() => buildDayPlan(data, entries, t), [data, entries, t]);
+  const status = planStatus(plan.blocks, nowMin);
+  const focus = suggestFocus(plan, Math.max(plan.wake, nowMin));
+  const allDay = entries.filter((e) => !e.time && !e.done && e.kind !== 'task' && onDay(e, t));
   const lineRef = useRef<HTMLDivElement>(null);
+  const nowRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
   dragRef.current = drag;
@@ -132,6 +167,11 @@ export function DayPlanView() {
     const slot = findSlot(plan, item.minutes, Math.max(plan.wake, nowMin));
     if (slot === null) show(`Heute ist keine Lücke mehr für ${minutesLabel(item.minutes)} frei.`);
     else place(item, slot);
+  };
+
+  const complete = (item: PlanItem) => {
+    update('tasks', item.id, { status: 'erledigt' });
+    show(`„${item.title}“ erledigt`, { label: 'Widerrufen', run: () => update('tasks', item.id, { status: 'offen' }) });
   };
 
   /** Minute unter dem Finger, wenn er über der Zeitleiste ist */
@@ -160,6 +200,15 @@ export function DayPlanView() {
     return () => cancelAnimationFrame(raf);
   }, [drag?.moved]);
 
+  // Abends liegt die Jetzt-Linie unter dem Bildschirmrand: beim Öffnen dorthin scrollen
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      const y = nowRef.current?.getBoundingClientRect().top;
+      if (y !== undefined && y > window.innerHeight - 180) scrollParent(lineRef.current).scrollBy(0, y - window.innerHeight * 0.45);
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
+
   const onChipDown = (e: ReactPointerEvent<HTMLButtonElement>, item: PlanItem) => {
     startPoint.current = { x: e.clientX, y: e.clientY, item, id: e.pointerId };
     // Maus: Bewegungen auch außerhalb des Kärtchens bekommen und keinen Text markieren (Finger haben das von selbst)
@@ -174,7 +223,7 @@ export function DayPlanView() {
     const dx = e.clientX - s.x;
     const dy = e.clientY - s.y;
     if (!dragRef.current) {
-      // Waagerecht = Leiste scrollen, nach oben = ziehen
+      // Waagerecht = Leiste scrollen, senkrecht = ziehen
       if (Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) {
         startPoint.current = null;
         return;
@@ -201,9 +250,12 @@ export function DayPlanView() {
   };
 
   const nowVisible = nowMin >= plan.wake && nowMin <= plan.sleep;
+  const nowText = status.minutes !== null ? `noch ${minutesLabel(status.minutes)} frei` : 'nichts mehr geplant';
+  // Beschriftung unter der Linie nur, wenn dort nichts liegt – sonst steht die Uhrzeit links am Rand
+  const nowBelow = !status.current && (status.minutes ?? 999) >= NOW_LABEL_MINUTES && !(focus && focus.start < nowMin + NOW_LABEL_MINUTES);
   const blockStyle = (b: PlanBlock): CSSProperties => ({
     top: top(b.start),
-    height: Math.max(24, (b.end - b.start) * PX - 2),
+    height: Math.max(24, (b.end - b.start) * PX - 3),
     left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`,
     width: `calc(${100 / b.lanes}% - 4px)`,
     ['--c' as string]: b.color,
@@ -211,73 +263,75 @@ export function DayPlanView() {
 
   return (
     <div className="dp">
-      <div className="dp-summary">
-        <span><b>{minutesLabel(plan.free)}</b> frei</span>
-        <span><b>{minutesLabel(plan.busy)}</b> verplant</span>
-        {plan.openMinutes > 0 && <span className={plan.openMinutes > plan.free ? 'warn' : ''}><b>{minutesLabel(plan.openMinutes)}</b> offen</span>}
-      </div>
-      <div className="dp-line" ref={lineRef} style={{ height }}>
-        {hours.map((h) => (
-          <div key={h} className="dp-hour" style={{ top: top(h * 60) }}><span>{toHHMM(h * 60).replace(/^0/, '')}</span></div>
-        ))}
-        <div className="dp-edge wake" style={{ top: 0 }}>{plan.wakeFromAlarm ? `⏰ ${toHHMM(plan.wake)} Wecker` : `☀️ ${toHHMM(plan.wake)} Tagesbeginn`}</div>
-        <div className="dp-area">
-          {plan.gaps.map((g) => {
-            const past = g.end <= nowMin;
-            const h = (g.end - g.start) * PX;
-            return (
-              <button key={`gap-${g.start}`} type="button" className={`dp-gap ${past ? 'past' : ''}`} style={{ top: top(g.start) + 1, height: h - 2 }} disabled={past} onClick={() => setGap(g)} aria-label={`Frei ${toHHMM(g.start)} bis ${toHHMM(g.end)}`}>
-                {h >= 30 && <span>frei · {minutesLabel(g.end - g.start)}</span>}
-                {!past && <i aria-hidden>+</i>}
-              </button>
-            );
-          })}
-          {plan.blocks.map((b) => {
-            const movable = !!(b.taskId || b.workoutId);
-            const cls = `dp-block ${b.kind} ${b.done ? 'done' : ''} ${b.end <= nowMin ? 'past' : ''} ${b.end - b.start < 35 ? 'short' : ''}`;
-            const inner = (
-              <>
-                <strong>{b.kind === 'task' ? (b.done ? '✓ ' : '○ ') : ''}{b.title}</strong>
-                <small>{toHHMM(b.start)}–{toHHMM(b.end)}{b.detail ? ` · ${b.detail}` : ''}</small>
-              </>
-            );
-            return movable ? (
-              <button key={b.key} type="button" className={cls} style={blockStyle(b)} onClick={() => setBlock(b)}>{inner}</button>
-            ) : (
-              <a key={b.key} className={cls} style={blockStyle(b)} href={b.href}>{inner}</a>
-            );
-          })}
-          {drag?.moved && drag.at !== null && (
-            <div className="dp-block preview" style={{ top: top(drag.at), height: Math.max(24, drag.item.minutes * PX - 2), left: 2, right: 2 }}>
-              <strong>{drag.item.title}</strong>
-              <small>{toHHMM(drag.at)}–{toHHMM(drag.at + drag.item.minutes)}</small>
-            </div>
-          )}
-        </div>
-        {nowVisible && <div className="dp-now" style={{ top: top(nowMin) }}><span>{toHHMM(nowMin)}</span></div>}
-        <div className="dp-edge sleep" style={{ top: height }}>{plan.sleepFromAlarm ? `🌙 ${toHHMM(plan.sleep)} Schlafenszeit` : `🌙 ${toHHMM(plan.sleep)} Tagesende`}</div>
-      </div>
-      {plan.open.length > 0 && (
-        <div className="dp-tray" aria-label="Noch ohne Uhrzeit">
-          <span className="dp-tray-label">Noch ohne Uhrzeit – antippen oder nach oben ziehen</span>
-          <div className="dp-chips">
-            {plan.open.map((o) => (
+      {(allDay.length > 0 || plan.open.length > 0) && (
+        <div className="dp-chips" aria-label="Ohne Uhrzeit">
+          {allDay.map((e) => (
+            <a key={e.key} className="dp-allday" href={e.href ?? '#/kalender'} style={{ ['--c' as string]: e.color ?? 'var(--accent)' }}><i aria-hidden />{stripEmoji(e.label)}</a>
+          ))}
+          {plan.open.map((o) => (
+            <span key={`${o.kind}-${o.id}`} className={`dp-chip ${drag?.item.id === o.id ? 'dragging' : ''}`}>
+              {o.kind === 'task'
+                ? <CheckCircle on={false} label={`${o.title} erledigt`} onClick={() => complete(o)} />
+                : <Icon icon={Dumbbell} size={15} />}
               <button
-                key={`${o.kind}-${o.id}`}
                 type="button"
-                className={`dp-chip ${o.kind} ${drag?.item.id === o.id ? 'dragging' : ''}`}
+                aria-label={`${o.title} einplanen`}
                 onPointerDown={(e) => onChipDown(e, o)}
                 onPointerMove={onChipMove}
                 onPointerUp={onChipUp}
                 onPointerCancel={onChipCancel}
+                onClick={(e) => e.detail === 0 && autoPlace(o)}
               >
-                <strong>{o.kind === 'training' ? '🏋️ ' : ''}{o.title}</strong>
+                <strong>{o.title}</strong>
                 <small>{o.estimated ? '' : '≈ '}{minutesLabel(o.minutes)}</small>
               </button>
-            ))}
-          </div>
+            </span>
+          ))}
         </div>
       )}
+      <div className="dp-card">
+        <div className="dp-edge"><Icon icon={plan.wakeFromAlarm ? AlarmClock : Sun} size={13} />{toHHMM(plan.wake)} {plan.wakeFromAlarm ? 'Wecker' : 'Tagesbeginn'}</div>
+        <div className="dp-line" ref={lineRef} style={{ height }}>
+          {hours.map((h) => (
+            <div key={h} className="dp-hour" style={{ top: top(h * 60) }}><span>{toHHMM(h * 60)}</span></div>
+          ))}
+          <div className="dp-area">
+            {plan.gaps.map((g) => (
+              <button key={`gap-${g.start}`} type="button" className="dp-gap" style={{ top: top(g.start) + 1, height: (g.end - g.start) * PX - 2 }} disabled={g.end <= nowMin} onClick={() => setGap(g)} aria-label={`Frei ${toHHMM(g.start)} bis ${toHHMM(g.end)}, etwas einplanen`} />
+            ))}
+            {plan.blocks.map((b) => {
+              const movable = !!(b.taskId || b.workoutId);
+              const cls = `dp-block ${b.kind} ${b.done ? 'done' : ''} ${b.end <= nowMin ? 'past' : ''} ${b.end - b.start < 50 ? 'short' : ''}`;
+              const range = b === status.current ? `noch ${minutesLabel(status.minutes ?? 0)}` : `${toHHMM(b.start)} – ${toHHMM(b.end)}`;
+              const inner = (
+                <>
+                  <strong>{b.done ? '✓ ' : ''}{stripEmoji(b.title)}</strong>
+                  <small>{b.end - b.start < 50 ? (b === status.current ? range : toHHMM(b.start)) : `${range}${b.detail ? ` · ${b.detail}` : ''}`}</small>
+                </>
+              );
+              return movable ? (
+                <button key={b.key} type="button" className={cls} style={blockStyle(b)} onClick={() => setBlock(b)}>{inner}</button>
+              ) : (
+                <a key={b.key} className={cls} style={blockStyle(b)} href={b.href}>{inner}</a>
+              );
+            })}
+            {focus && !drag?.moved && (
+              <button type="button" className="dp-focus" style={{ top: top(focus.start), height: Math.max(24, (focus.end - focus.start) * PX - 2) }} onClick={() => place(focus.item, focus.start)} aria-label={`Fokuszeit für ${focus.item.title} um ${toHHMM(focus.start)} einplanen`}>
+                <Icon icon={Timer} size={15} /><strong>Fokus: {focus.item.title}</strong><small>Vorschlag</small>
+              </button>
+            )}
+            {drag?.moved && drag.at !== null && (
+              <div className="dp-block preview" style={{ top: top(drag.at), height: Math.max(24, drag.item.minutes * PX - 2), left: 2, right: 2 }}>
+                <strong>{drag.item.title}</strong>
+                <small>{toHHMM(drag.at)} – {toHHMM(drag.at + drag.item.minutes)}</small>
+              </div>
+            )}
+          </div>
+          {nowVisible && <div className={`dp-now ${nowBelow ? 'below' : ''}`} ref={nowRef} style={{ top: top(nowMin) }}><span>{toHHMM(nowMin)}{nowBelow ? ` · ${nowText}` : ''}</span></div>}
+        </div>
+        <div className="dp-edge"><Icon icon={Moon} size={13} />{toHHMM(plan.sleep)} {plan.sleepFromAlarm ? 'Schlafenszeit' : 'Tagesende'}</div>
+        <HabitChips day={t} />
+      </div>
       {drag?.moved && (
         <div className="dp-ghost" style={{ left: drag.x, top: drag.y }} aria-hidden>
           {drag.item.title}{drag.at !== null ? ` · ${toHHMM(drag.at)}` : ''}

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { emptyData } from '../store';
 import { defaultAlarm } from './alarm';
 import type { CalendarEntry } from './calendar';
-import { buildDayPlan, busyMinutes, findGaps, findSlot, minutesLabel, sleepOn, toHHMM, toMin, wakeOn } from './dayplan';
+import { buildDayPlan, busyMinutes, findGaps, findSlot, minutesLabel, planStatus, sleepOn, suggestFocus, toHHMM, toMin, wakeOn } from './dayplan';
 
 const DAY = '2026-11-04'; // Mittwoch
 
@@ -75,5 +75,25 @@ describe('Mein Tag als Zeitleiste', () => {
     const plan = buildDayPlan(emptyData(), [entry('Früh', '06:10', '06:40')], DAY);
     expect(plan.wake).toBe(6 * 60);
     expect(plan.wakeFromAlarm).toBe(false);
+  });
+});
+
+describe('Stand und Fokus-Vorschlag', () => {
+  const block = (key: string, start: number, end: number, done = false) => ({ key, kind: 'event' as const, title: key, start, end, color: '', done, lane: 0, lanes: 1 });
+  const item = (id: string, minutes: number, kind: 'task' | 'training' = 'task') => ({ kind, id, title: id, minutes, estimated: true, color: '' });
+
+  it('was läuft, was kommt und wie lange noch frei ist', () => {
+    const blocks = [block('Analysis', 615, 705), block('Mensa', 750, 795), block('Erledigt', 710, 740, true)];
+    expect(planStatus(blocks, 700)).toMatchObject({ current: { key: 'Analysis' }, next: { key: 'Mensa' }, minutes: 5 });
+    expect(planStatus(blocks, 715)).toMatchObject({ current: null, next: { key: 'Mensa' }, minutes: 35 });
+    expect(planStatus(blocks, 800)).toEqual({ current: null, next: null, minutes: null });
+  });
+
+  it('schlägt die größte Aufgabe vor, die noch passt', () => {
+    const gaps = [{ start: 700, end: 750 }, { start: 795, end: 960 }];
+    expect(suggestFocus({ gaps, open: [item('kurz', 20), item('lang', 90), item('riesig', 400), item('Lauf', 100, 'training')] }, 701)).toMatchObject({ item: { id: 'lang' }, start: 795, end: 885 });
+    expect(suggestFocus({ gaps, open: [item('halb', 30)] }, 701)).toMatchObject({ start: 705, end: 735 });
+    expect(suggestFocus({ gaps, open: [item('kurz', 20)] }, 701)).toBeNull();
+    expect(suggestFocus({ gaps, open: [] }, 701)).toBeNull();
   });
 });

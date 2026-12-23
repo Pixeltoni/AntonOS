@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '../store';
 import { addDays, isoWeek, parseDate, today } from '../lib/dates';
-import { areaHints, dayPhase, greeting, storyWeek, todaySections, todayTiles, type TodaySection, type TodayTile } from '../lib/areas';
+import { areaHints, dayPhase, greeting, storyWeek, timelineSections, todayProgress, todaySections, todayTiles, type TodaySection, type TodayTile } from '../lib/areas';
+import { entryOf, weatherOf } from '../lib/journal';
 import { onDay, sortEntries } from '../lib/calendar';
 import { inToday } from '../lib/things';
 import { listTasks } from '../lib/tasks';
@@ -32,18 +33,20 @@ const STORY_KEY = 'antonos:story-gesehen';
 /** Minuten bis „HH:MM“ heute (dayOffset 0) oder an einem späteren Tag */
 const minutesUntil = (time: string, now: Date, dayOffset = 0) =>
   dayOffset * 24 * 60 + Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5)) - (now.getHours() * 60 + now.getMinutes());
-const VIEW_KEY = 'antonos:heute-ansicht';
+type View = 'zeitstrahl' | 'uebersicht';
+/** Neuer Schlüssel seit dem Zeitstrahl: Er ist jetzt für alle die Startansicht */
+const VIEW_KEY = 'antonos:heute-ansicht-2';
 
-/** Übersicht oder Plan (Zeitleiste) – gemerkt auf diesem Gerät */
-function useTodayView(): ['uebersicht' | 'plan', (v: 'uebersicht' | 'plan') => void] {
-  const [view, setView] = useState<'uebersicht' | 'plan'>(() => {
+/** Zeitstrahl oder Übersicht – gemerkt auf diesem Gerät */
+function useTodayView(): [View, (v: View) => void] {
+  const [view, setView] = useState<View>(() => {
     try {
-      return localStorage.getItem(VIEW_KEY) === 'plan' ? 'plan' : 'uebersicht';
+      return localStorage.getItem(VIEW_KEY) === 'uebersicht' ? 'uebersicht' : 'zeitstrahl';
     } catch {
-      return 'uebersicht';
+      return 'zeitstrahl';
     }
   });
-  const set = (v: 'uebersicht' | 'plan') => {
+  const set = (v: View) => {
     setView(v);
     try {
       localStorage.setItem(VIEW_KEY, v);
@@ -217,6 +220,9 @@ export function Today() {
   const hints = useMemo(() => areaHints(data, t, now), [data, t, now]);
   const tiles = useMemo(() => todayTiles(data, t), [data, t]);
 
+  const progress = todayProgress(data, t);
+  const weather = entryOf(data, t)?.weather;
+
   const time = hhmm(now);
   const todays = sortEntries(entries.filter((e) => onDay(e, t) && !e.done && e.kind !== 'task'));
   const upcoming = todays.filter((e) => !e.time || (e.endTime || e.time) >= time);
@@ -350,21 +356,35 @@ export function Today() {
   const date = parseDate(t).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <div className={`today phase-${phase}`}>
-      <header className="today-head">
-        <div className="grow">
-          <span className="today-date">{date}</span>
-          <h1>{greeting(now)}{name ? `, ${name}` : ''}</h1>
-        </div>
-        <StoryBubble onOpen={() => setStory(true)} />
-      </header>
+      {view === 'zeitstrahl' ? (
+        <header className="today-head">
+          <div className="grow">
+            <span className="today-date">{parseDate(t).toLocaleDateString('de-DE', { weekday: 'long' })}</span>
+            <h1>{parseDate(t).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}</h1>
+          </div>
+          <div className="today-facts">
+            {weather && <span>{weather.max}° {weatherOf(weather.code).label}</span>}
+            {progress.total > 0 && <strong>{progress.done} von {progress.total} erledigt</strong>}
+          </div>
+        </header>
+      ) : (
+        <header className="today-head">
+          <div className="grow">
+            <span className="today-date">{date}</span>
+            <h1>{greeting(now)}{name ? `, ${name}` : ''}</h1>
+          </div>
+          <StoryBubble onOpen={() => setStory(true)} />
+        </header>
+      )}
       <div className="segmented today-view" role="radiogroup" aria-label="Ansicht">
-        {(['uebersicht', 'plan'] as const).map((v) => (
+        {(['zeitstrahl', 'uebersicht'] as const).map((v) => (
           <button key={v} type="button" role="radio" aria-checked={view === v} className={view === v ? 'selected' : ''} onClick={() => setView(v)}>
-            {v === 'plan' ? 'Plan' : 'Übersicht'}
+            {v === 'zeitstrahl' ? 'Zeitstrahl' : 'Übersicht'}
           </button>
         ))}
       </div>
-      {view === 'plan' ? <DayPlanView /> : todaySections(phase).map((s, i) => {
+      {view === 'zeitstrahl' && <DayPlanView />}
+      {(view === 'zeitstrahl' ? timelineSections(phase) : todaySections(phase)).map((s, i) => {
         const node = render(s);
         return node ? <div key={s} className="today-block rise-in" style={{ ['--delay' as string]: `${staggerDelay(i, 60)}ms` }}>{node}</div> : null;
       })}

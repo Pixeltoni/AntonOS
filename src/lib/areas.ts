@@ -1,6 +1,7 @@
 import type { Data, DateStr, NavItem } from '../types';
 import { addDays, daysBetween, parseDate, relativeLabel } from './dates';
 import { listTasks } from './tasks';
+import { inToday } from './things';
 import { formatMoney, isHabitDone, monthTotals } from './life';
 import { isDue } from './srs';
 import { subscriptionTotals } from './subscriptions';
@@ -334,6 +335,20 @@ export function todaySections(phase: DayPhase): TodaySection[] {
   if (phase === 'morgen') return ['termin', 'routine', 'kacheln', 'aufgaben', 'woche', 'ringe', 'ziele', 'essen', 'demnaechst'];
   if (phase === 'abend') return ['abschluss', 'routine', 'wecker', 'woche', 'ringe', 'ziele', 'aufgaben', 'termin', 'demnaechst'];
   return ['termin', 'kacheln', 'aufgaben', 'routine', 'woche', 'ringe', 'ziele', 'essen', 'demnaechst'];
+}
+
+/** Was unter dem Zeitstrahl steht: nur, was keinen Platz auf der Linie hat */
+export function timelineSections(phase: DayPhase): TodaySection[] {
+  return phase === 'abend' ? ['abschluss', 'routine', 'wecker'] : ['routine'];
+}
+
+/** „5 von 9 erledigt“: Aufgaben und Gewohnheiten von heute zusammen */
+export function todayProgress(data: Pick<Data, 'tasks' | 'habits' | 'habitLogs'>, t: DateStr): { done: number; total: number } {
+  const tasks = listTasks(data.tasks);
+  const open = tasks.filter((x) => x.status !== 'erledigt' && (inToday(x, t) || (x.due !== null && x.due <= t))).length;
+  const closed = tasks.filter((x) => x.status === 'erledigt' && x.completedAt === t).length;
+  const habits = data.habits.filter((h) => isHabitDone(data.habitLogs, h, t)).length;
+  return { done: closed + habits, total: open + closed + data.habits.length };
 }
 
 export function greeting(now: Date): string {

@@ -1169,6 +1169,19 @@ struct NextEventWidget: Widget {
 
 /* ---------- Alle Widgets ---------- */
 
+/// Eigenes Bündel, weil eines nur begrenzt viele Widgets aufnimmt
+struct IdeenWidgets: WidgetBundle {
+    var body: some Widget {
+        CockpitWidget()
+        TagesbandWidget()
+        JahrWidget()
+        SatzWidget()
+        WasserWidget()
+        TagebuchWidget()
+        KetteWidget()
+    }
+}
+
 @main
 struct AntonOSWidgetBundle: WidgetBundle {
     var body: some Widget {
@@ -1189,6 +1202,7 @@ struct AntonOSWidgetBundle: WidgetBundle {
         RauchenWidget()
         LichtWidget()
         BaukastenWidget()
+        IdeenWidgets().body
         FocusLiveActivity()
         if #available(iOS 18.0, *) {
             QuickAddControl()

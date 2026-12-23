@@ -268,3 +268,42 @@ export function findSlot(plan: Pick<DayPlan, 'gaps'>, minutes: number, from: num
   }
   return null;
 }
+
+/** Was gerade läuft, was danach kommt und wie lange bis dahin frei ist */
+export interface PlanStatus {
+  current: PlanBlock | null;
+  next: PlanBlock | null;
+  /** Minuten bis zum nächsten Block (läuft gerade etwas: bis zu dessen Ende); null, wenn nichts mehr kommt */
+  minutes: number | null;
+}
+
+/** Stand der Zeitleiste zur Minute `now`; Erledigtes zählt nicht mehr */
+export function planStatus(blocks: PlanBlock[], now: number): PlanStatus {
+  const open = blocks.filter((b) => !b.done).sort((a, b) => a.start - b.start);
+  const running = open.filter((b) => b.start <= now && b.end > now);
+  // Bei Überschneidungen zählt, was am längsten dauert
+  const current = running.sort((a, b) => b.end - a.end)[0] ?? null;
+  const next = open.find((b) => b.start > now) ?? null;
+  return { current, next, minutes: current ? current.end - now : next ? next.start - now : null };
+}
+
+export interface FocusSuggestion {
+  item: PlanItem;
+  start: number;
+  end: number;
+}
+
+/** Für kürzere Aufgaben lohnt sich keine eigene Fokuszeit */
+export const MIN_FOCUS = 25;
+
+/** Vorschlag für Fokuszeit: die größte offene Aufgabe (ab `MIN_FOCUS` Minuten), die ab `from` noch in eine Lücke passt (Beginn auf Viertelstunden) */
+export function suggestFocus(plan: Pick<DayPlan, 'gaps' | 'open'>, from: number): FocusSuggestion | null {
+  const tasks = plan.open.filter((o) => o.kind === 'task' && o.minutes >= MIN_FOCUS).sort((a, b) => b.minutes - a.minutes);
+  for (const item of tasks) {
+    for (const g of plan.gaps) {
+      const start = ceilTo(Math.max(g.start, from), 15);
+      if (start + item.minutes <= g.end) return { item, start, end: start + item.minutes };
+    }
+  }
+  return null;
+}

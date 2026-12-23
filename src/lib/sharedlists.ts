@@ -8,7 +8,11 @@ import type { PackItem } from '../types';
 import { AISLES, categorize, parseShopping } from './shopping';
 import { SECTION_ORDER } from './trips';
 
-export type SharedKind = 'einkauf' | 'packliste' | 'liste';
+/** „wg“: WG-Modus (lib/wg.ts) – Einträge wie beim Einkauf, dazu Putzplan und Kasse */
+export type SharedKind = 'einkauf' | 'packliste' | 'liste' | 'wg';
+
+/** Wie Einträge behandelt werden: eine WG-Liste ist beim Eintragen eine Einkaufsliste */
+export const itemKind = (kind: SharedKind): Exclude<SharedKind, 'wg'> => (kind === 'wg' ? 'einkauf' : kind);
 
 export interface SharedList {
   id: string;
@@ -43,12 +47,13 @@ export interface SharedItem {
 /** Was beim Anlegen mitgeschickt wird (Rest setzt die Datenbank) */
 export type NewSharedItem = Pick<SharedItem, 'text' | 'amount' | 'section'>;
 
-export const KIND_LABELS: Record<SharedKind, string> = { einkauf: 'Einkauf', packliste: 'Packliste', liste: 'Liste' };
+export const KIND_LABELS: Record<SharedKind, string> = { einkauf: 'Einkauf', packliste: 'Packliste', liste: 'Liste', wg: 'WG' };
 
 export const KIND_PLACEHOLDER: Record<SharedKind, string> = {
   einkauf: 'Artikel, z. B. „Milch, 6 Eier, 500 g Hack“',
   packliste: 'Gegenstand, z. B. „Ladekabel, Sonnencreme“',
   liste: 'Eintrag hinzufügen, mehrere mit Komma',
+  wg: 'Für die WG einkaufen, z. B. „Klopapier, Spüli“',
 };
 
 /* ---------- Einladungen ---------- */
@@ -74,7 +79,8 @@ export function parseInvite(input: string): string | null {
 /* ---------- Einträge ---------- */
 
 /** Eingabe in Einträge zerlegen; beim Einkauf mit Menge und Abteilung wie die eigene Einkaufsliste */
-export function itemsFromInput(input: string, kind: SharedKind, section = ''): NewSharedItem[] {
+export function itemsFromInput(input: string, listKind: SharedKind, section = ''): NewSharedItem[] {
+  const kind = itemKind(listKind);
   if (kind === 'einkauf') {
     return parseShopping(input).map(({ name, amount }) => ({ text: name.slice(0, 200), amount: amount.slice(0, 40), section: categorize(name) }));
   }
@@ -104,7 +110,8 @@ function sectionRank(kind: SharedKind, section: string): number {
 }
 
 /** Name eines Abschnitts zum Anzeigen */
-export function sectionLabel(kind: SharedKind, section: string): string {
+export function sectionLabel(listKind: SharedKind, section: string): string {
+  const kind = itemKind(listKind);
   if (kind === 'einkauf') return (AISLES.find((a) => a.id === section) ?? AISLES[AISLES.length - 1]).label;
   return section || 'Sonstiges';
 }
@@ -112,7 +119,8 @@ export function sectionLabel(kind: SharedKind, section: string): string {
 const byCreated = (a: SharedItem, b: SharedItem) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id);
 
 /** Offene Einträge nach Abschnitt gruppiert (allgemeine Listen: eine Gruppe ohne Namen) */
-export function groupOpen(items: SharedItem[], kind: SharedKind): { section: string; label: string; items: SharedItem[] }[] {
+export function groupOpen(items: SharedItem[], listKind: SharedKind): { section: string; label: string; items: SharedItem[] }[] {
+  const kind = itemKind(listKind);
   const open = items.filter((x) => !x.done).sort(byCreated);
   if (kind === 'liste') return open.length ? [{ section: '', label: '', items: open }] : [];
   const keys = [...new Set(open.map((x) => (kind === 'einkauf' ? sectionLabel(kind, x.section) : x.section || 'Sonstiges')))];

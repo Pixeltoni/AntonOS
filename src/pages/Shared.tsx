@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { ChevronLeft, Link2, ListChecks, Luggage, RefreshCw, Share2, ShoppingCart, SlidersHorizontal, Trash2, UserPlus, UsersRound, X, type LucideIcon } from 'lucide-react';
+import { ChevronLeft, House, Link2, ListChecks, Luggage, RefreshCw, Share2, ShoppingCart, SlidersHorizontal, Trash2, UserPlus, UsersRound, X, type LucideIcon } from 'lucide-react';
 import { useStore } from '../store';
 import { SECTION_ORDER } from '../lib/trips';
 import {
@@ -13,9 +13,14 @@ import {
   createSharedList, joinSharedList, previewInvite, rememberInvite, shareLink, useMyName, useOthersNotice, useSharedList, useSharedOverview,
   type InvitePreview,
 } from '../components/sharedlists';
+import { useWg } from '../components/wg';
+import { WgCash, WgChores } from './SharedWg';
 
-export const KIND_ICONS: Record<SharedKind, LucideIcon> = { einkauf: ShoppingCart, packliste: Luggage, liste: ListChecks };
-const KIND_EXAMPLE: Record<SharedKind, string> = { einkauf: 'WG-Einkauf', packliste: 'Packliste Italien', liste: 'Geschenkideen' };
+type WgTab = 'einkauf' | 'putzen' | 'kasse';
+const WG_TABS: { id: WgTab; label: string }[] = [{ id: 'einkauf', label: 'Einkauf' }, { id: 'putzen', label: 'Putzplan' }, { id: 'kasse', label: 'Kasse' }];
+
+export const KIND_ICONS: Record<SharedKind, LucideIcon> = { einkauf: ShoppingCart, packliste: Luggage, liste: ListChecks, wg: House };
+const KIND_EXAMPLE: Record<SharedKind, string> = { einkauf: 'Familien-Einkauf', packliste: 'Packliste Italien', liste: 'Geschenkideen', wg: 'WG Bergstraße' };
 
 /** Kleine farbige Kreise mit Anfangsbuchstaben */
 export function Avatars({ members, me, max = 4 }: { members: SharedMember[]; me: string | null; max?: number }) {
@@ -30,7 +35,7 @@ export function Avatars({ members, me, max = 4 }: { members: SharedMember[]; me:
   );
 }
 
-function Avatar({ name, userId, small }: { name: string; userId: string; small?: boolean }) {
+export function Avatar({ name, userId, small }: { name: string; userId: string; small?: boolean }) {
   return (
     <span className={`sl-avatar ${small ? 'small' : ''}`} style={{ background: memberColor(userId) }} title={name}>
       {initials(name)}
@@ -335,6 +340,9 @@ function SharedListPage({ id }: { id: string }) {
   const [section, setSection] = useState('Sonstiges');
   const [title, setTitle] = useState('');
   const [now, setNow] = useState(() => new Date());
+  const [tab, setTab] = useState<WgTab>('einkauf');
+  const isWg = list?.kind === 'wg';
+  const wg = useWg(id, isWg && !!user, me);
   const mine = members.find((m) => m.user_id === me);
   const [myName, setMyName] = useState('');
   useEffect(() => setMyName(mine?.name ?? ''), [mine?.name]);
@@ -393,7 +401,21 @@ function SharedListPage({ id }: { id: string }) {
         actions={<span className={`sl-live ${s.live ? 'on' : ''}`}>{s.live ? 'Live' : navigator.onLine ? 'Verbinde …' : 'Offline'}</span>}
       />
       {s.state === 'weg' && <p className="muted small">Du bist nicht mehr in dieser Liste.</p>}
+      {isWg && (
+        <div className="segmented wg-tabs" role="tablist" aria-label="WG">
+          {WG_TABS.map((t) => (
+            <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'selected' : ''} onClick={() => setTab(t.id)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="grid-2">
+        {isWg && tab === 'putzen' ? (
+          <WgChores wg={wg} members={members} me={me} />
+        ) : isWg && tab === 'kasse' ? (
+          <WgCash wg={wg} members={members} me={me} />
+        ) : (
         <section className="panel sl-main">
           <div className="row between sl-head">
             <Avatars members={members} me={me} />
@@ -459,7 +481,10 @@ function SharedListPage({ id }: { id: string }) {
             </details>
           )}
         </section>
+        )}
         <div className="stack">
+          {isWg && tab === 'putzen' && <WgChores wg={wg} members={members} me={me} side />}
+          {isWg && tab === 'kasse' && <WgCash wg={wg} members={members} me={me} side />}
           <Panel icon={UsersRound} title={`Dabei (${members.length})`}>
             <ul className="list dense sl-members">
               {members.map((m) => (
@@ -561,7 +586,7 @@ export function SharedLists({ route }: { route: string[] }) {
 export function SharedListsPanel({ kind }: { kind: SharedKind }) {
   const { user } = useSync();
   const { lists } = useSharedOverview();
-  const mine = (lists ?? []).filter((l) => l.kind === kind);
+  const mine = (lists ?? []).filter((l) => l.kind === kind || (kind === 'einkauf' && l.kind === 'wg'));
   return (
     <Panel icon={UsersRound} title="Geteilt">
       {!user || mine.length === 0 ? (

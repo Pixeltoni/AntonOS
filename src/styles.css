@@ -4169,3 +4169,32 @@ input.switch:checked { background: var(--brand); }
 .dump-item-text { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
 .dump-item-text strong { font-weight: 600; overflow-wrap: anywhere; }
 .assistant-dump { margin-top: 0.4rem; }
+
+/* ---------- WG-Modus (pages/SharedWg.tsx) ---------- */
+.wg-tabs { margin: 0 0 0.8rem; max-width: 420px; }
+.wg-add { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.wg-add input { flex: 1 1 180px; }
+.wg-presets { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.wg-chore strong { font-weight: 600; }
+.wg-chore.late .wg-when { color: var(--danger, #d64545); font-weight: 600; }
+.wg-chore.due .wg-when { color: var(--brand-ink, var(--brand)); font-weight: 600; }
+.wg-next { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--muted); white-space: nowrap; }
+.wg-points { font-size: var(--fs-micro); font-weight: 700; color: var(--muted); background: var(--surface-2); border-radius: 999px; padding: 0.1rem 0.45rem; white-space: nowrap; }
+.wg-table li { gap: 0.6rem; }
+.wg-rank { width: 1.2rem; text-align: center; color: var(--muted); font-weight: 700; font-size: var(--fs-small); }
+.wg-bar { display: block; height: 5px; border-radius: 999px; background: var(--surface-2); margin-top: 3px; overflow: hidden; }
+.wg-bar i { display: block; height: 100%; border-radius: inherit; background: var(--brand); transition: width 0.4s ease; }
+.wg-balance { display: flex; flex-direction: column; gap: 0.1rem; padding: 0.9rem 1rem; border-radius: var(--r-m); background: var(--hero-dark, #111); color: #fff; }
+.wg-balance .muted { color: rgba(255, 255, 255, 0.65); }
+.wg-balance strong { font-size: clamp(1.25rem, 5vw, 1.7rem); line-height: 1.15; font-weight: 750; letter-spacing: -0.01em; }
+.wg-balance.plus strong { color: #7ee2a0; }
+.wg-balance.minus strong { color: #ffb3a7; }
+.wg-expense { display: flex; flex-direction: column; gap: 0.5rem; }
+.wg-expense .narrow { width: 7.5rem; }
+.wg-expense > button.primary { align-self: flex-start; }
+.wg-split { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
+.wg-chip { border-radius: 999px; padding: 0.25rem 0.75rem; font-size: var(--fs-small); background: var(--surface-2); border: 1px solid var(--border); }
+.wg-chip.on { background: var(--ink); color: var(--ink-text); border-color: var(--ink); }
+.wg-h { font-size: var(--fs-small); color: var(--muted); margin: 0.8rem 0 0.1rem; font-weight: 700; }
+.wg-exp.settle { opacity: 0.75; }
+.wg-transfer { gap: 0.5rem; }

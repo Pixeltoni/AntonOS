@@ -20,6 +20,8 @@ import { review } from './srs';
 import { resolveRepsEntries, widgetBodyweight, type BodyweightOp, type WidgetBodyweight } from './bodyweight';
 import { resolveCigaretteActions, widgetSmoking, type CigaretteOp, type WidgetSmoking } from './smoking';
 import { customWidgets, type WidgetCustom } from './baukasten';
+import { habitYears, learnedDays, widgetBands, widgetJournal, widgetWater, type WidgetBand, type WidgetJournal, type WidgetWater } from './widgetday';
+import { isLockedPage } from './lock';
 
 export type { WidgetBodyExercise, WidgetBodyweight } from './bodyweight';
 export type { WidgetSmoking } from './smoking';
@@ -169,6 +171,16 @@ export interface WidgetSnapshot {
   bodyweight: WidgetBodyweight | null;
   /** Zigaretten-Zähler, null solange nie gezählt */
   smoking: WidgetSmoking | null;
+  /** Heute und morgen als Band (lib/widgetday.ts) */
+  bands: WidgetBand[];
+  /** Jahr in Punkten je Gewohnheit */
+  habitYears: { id: ID; days: string }[];
+  water: WidgetWater;
+  journal: WidgetJournal;
+  /** Lerntage für die nächste Prüfung (Countdown-Kette) */
+  examLearned: DateStr[];
+  /** Finanzen mit Face ID gesperrt: „Ein Satz“ und „Cockpit“ zeigen kein Budget */
+  moneyLocked: boolean;
   /** Selbst gebaute Widgets (Widget-Baukasten, lib/baukasten.ts) */
   custom: WidgetCustom[];
 }
@@ -358,6 +370,12 @@ export function widgetSnapshot(data: Data, entries: CalendarEntry[], now: Date):
     cardsDue: cards.due,
     bodyweight: widgetBodyweight(data, day),
     smoking: widgetSmoking(data.cigarettes ?? [], data.settings.smoking, day),
+    bands: widgetBands(data, entries, day, now.getHours() * 60 + now.getMinutes()),
+    habitYears: habitYears(data, day),
+    water: widgetWater(data, day),
+    journal: widgetJournal(data, day),
+    examLearned: exam ? learnedDays(data, exam.courseId, day) : [],
+    moneyLocked: isLockedPage(data.settings.lock, 'finanzen'),
   };
   return { ...base, custom: customWidgets(data, base, now) };
 }
@@ -369,10 +387,11 @@ export function widgetSnapshot(data: Data, entries: CalendarEntry[], now: Date):
  * Bei Lernkarten heißt `done`: gewusst („Wusste ich“ = gut), sonst „Nochmal“ – sie zählen alle der Reihe nach.
  * Bei `reps` (Körpertraining) ist `id` die Übung und `amount` die Wiederholungen dieses Tipps
  * (negativ = wieder abziehen); auch sie zählen alle der Reihe nach.
+ * Bei `water` (Wasser ohne verknüpfte Gewohnheit) ist `amount` die gewünschte Tagesmenge in ml; es zählt die letzte.
  * Bei `cigarette` (Rauchen) heißt `done`: eine mehr, sonst die letzte des Tages weg – ebenfalls der Reihe nach.
  */
 export interface WidgetAction {
-  kind: 'task' | 'habit' | 'shopping' | 'card' | 'reps' | 'cigarette';
+  kind: 'task' | 'habit' | 'shopping' | 'card' | 'reps' | 'cigarette' | 'water';
   id: ID;
   done: boolean;
   /** Tag, an dem im Widget getippt wurde (für Gewohnheiten) */
@@ -387,6 +406,8 @@ export type StoreOp =
   | { op: 'update'; collection: 'tasks' | 'shopping' | 'habitLogs' | 'cards'; id: ID; patch: Record<string, unknown> }
   | { op: 'add'; collection: 'habitLogs'; item: { habitId: ID; date: DateStr; amount?: number } }
   | { op: 'remove'; collection: 'habitLogs'; id: ID }
+  | { op: 'update'; collection: 'water'; id: ID; patch: { ml: number } }
+  | { op: 'add'; collection: 'water'; item: { date: DateStr; ml: number } }
   | BodyweightOp
   | CigaretteOp;
 
@@ -396,7 +417,7 @@ export function parseWidgetActions(raw: unknown): WidgetAction[] {
   return raw.filter(
     (a): a is WidgetAction =>
       !!a && typeof a === 'object' &&
-      ['task', 'habit', 'shopping', 'card', 'reps', 'cigarette'].includes((a as WidgetAction).kind) &&
+      ['task', 'habit', 'shopping', 'card', 'reps', 'cigarette', 'water'].includes((a as WidgetAction).kind) &&
       typeof (a as WidgetAction).id === 'string' &&
       typeof (a as WidgetAction).done === 'boolean' &&
       typeof (a as WidgetAction).day === 'string',
@@ -408,12 +429,12 @@ export function parseWidgetActions(raw: unknown): WidgetAction[] {
  * was schon so ist, wie im Widget gewünscht, bleibt unberührt.
  */
 export function resolveWidgetActions(
-  data: Pick<Data, 'tasks' | 'shopping' | 'habits' | 'habitLogs' | 'cards'> & Partial<Pick<Data, 'workouts' | 'trainingPlan' | 'cigarettes'>>,
+  data: Pick<Data, 'tasks' | 'shopping' | 'habits' | 'habitLogs' | 'cards'> & Partial<Pick<Data, 'workouts' | 'trainingPlan' | 'cigarettes' | 'water'>>,
   actions: WidgetAction[],
 ): StoreOp[] {
   const sorted = [...actions].sort((x, y) => x.at - y.at);
   const last = new Map<string, WidgetAction>();
-  for (const a of sorted) if (a.kind !== 'card' && a.kind !== 'reps' && a.kind !== 'cigarette') last.set(`${a.kind}:${a.id}:${a.kind === 'habit' ? a.day : ''}`, a);
+  for (const a of sorted) if (a.kind !== 'card' && a.kind !== 'reps' && a.kind !== 'cigarette') last.set(`${a.kind}:${a.id}:${a.kind === 'habit' || a.kind === 'water' ? a.day : ''}`, a);
   const ops: StoreOp[] = [];
   // Lernkarten: jede Bewertung zählt, der Reihe nach (wie in der Lern-Sitzung)
   const reviewed = new Map<ID, Card>();
@@ -436,6 +457,12 @@ export function resolveWidgetActions(
     } else if (a.kind === 'shopping') {
       const item = data.shopping.find((s) => s.id === a.id);
       if (item && item.done !== a.done) ops.push({ op: 'update', collection: 'shopping', id: a.id, patch: { done: a.done } });
+    } else if (a.kind === 'water') {
+      if (typeof a.amount !== 'number' || !Number.isFinite(a.amount)) continue;
+      const ml = Math.max(0, Math.min(10_000, Math.round(a.amount)));
+      const log = (data.water ?? []).find((w) => w.date === a.day);
+      if (log && log.ml !== ml) ops.push({ op: 'update', collection: 'water', id: log.id, patch: { ml } });
+      else if (!log && ml > 0) ops.push({ op: 'add', collection: 'water', item: { date: a.day, ml } });
     } else {
       const habit = data.habits.find((h) => h.id === a.id);
       if (!habit) continue;

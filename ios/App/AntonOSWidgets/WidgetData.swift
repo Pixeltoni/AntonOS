@@ -33,6 +33,10 @@ enum WidgetStore {
             snap.tasks = snap.tasks.filter { !$0.done }
             snap.bodyweight?.newDay(gap: gap)
             snap.smoking?.newDay(gap: gap)
+            snap.water?.ml = 0
+            // Übersprungene Tage gelten als nicht erledigt
+            let passed = max(1, daysUntil(today, from: date(fromDay: snap.day) ?? Date()) ?? 1)
+            snap.habitYears = snap.habitYears?.map { WHabitYear(id: $0.id, days: String(($0.days + String(repeating: "0", count: passed)).suffix(365))) }
         }
         for action in pendingActions() {
             switch action.kind {
@@ -50,6 +54,8 @@ enum WidgetStore {
                 if action.day == today, let i = snap.habits.firstIndex(where: { $0.id == action.id }) {
                     snap.habits[i].apply(action)
                 }
+            case "water":
+                if action.day == today, let amount = action.amount { snap.water?.ml = max(0, amount) }
             case "reps":
                 if action.day == today, let amount = action.amount { snap.bodyweight?.add(id: action.id, reps: amount) }
             case "cigarette":
@@ -67,6 +73,14 @@ enum WidgetStore {
                 }
             default: break
             }
+        }
+        // Wasser und Jahr folgen dem Stand der Gewohnheiten (auch nach einem Tipp im Widget)
+        if let water = snap.water, let habit = snap.habits.first(where: { $0.id == water.habitId }) {
+            snap.water?.ml = habit.amount * water.perUnit
+        }
+        snap.habitYears = snap.habitYears?.map { year in
+            guard let habit = snap.habits.first(where: { $0.id == year.id }), !year.days.isEmpty else { return year }
+            return WHabitYear(id: year.id, days: String(year.days.dropLast()) + (habit.done ? "1" : "0"))
         }
         return snap
     }
@@ -141,6 +155,77 @@ struct Snapshot: Codable {
     var smoking: WSmoking?
     /// Selbst gebaute Widgets (Widget-Baukasten, BaukastenWidget.swift)
     var custom: [WCustom]?
+    /// Daten für IdeenWidgets.swift (alle optional, damit ältere Stände lesbar bleiben)
+    var bands: [WBand]?
+    var habitYears: [WHabitYear]?
+    var water: WWater?
+    var journal: WJournal?
+    var examLearned: [String]?
+    var moneyLocked: Bool?
+}
+
+/// Ein Tag als Band (gleiche Felder wie WidgetBand in src/lib/widgetday.ts)
+struct WBand: Codable {
+    var day: String
+    var blocks: [WBandBlock]
+    var focus: WBandFocus?
+
+    /// Minute des Tages als Zeitpunkt
+    func date(_ minute: Int) -> Date {
+        let start = WidgetStore.date(fromDay: day) ?? Calendar.current.startOfDay(for: Date())
+        return Calendar.current.date(byAdding: .minute, value: minute, to: start) ?? start.addingTimeInterval(Double(minute) * 60)
+    }
+}
+
+struct WBandBlock: Codable {
+    var title: String
+    /// Minuten seit Mitternacht
+    var start: Int
+    var end: Int
+    var kind: String
+}
+
+struct WBandFocus: Codable {
+    var title: String
+    var start: Int
+    var end: Int
+}
+
+/// 365 Zeichen, heute zuletzt: „1“ erledigt, „0“ nicht, „-“ vor dem ersten Eintrag
+struct WHabitYear: Codable {
+    var id: String
+    var days: String
+}
+
+struct WWater: Codable {
+    /// Verknüpfte Wasser-Gewohnheit (leer = nur unter Essen gezählt)
+    var habitId: String
+    var perUnit: Double
+    var ml: Double
+    var goal: Double
+    var step: Double
+
+    var share: Double { goal > 0 ? min(max(ml / goal, 0), 1) : 0 }
+
+    /// Neue Tagesmenge nach dem Tipp. Mit Gewohnheit läuft es über sie, die App zieht Essen von selbst nach.
+    func intent(by delta: Double) -> ToggleItemIntent {
+        let next = max(0, ml + delta)
+        if habitId.isEmpty { return ToggleItemIntent(kind: "water", id: "wasser", done: next >= goal, amount: next) }
+        return ToggleItemIntent(kind: "habit", id: habitId, done: next >= goal, amount: (next / max(perUnit, 1) * 1000).rounded() / 1000)
+    }
+}
+
+struct WJournalDay: Codable {
+    var date: String
+    var text: String
+    var facts: String
+    var starred: Bool
+}
+
+struct WJournal: Codable {
+    /// Mit Face ID gesperrt: keine Texte
+    var locked: Bool
+    var days: [WJournalDay]
 }
 
 struct WAlarmRing: Codable {
@@ -465,7 +550,23 @@ extension Snapshot {
                 WBodyExercise(id: "kb", name: "Kniebeugen", today: 0, step: 15, timed: false, week: [30, 30, 0, 45, 30, 45, 0]),
                 WBodyExercise(id: "pl", name: "Plank (Sek.)", today: 60, step: 30, timed: true, week: [90, 0, 60, 60, 90, 0, 60]),
             ]),
-            smoking: WSmoking(today: 4, limit: 8, lastAt: (now.timeIntervalSince1970 - 47 * 60) * 1000, week: [9, 7, 8, 6, 10, 7, 4], price: 0.45)
+            smoking: WSmoking(today: 4, limit: 8, lastAt: (now.timeIntervalSince1970 - 47 * 60) * 1000, week: [9, 7, 8, 6, 10, 7, 4], price: 0.45),
+            bands: [WBand(
+                day: WidgetStore.dayString(now),
+                blocks: [
+                    WBandBlock(title: "Analysis II", start: 615, end: 705, kind: "lecture"),
+                    WBandBlock(title: "Mensa mit Lea", start: 750, end: 795, kind: "event"),
+                    WBandBlock(title: "Tutorium LA", start: 960, end: 1050, kind: "lecture"),
+                ],
+                focus: WBandFocus(title: "Übungsblatt 4", start: 840, end: 900)
+            )],
+            habitYears: [WHabitYear(id: "a", days: String((0..<353).map { ($0 * 7) % 11 < 2 || $0 % 17 == 0 ? "0" : "1" }) + String(repeating: "1", count: 12))],
+            water: WWater(habitId: "c", perUnit: 1000, ml: 1500, goal: 2000, step: 250),
+            journal: WJournal(locked: false, days: [
+                WJournalDay(date: WidgetStore.dayString(now.addingTimeInterval(-86400)), text: "Langer Lerntag, abends mit Lea gekocht.", facts: "3° Schnee", starred: true),
+            ]),
+            examLearned: [1, 2, 4, 5, 7, 8, 11, 13].map { WidgetStore.dayString(now.addingTimeInterval(Double(-$0) * 86400)) },
+            moneyLocked: false
         )
     }
 }
@@ -537,6 +638,12 @@ enum Fmt {
         f.currencyCode = "EUR"
         f.maximumFractionDigits = abs(value) >= 100 ? 0 : 2
         return f.string(from: NSNumber(value: value)) ?? "\(value) €"
+    }
+
+    /// Minuten seit Mitternacht als „9:05“ (auch über Mitternacht hinaus)
+    static func clock(_ minute: Int) -> String {
+        let m = ((minute % 1440) + 1440) % 1440
+        return String(format: "%d:%02d", m / 60, m % 60)
     }
 
     static func number(_ value: Double) -> String {

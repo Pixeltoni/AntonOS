@@ -1,6 +1,8 @@
 import Foundation
 import Capacitor
 import WidgetKit
+import CoreSpotlight
+import UniformTypeIdentifiers
 
 /// Brücke zu den Homescreen-Widgets (ios/App/AntonOSWidgets): Die App legt den Stand
 /// im gemeinsamen Speicher (App Group) ab und holt im Widget Abgehaktes wieder ab.
@@ -14,6 +16,7 @@ public class AntonWidgetsPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "getPet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setPet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setLights", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setSearch", returnType: CAPPluginReturnPromise),
     ]
 
     /// Gleiche Namen wie `WidgetStore` in der Widget-Erweiterung
@@ -83,5 +86,37 @@ public class AntonWidgetsPlugin: CAPPlugin, CAPBridgedPlugin {
         WidgetCenter.shared.reloadTimelines(ofKind: "AntonOSLicht")
         if #available(iOS 18.0, *) { ControlCenter.shared.reloadControls(ofKind: "io.github.pixeltoni.antonos.licht") }
         call.resolve()
+    }
+
+    /* ---------- iPhone-Suche (Spotlight) – Einträge aus src/lib/systemsearch.ts ---------- */
+
+    static let searchDomain = "daywerk"
+
+    /// Seite in Daywerk zu einem angetippten Spotlight-Treffer (Kennung „<link>|<id>“)
+    static func searchLink(_ identifier: String) -> String? {
+        guard let link = identifier.split(separator: "|", maxSplits: 1).first, link.hasPrefix("#/") else { return nil }
+        return String(link)
+    }
+
+    /// Ersetzt alle Daywerk-Einträge in der iPhone-Suche (JSON-Liste `SearchItem`); leere Liste löscht sie
+    @objc func setSearch(_ call: CAPPluginCall) {
+        let raw = call.getString("items") ?? "[]"
+        guard CSSearchableIndex.isIndexingAvailable() else { return call.resolve() }
+        let list = (raw.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [[String: Any]] }) ?? []
+        let items: [CSSearchableItem] = list.compactMap { it in
+            guard let id = it["id"] as? String, let title = it["title"] as? String, let link = it["link"] as? String else { return nil }
+            let attrs = CSSearchableItemAttributeSet(contentType: UTType.text)
+            attrs.title = title
+            attrs.contentDescription = it["detail"] as? String
+            attrs.keywords = it["keywords"] as? [String]
+            return CSSearchableItem(uniqueIdentifier: "\(link)|\(id)", domainIdentifier: Self.searchDomain, attributeSet: attrs)
+        }
+        let index = CSSearchableIndex.default()
+        index.deleteSearchableItems(withDomainIdentifiers: [Self.searchDomain]) { _ in
+            if items.isEmpty { return call.resolve() }
+            index.indexSearchableItems(items) { error in
+                if let error { call.reject(error.localizedDescription) } else { call.resolve() }
+            }
+        }
     }
 }

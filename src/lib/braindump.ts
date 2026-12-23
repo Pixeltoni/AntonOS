@@ -152,3 +152,29 @@ export function dumpError(code: string | undefined, status?: number): string {
   if (status === 504 || status === 546) return ERRORS.zeit;
   return 'Das hat nicht geklappt. Bist du online?';
 }
+
+/**
+ * Mehrere Gewohnheits-Einträge für dieselbe Gewohnheit am selben Tag zu einem zusammenfassen
+ * (Mengen addiert) – sonst würden sie beim Übernehmen alle vom selben Stand ausgehen.
+ */
+export function mergeHabitIntents(intents: Intent[]): Intent[] {
+  const out: Intent[] = [];
+  const seen = new Map<string, number>();
+  for (const it of intents) {
+    if (it.kind !== 'habit') {
+      out.push(it);
+      continue;
+    }
+    const key = `${it.habitId}|${it.date}`;
+    const at = seen.get(key);
+    if (at === undefined) {
+      seen.set(key, out.length);
+      out.push(it);
+      continue;
+    }
+    const prev = out[at] as Extract<Intent, { kind: 'habit' }>;
+    const amount = prev.amount === null && it.amount === null ? null : (prev.amount ?? 0) + (it.amount ?? 0);
+    out[at] = { ...prev, amount };
+  }
+  return out;
+}

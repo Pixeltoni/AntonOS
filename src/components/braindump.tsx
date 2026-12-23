@@ -10,7 +10,7 @@ import { Mic, Square, Brain } from 'lucide-react';
 import { useStore } from '../store';
 import { today } from '../lib/dates';
 import { INTENT_LABELS, type Intent } from '../lib/assistant';
-import { dumpError, dumpRequest, MAX_DUMP_CHARS, parseDump } from '../lib/braindump';
+import { dumpError, dumpRequest, MAX_DUMP_CHARS, mergeHabitIntents, parseDump } from '../lib/braindump';
 import { joinSpeech, transcriptOf } from '../lib/speech';
 import { SUPABASE_KEY, SUPABASE_URL, supabase } from '../lib/cloud';
 import { askNotifications } from '../lib/notify';
@@ -174,9 +174,8 @@ export function BrainDump() {
   const takeOver = () => {
     const d = dataRef.current;
     const done: Applied[] = [];
-    items.forEach((intent, i) => {
-      if (picked[i]) done.push(applyIntent(intent, text, d, { add, update, remove }));
-    });
+    // Gleiche Gewohnheit am selben Tag zusammen, sonst ginge jeder Eintrag vom selben Stand aus
+    for (const intent of mergeHabitIntents(items.filter((_, i) => picked[i]))) done.push(applyIntent(intent, text, d, { add, update, remove }));
     if (items.some((x, i) => picked[i] && x.kind === 'task' && x.remind)) askNotifications();
     setOpen(false);
     show(`${done.length} ${done.length === 1 ? 'Eintrag' : 'Einträge'} übernommen`, { label: 'Widerrufen', run: () => done.forEach((x) => x.undo()) });

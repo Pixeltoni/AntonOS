@@ -255,12 +255,17 @@ export function monthForecast(txs: Transaction[], recurring: Recurring[], settin
   const last = `${key}-${String(daysInMonth(key)).padStart(2, '0')}`;
   const daysLeft = daysBetween(on, last);
   const corrections = settings.balanceCorrections ?? [];
-  const now = balanceUntil(txs, corrections, last);
+  // Stand heute; schon eingetragene spätere Buchungen des Monats zählen unten als „kommt noch“
+  const now = balanceUntil(txs, corrections, on);
   const ids = new Set(txs.map((t) => t.id));
+  const planned = txs
+    .filter((t) => t.date > on && t.date <= last)
+    .map((t) => ({ id: t.id, description: t.description, type: t.type, amount: t.amount, date: t.date }));
   const upcoming = recurring
     .filter((r) => !r.paused && r.amount > 0 && booksIn(r, key) && !(r.endsOn && bookingDate(r, key) > r.endsOn))
     .map((r) => ({ id: r.id, description: r.description, type: r.type, amount: r.amount, date: bookingDate(r, key) }))
     .filter((u) => u.date > on && !ids.has(recurringTxId({ id: u.id }, key)))
+    .concat(planned)
     .sort((a, b) => a.date.localeCompare(b.date));
   // Alltag: alles außer Daueraufträgen und Spartöpfen, in den 90 Tagen vor heute
   const from = addDays(on, -90);
@@ -270,7 +275,8 @@ export function monthForecast(txs: Transaction[], recurring: Recurring[], settin
   const perDay = history >= 30 ? cents(daily.reduce((s, t) => s + t.amount, 0) / history) : 0;
   const variable = cents(perDay * daysLeft);
   const upcomingSum = upcoming.reduce((s, u) => s + signedAmount(u), 0);
-  const end = cents(now + upcomingSum - variable);
+  const laterCorrections = corrections.filter((c) => c.date > on && c.date <= last).reduce((sum, c) => sum + c.amount, 0);
+  const end = cents(now + upcomingSum + laterCorrections - variable);
   let budgetLeft: number | null = null;
   if (settings.budget > 0) {
     const spent = monthTotals(txs, key).expenses;

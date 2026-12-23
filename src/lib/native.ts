@@ -216,7 +216,7 @@ export interface FocusActivityState {
 
 /** Aus Siri, Kurzbefehlen oder der Aktionstaste – wartet, bis Daywerk es übernimmt */
 export interface NativeIntent {
-  kind: 'text' | 'einkauf' | 'fokus' | 'seite';
+  kind: 'text' | 'einkauf' | 'fokus' | 'seite' | 'gedanken';
   text: string;
   at: number;
 }

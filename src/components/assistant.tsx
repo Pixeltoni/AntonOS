@@ -34,7 +34,7 @@ const EXAMPLES = [
 ];
 
 // Spracheingabe (Web Speech API) – fehlt in den TypeScript-Typen
-interface Recognition {
+export interface Recognition {
   lang: string;
   interimResults: boolean;
   continuous: boolean;
@@ -44,7 +44,7 @@ interface Recognition {
   onend: (() => void) | null;
   onerror: ((e: { error: string }) => void) | null;
 }
-const SpeechCtor = (): (new () => Recognition) | undefined => {
+export const SpeechCtor = (): (new () => Recognition) | undefined => {
   if (typeof window === 'undefined') return undefined;
   const w = window as unknown as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition;
@@ -57,7 +57,7 @@ const dayLabel = (due: string, t: string) => {
 const euro = (n: number) => n.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
 
 /** Eine Zeile Vorschau, z. B. „Morgen, 08:00 · 🔔 · Den Müll mitnehmen“ */
-function summary(intent: Intent, data: Data, t: string): string {
+export function summary(intent: Intent, data: Data, t: string): string {
   switch (intent.kind) {
     case 'task':
       return [intent.title || '(ohne Titel)', intent.due && `${dayLabel(intent.due, t)}${intent.dueTime ? `, ${intent.dueTime}` : ''}`, intent.evening && 'Heute Abend', intent.remind && '🔔 Erinnerung'].filter(Boolean).join(' · ');
@@ -87,7 +87,67 @@ interface Done {
   undo: () => void;
 }
 
-const DONE_TITLES: Record<Intent['kind'], string> = {
+export type Applied = Omit<Done, 'intent' | 'title'>;
+type StoreOps = Pick<ReturnType<typeof useStore>, 'add' | 'update' | 'remove'>;
+
+/** Legt an, was die Assistentin (oder der Gedanke-Dump) verstanden hat – mit Widerrufen */
+export function applyIntent(intent: Intent, raw: string, d: Data, { add, update, remove }: StoreOps): Applied {
+  let result: Applied;
+  switch (intent.kind) {
+    case 'task': {
+      const id = add('tasks', {
+        title: intent.title || raw, courseId: intent.courseId, kind: 'Aufgabe', status: 'offen', priority: intent.priority ?? 'mittel',
+        due: intent.due, dueTime: intent.dueTime, evening: intent.evening || undefined, someday: intent.someday || undefined, remind: intent.remind || undefined,
+      });
+      if (intent.remind) askNotifications();
+      result = { collection: 'tasks', ids: [id], href: '#/aufgaben', undo: () => remove('tasks', id) };
+      break;
+    }
+    case 'shopping': {
+      const ids = intent.items.map((i) => add('shopping', { name: i.name, amount: i.amount, aisle: categorize(i.name), done: false, added: today() }));
+      result = { collection: 'shopping', ids, href: '#/einkauf', undo: () => ids.forEach((id) => remove('shopping', id)) };
+      break;
+    }
+    case 'event': {
+      const e = intent.event;
+      const id = add('events', {
+        title: e.title, note: '', start: e.start, end: e.end, startTime: e.startTime, endTime: e.endTime, priority: e.priority ?? 'mittel',
+        repeat: e.repeat ? { freq: e.repeat, until: null } : null, location: e.location, color: null,
+      });
+      result = { collection: 'events', ids: [id], href: '#/kalender', undo: () => remove('events', id) };
+      break;
+    }
+    case 'habit': {
+      const habit = d.habits.find((h) => h.id === intent.habitId)!;
+      const log = d.habitLogs.find((l) => l.habitId === habit.id && l.date === intent.date);
+      const amount = habit.target ? (intent.amount ?? habitSteps(habit)[0]) : undefined;
+      if (log && amount !== undefined) {
+        const before = log.amount;
+        update('habitLogs', log.id, { amount: Math.round(((log.amount ?? 0) + amount) * 1000) / 1000 });
+        result = { collection: 'habitLogs', ids: [log.id], href: '#/gewohnheiten', undo: () => update('habitLogs', log.id, { amount: before }) };
+      } else if (log) {
+        result = { collection: 'habitLogs', ids: [log.id], href: '#/gewohnheiten', undo: () => undefined };
+      } else {
+        const id = add('habitLogs', amount !== undefined ? { habitId: habit.id, date: intent.date, amount } : { habitId: habit.id, date: intent.date });
+        result = { collection: 'habitLogs', ids: [id], href: '#/gewohnheiten', undo: () => remove('habitLogs', id) };
+      }
+      break;
+    }
+    case 'expense': {
+      const id = add('transactions', { type: intent.type, description: intent.description, amount: intent.amount, category: intent.category, account: 'Girokonto', date: intent.date });
+      result = { collection: 'transactions', ids: [id], href: '#/finanzen', undo: () => remove('transactions', id) };
+      break;
+    }
+    case 'note': {
+      const id = add('notes', { title: intent.title, courseId: null, content: intent.content, updated: new Date().toISOString() });
+      result = { collection: 'notes', ids: [id], href: `#/notizen/${id}`, undo: () => remove('notes', id) };
+      break;
+    }
+  }
+  return result;
+}
+
+export const DONE_TITLES: Record<Intent['kind'], string> = {
   task: 'Aufgabe angelegt',
   shopping: 'Auf der Einkaufsliste',
   event: 'Termin eingetragen',
@@ -161,58 +221,7 @@ export function Assistant() {
       setText(raw);
       return;
     }
-    let result: Omit<Done, 'intent' | 'title'>;
-    switch (intent.kind) {
-      case 'task': {
-        const id = add('tasks', {
-          title: intent.title || raw, courseId: intent.courseId, kind: 'Aufgabe', status: 'offen', priority: intent.priority ?? 'mittel',
-          due: intent.due, dueTime: intent.dueTime, evening: intent.evening || undefined, someday: intent.someday || undefined, remind: intent.remind || undefined,
-        });
-        if (intent.remind) askNotifications();
-        result = { collection: 'tasks', ids: [id], href: '#/aufgaben', undo: () => remove('tasks', id) };
-        break;
-      }
-      case 'shopping': {
-        const ids = intent.items.map((i) => add('shopping', { name: i.name, amount: i.amount, aisle: categorize(i.name), done: false, added: t }));
-        result = { collection: 'shopping', ids, href: '#/einkauf', undo: () => ids.forEach((id) => remove('shopping', id)) };
-        break;
-      }
-      case 'event': {
-        const e = intent.event;
-        const id = add('events', {
-          title: e.title, note: '', start: e.start, end: e.end, startTime: e.startTime, endTime: e.endTime, priority: e.priority ?? 'mittel',
-          repeat: e.repeat ? { freq: e.repeat, until: null } : null, location: e.location, color: null,
-        });
-        result = { collection: 'events', ids: [id], href: '#/kalender', undo: () => remove('events', id) };
-        break;
-      }
-      case 'habit': {
-        const habit = d.habits.find((h) => h.id === intent.habitId)!;
-        const log = d.habitLogs.find((l) => l.habitId === habit.id && l.date === intent.date);
-        const amount = habit.target ? (intent.amount ?? habitSteps(habit)[0]) : undefined;
-        if (log && amount !== undefined) {
-          const before = log.amount;
-          update('habitLogs', log.id, { amount: Math.round(((log.amount ?? 0) + amount) * 1000) / 1000 });
-          result = { collection: 'habitLogs', ids: [log.id], href: '#/gewohnheiten', undo: () => update('habitLogs', log.id, { amount: before }) };
-        } else if (log) {
-          result = { collection: 'habitLogs', ids: [log.id], href: '#/gewohnheiten', undo: () => undefined };
-        } else {
-          const id = add('habitLogs', amount !== undefined ? { habitId: habit.id, date: intent.date, amount } : { habitId: habit.id, date: intent.date });
-          result = { collection: 'habitLogs', ids: [id], href: '#/gewohnheiten', undo: () => remove('habitLogs', id) };
-        }
-        break;
-      }
-      case 'expense': {
-        const id = add('transactions', { type: intent.type, description: intent.description, amount: intent.amount, category: intent.category, account: 'Girokonto', date: intent.date });
-        result = { collection: 'transactions', ids: [id], href: '#/finanzen', undo: () => remove('transactions', id) };
-        break;
-      }
-      case 'note': {
-        const id = add('notes', { title: intent.title, courseId: null, content: intent.content, updated: new Date().toISOString() });
-        result = { collection: 'notes', ids: [id], href: `#/notizen/${id}`, undo: () => remove('notes', id) };
-        break;
-      }
-    }
+    const result = applyIntent(intent, raw, d, { add, update, remove });
     const title = intent.kind === 'task' && intent.remind ? 'Erinnerung angelegt' : DONE_TITLES[intent.kind];
     setDone({ ...result, intent, title });
     setText('');
@@ -360,6 +369,7 @@ export function Assistant() {
                 <button key={x} type="button" className="assistant-example" onClick={() => { setText(x); input.current?.focus(); }}>„{x}“</button>
               ))}
               {!canListen && <span className="muted small">Tipp: Zum Sprechen das Mikrofon der Tastatur (Diktieren) benutzen.</span>}
+              <button type="button" className="assistant-example assistant-dump" onClick={() => { close(); window.dispatchEvent(new CustomEvent('antonos:gedanken')); }}>Mehrere Dinge auf einmal? <strong>Gedanken-Dump</strong></button>
             </div>
           )}
         </div>

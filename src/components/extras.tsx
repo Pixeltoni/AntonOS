@@ -1,3 +1,4 @@
+import { openBrainDump } from './braindump';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { App as NativeApp } from '@capacitor/app';
 import { newId, useStore } from '../store';
@@ -45,6 +46,7 @@ export function useNativeExtras() {
       const { items } = await extras((p) => p.takeIntents(), { items: '[]' });
       for (const it of parseIntents(items)) {
         if (it.kind === 'text') runInAssistant(it.text);
+        else if (it.kind === 'gedanken') openBrainDump(it.text);
         else if (it.kind === 'einkauf') {
           const list = parseShopping(it.text);
           list.forEach((i) => add('shopping', { name: i.name, amount: i.amount, aisle: categorize(i.name), done: false, added: today() }));

@@ -4154,3 +4154,18 @@ input.switch:checked { background: var(--brand); }
 .exam-result span { opacity: 0.75; font-size: var(--fs-small); }
 .slide-open { display: inline-flex; align-items: center; gap: 6px; }
 
+
+/* Gedanken-Dump (components/braindump.tsx) */
+.dump-body { display: flex; flex-direction: column; gap: 0.8rem; }
+.dump-text { width: 100%; min-height: 9rem; resize: vertical; font-size: var(--fs-body); line-height: 1.45; }
+.dump-mic { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; align-self: center; border: 0; background: transparent; color: var(--muted); font-size: var(--fs-small); }
+.dump-mic svg { box-sizing: content-box; padding: 1.1rem; border-radius: 50%; background: var(--brand); color: #fff; }
+.dump-mic.on svg { background: var(--ink, #1c1c1e); animation: dump-pulse 1.4s ease-in-out infinite; }
+@keyframes dump-pulse { 50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--brand) 25%, transparent); } }
+.dump-wait { display: flex; align-items: center; gap: 0.5rem; color: var(--muted); margin: 0; }
+.dump-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.4rem; }
+.dump-item { display: flex; align-items: flex-start; gap: 0.7rem; padding: 0.7rem 0.8rem; border-radius: var(--r-m); background: var(--card); box-shadow: var(--card-shadow); cursor: pointer; }
+.dump-item input { margin-top: 0.2rem; accent-color: var(--brand); width: 1.15rem; height: 1.15rem; flex: none; }
+.dump-item-text { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.dump-item-text strong { font-weight: 600; overflow-wrap: anywhere; }
+.assistant-dump { margin-top: 0.4rem; }

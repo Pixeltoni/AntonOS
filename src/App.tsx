@@ -3,6 +3,7 @@ import { useRingReminder } from './components/rings';
 import { FocusPill } from './components/focus';
 import { openSpotlight, SHORTCUT, Spotlight } from './components/spotlight';
 import { ASSISTANT_SHORTCUT, Assistant, openAssistant, useTaskReminders } from './components/assistant';
+import { BrainDump } from './components/braindump';
 import { useEventReminders } from './components/calendar';
 import { OfflineBanner, ShareSheet, useAppBadge } from './components/pwa';
 import { Icon, Logo, NavIcon, PAGE_ICONS } from './components/icons';
@@ -300,6 +301,7 @@ function Shell() {
       <FocusPill hidden={current === 'fokus'} />
       <Spotlight />
       <Assistant />
+      <BrainDump />
       <ShareSheet />
       <AlarmRinger />
     </div>

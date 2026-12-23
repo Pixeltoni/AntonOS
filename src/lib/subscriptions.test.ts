@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Recurring, Transaction } from '../types';
-import { cancelDeadline, contractStatus, currentTermEnd, detectSubscriptions, everyLabel, perMonth, subscriptionTotals } from './subscriptions';
+import { cancelDeadline, contractStatus, currentTermEnd, detectSubscriptions, everyLabel, perMonth, priceChanges, subscriptionTotals } from './subscriptions';
 
 const base: Recurring = { id: 'a', type: 'Ausgabe', description: 'Fitnessstudio', amount: 19.9, category: 'Sport', account: 'Giro', day: 1, start: '2026-01', lastBooked: null };
 const tx = (p: Partial<Transaction>): Transaction => ({ id: Math.random().toString(), type: 'Ausgabe', description: 'Netflix', amount: 10.99, category: 'Abos', account: 'Giro', date: '2026-10-05', ...p });
@@ -42,6 +42,35 @@ describe('Abos & Verträge', () => {
       tx({ id: 'rec-x-2026-10', description: 'Miete', amount: 390 }), tx({ id: 'rec-x-2026-09', description: 'Miete', amount: 390, date: '2026-09-05' }),
     ];
     const hints = detectSubscriptions(txs, [{ ...base, description: 'spotify' }], '2026-10-28');
-    expect(hints).toEqual([{ description: 'Netflix', amount: 10.99, category: 'Abos', account: 'Giro', day: 5, months: 3 }]);
+    expect(hints).toEqual([{ description: 'Netflix', amount: 10.99, category: 'Abos', account: 'Giro', day: 5, months: 3, every: 1, first: '2026-08', last: '2026-10' }]);
+  });
+});
+
+describe('Abo-Detektiv', () => {
+  it('findet jährliche Abos und Preiserhöhungen', () => {
+    const txs = [
+      tx({ description: 'Domain', amount: 12, date: '2025-11-02' }), tx({ description: 'Domain', amount: 12, date: '2026-11-01' }),
+      tx({ description: 'Gym', amount: 29.9, date: '2026-08-01' }), tx({ description: 'Gym', amount: 29.9, date: '2026-09-01' }), tx({ description: 'Gym', amount: 32.9, date: '2026-10-01' }),
+    ];
+    const hints = detectSubscriptions(txs, [], '2026-10-20');
+    expect(hints.find((h) => h.description === 'Gym')).toMatchObject({ every: 1, months: 3, amount: 32.9, priceChange: { from: 29.9, to: 32.9 } });
+    // Jährlich: die letzte Zahlung liegt in der Zukunft des 20.10. – erst ab dem 1.11. sichtbar
+    expect(detectSubscriptions(txs, [], '2026-11-05').find((h) => h.description === 'Domain')).toMatchObject({ every: 12, months: 2 });
+  });
+
+  it('übergeht unregelmäßige und beendete Zahlungen', () => {
+    const txs = [
+      tx({ description: 'Kino', amount: 11, date: '2026-06-03' }), tx({ description: 'Kino', amount: 11, date: '2026-06-20' }),
+      tx({ description: 'Friseur', amount: 25, date: '2026-03-10' }), tx({ description: 'Friseur', amount: 25, date: '2026-07-22' }),
+      tx({ description: 'Alt-Abo', amount: 9.99, date: '2026-01-05' }), tx({ description: 'Alt-Abo', amount: 9.99, date: '2026-02-05' }),
+      tx({ description: 'Strom', amount: 40, date: '2026-08-15' }), tx({ description: 'Strom', amount: 95, date: '2026-09-15' }),
+    ];
+    expect(detectSubscriptions(txs, [], '2026-10-01')).toEqual([]);
+  });
+
+  it('meldet einen geänderten Preis bei einem gespeicherten Abo', () => {
+    const txs = [tx({ description: 'fitnessstudio', amount: 24.9, date: '2026-10-01' }), tx({ id: 'rec-a-2026-10', description: 'Fitnessstudio', amount: 19.9, date: '2026-10-01' })];
+    expect(priceChanges(txs, [base], '2026-10-28')).toEqual([{ recurringId: 'a', description: 'Fitnessstudio', from: 19.9, to: 24.9, date: '2026-10-01' }]);
+    expect(priceChanges(txs, [{ ...base, amount: 24.9 }], '2026-10-28')).toEqual([]);
   });
 });

@@ -1,6 +1,6 @@
 import type { BalanceCorrection, Data, DateStr, FinanceSettings, Recurring, Transaction, TxType } from '../types';
 import { monthTotals, shiftMonth } from './life';
-import { parseDate } from './dates';
+import { addDays, daysBetween, parseDate } from './dates';
 
 const CATEGORY_STYLE: Record<string, { icon: string; color: string }> = {
   Lebensmittel: { icon: '🛒', color: '#34C759' },
@@ -227,4 +227,55 @@ export function applyRecurring(data: Data, on: DateStr): Data {
     transactions: [...data.transactions, ...due.transactions],
     recurring: data.recurring.map((r) => (last.has(r.id) ? { ...r, lastBooked: last.get(r.id)! } : r)),
   };
+}
+
+export interface MonthForecast {
+  /** Erwarteter Kontostand am Monatsletzten */
+  end: number;
+  /** Kontostand heute (mit allem, was in diesem Monat schon gebucht ist) */
+  now: number;
+  /** Daueraufträge, die in diesem Monat noch kommen */
+  upcoming: { id: string; description: string; type: TxType; amount: number; date: DateStr }[];
+  /** Geschätzte übrige Ausgaben (Schnitt pro Tag × Resttage), 0 ohne genug Verlauf */
+  variable: number;
+  /** Ausgaben pro Tag im Schnitt der letzten 90 Tage (ohne Daueraufträge und Spartöpfe) */
+  perDay: number;
+  daysLeft: number;
+  /** Mit Budget: was am Monatsende vom Budget übrig bleibt */
+  budgetLeft: number | null;
+}
+
+/**
+ * Monatsprognose wie bei Copilot Money: heutiger Kontostand plus Daueraufträge, die diesen
+ * Monat noch kommen, minus deine üblichen Alltagsausgaben bis zum Monatsende. Der Schnitt
+ * kommt aus den letzten 90 Tagen; mit weniger als 30 Tagen Verlauf schätzt Daywerk nichts.
+ */
+export function monthForecast(txs: Transaction[], recurring: Recurring[], settings: FinanceSettings, on: DateStr): MonthForecast {
+  const key = on.slice(0, 7);
+  const last = `${key}-${String(daysInMonth(key)).padStart(2, '0')}`;
+  const daysLeft = daysBetween(on, last);
+  const corrections = settings.balanceCorrections ?? [];
+  const now = balanceUntil(txs, corrections, last);
+  const ids = new Set(txs.map((t) => t.id));
+  const upcoming = recurring
+    .filter((r) => !r.paused && r.amount > 0 && booksIn(r, key) && !(r.endsOn && bookingDate(r, key) > r.endsOn))
+    .map((r) => ({ id: r.id, description: r.description, type: r.type, amount: r.amount, date: bookingDate(r, key) }))
+    .filter((u) => u.date > on && !ids.has(recurringTxId({ id: u.id }, key)))
+    .sort((a, b) => a.date.localeCompare(b.date));
+  // Alltag: alles außer Daueraufträgen und Spartöpfen, in den 90 Tagen vor heute
+  const from = addDays(on, -90);
+  const daily = txs.filter((t) => t.type === 'Ausgabe' && !t.id.startsWith('rec-') && !t.potId && t.date > from && t.date <= on);
+  const oldest = txs.reduce<DateStr | null>((m, t) => (!m || t.date < m ? t.date : m), null);
+  const history = oldest ? Math.min(90, daysBetween(oldest, on)) : 0;
+  const perDay = history >= 30 ? cents(daily.reduce((s, t) => s + t.amount, 0) / history) : 0;
+  const variable = cents(perDay * daysLeft);
+  const upcomingSum = upcoming.reduce((s, u) => s + signedAmount(u), 0);
+  const end = cents(now + upcomingSum - variable);
+  let budgetLeft: number | null = null;
+  if (settings.budget > 0) {
+    const spent = monthTotals(txs, key).expenses;
+    const upcomingOut = upcoming.filter((u) => u.type === 'Ausgabe').reduce((s, u) => s + u.amount, 0);
+    budgetLeft = cents(settings.budget - spent - upcomingOut - variable);
+  }
+  return { end, now, upcoming, variable, perDay, daysLeft, budgetLeft };
 }

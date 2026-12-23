@@ -3,7 +3,7 @@ import { useStore } from '../store';
 import type { BalanceCorrection, Recurring, SavingsPot, Transaction, TxType, WidgetVariant } from '../types';
 import { formatDate, relativeLabel, today } from '../lib/dates';
 import { formatMoney, monthKey, monthLabel, shiftMonth } from '../lib/life';
-import { applyRecurring, balanceCorrection, budgetStatus, categoryStyle, donutSegments, nextBooking, toCsv, type BudgetStatus } from '../lib/finance';
+import { applyRecurring, balanceCorrection, budgetStatus, categoryStyle, donutSegments, monthForecast, nextBooking, toCsv, type BudgetStatus } from '../lib/finance';
 import { defaultFinance } from '../demo';
 import { everyLabel, isRunning, perMonth } from '../lib/subscriptions';
 
@@ -434,6 +434,39 @@ function BudgetSettings() {
   );
 }
 
+/** Monatsprognose: Kontostand am Monatsletzten nach Daueraufträgen und deinem Alltagsschnitt */
+function ForecastPanel() {
+  const { data } = useStore();
+  const t = today();
+  const finance = data.settings.finance ?? defaultFinance();
+  const f = monthForecast(data.transactions, data.recurring, finance, t);
+  if (f.daysLeft === 0) return null;
+  const lastDay = new Date(`${t.slice(0, 7)}-01T12:00`);
+  lastDay.setMonth(lastDay.getMonth() + 1, 0);
+  const value = f.budgetLeft ?? f.end;
+  return (
+    <Panel title="Prognose bis Monatsende">
+      <div className="forecast">
+        <div className="forecast-head">
+          <span className="muted">{f.budgetLeft !== null ? `Vom Budget übrig am ${lastDay.getDate()}.` : `Kontostand am ${lastDay.getDate()}.`} (voraussichtlich)</span>
+          <span className={`forecast-value ${value < 0 ? 'negative' : ''}`}>{formatMoney(value)}</span>
+        </div>
+        <ul className="forecast-list">
+          <li><span>Kontostand jetzt</span><span>{formatMoney(f.now)}</span></li>
+          {f.upcoming.map((u) => (
+            <li key={u.id}><span>{u.description} · {formatDate(u.date).replace(/^\w+\.,\s*/, '')}</span><span>{signed(u.type === 'Einnahme' ? u.amount : -u.amount)}</span></li>
+          ))}
+          {f.variable > 0 ? (
+            <li><span>Alltag, {f.daysLeft} Tage × {formatMoney(f.perDay)}</span><span>{signed(-f.variable)}</span></li>
+          ) : (
+            <li><span>Alltagsausgaben schätzt Daywerk ab 30 Tagen Verlauf</span><span /></li>
+          )}
+        </ul>
+      </div>
+    </Panel>
+  );
+}
+
 export function useBudgetStatus(month = monthKey(today())): BudgetStatus {
   const { data } = useStore();
   return budgetStatus(data.transactions, data.settings.finance ?? defaultFinance(), month, today());
@@ -498,6 +531,7 @@ export function Finance() {
         </Panel>
       </div>
       <Warnings status={status} />
+      {month === monthKey(t) && <ForecastPanel />}
       <Panel title="Buchung erfassen"><TxForm /></Panel>
       <div className="grid-2">
         <Panel

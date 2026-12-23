@@ -1,6 +1,6 @@
 import type { DateStr, Recurring, Transaction } from '../types';
 import { addDays, addMonths, daysBetween } from './dates';
-import { monthKey, shiftMonth } from './life';
+import { monthKey } from './life';
 
 /** Abstände für Abos und Verträge */
 export const INTERVALS: { months: number; label: string }[] = [
@@ -91,37 +91,117 @@ export function subscriptionTotals(list: Recurring[], on: DateStr): Subscription
 
 export interface SubscriptionHint {
   description: string;
+  /** Zuletzt gezahlter Betrag */
   amount: number;
   category: string;
   account: string;
   day: number;
-  /** In so vielen verschiedenen Monaten gefunden */
+  /** So oft gefunden */
   months: number;
+  /** Abstand in Monaten: 1, 3, 6 oder 12 */
+  every: number;
+  /** Erste Zahlung im Abo-Rhythmus (YYYY-MM) und letzte (YYYY-MM) */
+  first: string;
+  last: string;
+  /** Betrag hat sich zuletzt geändert (z. B. Preiserhöhung) */
+  priceChange?: { from: number; to: number };
 }
 
 const key = (s: string) => s.trim().toLowerCase();
+const cents = (v: number) => Math.round(v * 100) / 100;
+
+/** Abstände (in Tagen), die als Abo zählen, mit Monaten und Spielraum */
+const RHYTHMS = [
+  { every: 1, days: 30, slack: 6 },
+  { every: 3, days: 91, slack: 12 },
+  { every: 6, days: 182, slack: 18 },
+  { every: 12, days: 365, slack: 21 },
+];
+
+/** Passt ein Abstand in Tagen zu einem Abo-Rhythmus? */
+export function rhythmOf(gapDays: number): number | null {
+  return RHYTHMS.find((r) => Math.abs(gapDays - r.days) <= r.slack)?.every ?? null;
+}
+
+/** Ähnlicher Betrag: höchstens 15 % Unterschied (Preiserhöhungen bleiben dasselbe Abo) */
+const similar = (a: number, b: number) => Math.abs(a - b) <= Math.max(a, b) * 0.15 + 0.005;
 
 /**
- * Sucht in den Buchungen nach Abos, die noch nicht als Dauerauftrag erfasst sind:
- * gleiche Beschreibung und gleicher Betrag in mindestens zwei der letzten vier Monate.
+ * Abo-Detektiv: sucht in den Buchungen der letzten 13 Monate nach Zahlungen, die regelmäßig
+ * kommen und noch nicht als Abo erfasst sind – gleiche Beschreibung, ähnlicher Betrag und ein
+ * fester Abstand (monatlich, vierteljährlich, halbjährlich oder jährlich). Wer nur gelegentlich
+ * (z. B. Mensa) oder mehrmals im Monat zahlt, ist kein Abo. Das Abo muss noch laufen: die letzte
+ * Zahlung liegt höchstens einen Abstand (plus Spielraum) zurück.
  */
 export function detectSubscriptions(txs: Transaction[], recurring: Recurring[], on: DateStr): SubscriptionHint[] {
   const known = new Set(recurring.map((r) => key(r.description)));
-  const from = shiftMonth(monthKey(on), -3);
+  const from = addDays(on, -400);
   const groups = new Map<string, Transaction[]>();
   for (const t of txs) {
-    if (t.type !== 'Ausgabe' || t.id.startsWith('rec-') || !t.description.trim() || known.has(key(t.description))) continue;
-    if (monthKey(t.date) < from || t.date > on) continue;
-    const k = `${key(t.description)}|${t.amount.toFixed(2)}`;
-    groups.set(k, [...(groups.get(k) ?? []), t]);
+    if (t.type !== 'Ausgabe' || t.id.startsWith('rec-') || t.potId || !t.description.trim() || known.has(key(t.description))) continue;
+    if (t.date < from || t.date > on || !(t.amount > 0)) continue;
+    groups.set(key(t.description), [...(groups.get(key(t.description)) ?? []), t]);
   }
   const out: SubscriptionHint[] = [];
-  for (const list of groups.values()) {
-    const months = new Set(list.map((t) => monthKey(t.date))).size;
-    // Mehrmals im selben Monat (z. B. Mensa) ist kein Abo
-    if (months < 2 || list.length > months) continue;
-    const last = [...list].sort((a, b) => b.date.localeCompare(a.date))[0];
-    out.push({ description: last.description, amount: last.amount, category: last.category, account: last.account, day: Number(last.date.slice(8)), months });
+  for (const all of groups.values()) {
+    const list = [...all].sort((a, b) => a.date.localeCompare(b.date));
+    if (list.length < 2) continue;
+    // Mehrmals im selben Monat (z. B. Mensa, Bäcker) ist kein Abo
+    if (new Set(list.map((t) => monthKey(t.date))).size < list.length) continue;
+    const last = list[list.length - 1];
+    // Von hinten: so lange der Abstand gleich bleibt und der Betrag ähnlich ist
+    const every = rhythmOf(daysBetween(list[list.length - 2].date, last.date));
+    if (!every) continue;
+    let firstIdx = list.length - 2;
+    while (firstIdx > 0 && rhythmOf(daysBetween(list[firstIdx - 1].date, list[firstIdx].date)) === every && similar(list[firstIdx - 1].amount, list[firstIdx].amount)) firstIdx--;
+    const run = list.slice(firstIdx);
+    if (!run.every((t, i) => i === 0 || similar(run[i - 1].amount, t.amount))) continue;
+    const rhythm = RHYTHMS.find((r) => r.every === every)!;
+    if (daysBetween(last.date, on) > rhythm.days + rhythm.slack) continue;
+    const prev = run[run.length - 2];
+    const changed = Math.abs(prev.amount - last.amount) >= 0.01;
+    out.push({
+      description: last.description,
+      amount: last.amount,
+      category: last.category,
+      account: last.account,
+      day: Number(last.date.slice(8)),
+      months: run.length,
+      every,
+      first: monthKey(run[0].date),
+      last: monthKey(last.date),
+      ...(changed ? { priceChange: { from: prev.amount, to: last.amount } } : {}),
+    });
   }
-  return out.sort((a, b) => b.months - a.months || b.amount - a.amount);
+  return out.sort((a, b) => b.months - a.months || perMonth(b) - perMonth(a));
+}
+
+export interface PriceChange {
+  recurringId: string;
+  description: string;
+  /** Betrag im Abo */
+  from: number;
+  /** Zuletzt wirklich gezahlt */
+  to: number;
+  date: DateStr;
+}
+
+/**
+ * Preis geändert: Du hast für ein gespeichertes Abo in den letzten 60 Tagen selbst eine Zahlung
+ * mit anderem Betrag eingetragen (z. B. vom Kontoauszug abgetippt). Daywerk schlägt vor, den
+ * Betrag im Abo anzupassen.
+ */
+export function priceChanges(txs: Transaction[], recurring: Recurring[], on: DateStr): PriceChange[] {
+  const from = addDays(on, -60);
+  const out: PriceChange[] = [];
+  for (const r of recurring) {
+    if (r.type !== 'Ausgabe' || !isRunning(r, on)) continue;
+    const hit = txs
+      .filter((t) => t.type === 'Ausgabe' && !t.id.startsWith('rec-') && key(t.description) === key(r.description) && t.date >= from && t.date <= on)
+      .sort((a, b) => b.date.localeCompare(a.date))[0];
+    if (hit && Math.abs(hit.amount - r.amount) >= 0.01 && hit.amount / r.amount >= 0.5 && hit.amount / r.amount <= 2) {
+      out.push({ recurringId: r.id, description: r.description, from: r.amount, to: cents(hit.amount), date: hit.date });
+    }
+  }
+  return out;
 }

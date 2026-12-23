@@ -1729,6 +1729,16 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adj
 .segmented.dark button.selected { background: #636366; color: #fff; }
 .abo-deadline { background: color-mix(in srgb, #FF9500 14%, var(--surface)); border: 1px solid color-mix(in srgb, #FF9500 35%, var(--surface)); border-radius: var(--r-m); padding: 0.9rem 1rem; display: flex; flex-direction: column; gap: 0.4rem; }
 .abo-hint { background: var(--accent-soft); border-radius: var(--r-m); padding: 0.7rem 0.9rem; display: flex; flex-direction: column; gap: 0.4rem; font-size: var(--fs-small); }
+.abo-price { background: color-mix(in srgb, #FF9500 14%, var(--card)); }
+.abo-hint strong { font-size: var(--fs-body); }
+/* Monatsprognose (Finanzen) */
+.forecast { display: flex; flex-direction: column; gap: 0.6rem; }
+.forecast-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.forecast-value { font-size: var(--fs-number); font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.forecast-value.negative { color: #FF3B30; }
+.forecast-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.3rem; font-size: var(--fs-small); }
+.forecast-list li { display: flex; justify-content: space-between; gap: 1rem; font-variant-numeric: tabular-nums; }
+.forecast-list li span:first-child { color: var(--muted); }
 .abo-list li { padding: 0; }
 .abo-open { display: flex; align-items: center; gap: 0.75rem; width: 100%; text-align: left; background: none !important; border: 0 !important; padding: 0.6rem 0.25rem; color: var(--text); border-radius: var(--r-s); }
 .abo-open:hover { background: var(--surface-2) !important; }

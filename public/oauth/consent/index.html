@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Daywerk – mit Claude verbinden</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script>
+  // Freigabe-Seite des OAuth-Servers (Supabase Auth > OAuth Server > Authorization Path „/oauth/consent“):
+  // weiter in die App, die per Hash routet (#/claude-freigabe/<authorization_id>, components/claude.tsx)
+  var id = new URLSearchParams(location.search).get('authorization_id') || '';
+  location.replace('../../#/claude-freigabe/' + encodeURIComponent(id));
+</script>
+</head>
+<body>Weiter zu Daywerk …</body>
+</html>

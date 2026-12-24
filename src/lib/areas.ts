@@ -236,18 +236,6 @@ export function areaNow(data: Pick<Data, 'exams' | 'people'>, t: DateStr, hints:
   return list.slice(0, max);
 }
 
-/** Schnellzugriff: erst die Favoriten, dann zuletzt benutzte Seiten, ohne Doppelte, höchstens `max` */
-export function quickAccess(favorites: string[], recent: string[], allowed: (path: string) => boolean, max = 4): { path: string; favorite: boolean }[] {
-  const out: { path: string; favorite: boolean }[] = [];
-  for (const [list, favorite] of [[favorites, true], [recent, false]] as const) {
-    for (const path of list) {
-      if (out.length >= max) return out;
-      if (allowed(path) && !out.some((o) => o.path === path)) out.push({ path, favorite });
-    }
-  }
-  return out;
-}
-
 /** Treffer der Suche auf „Bereiche“: Seiten nach Name oder Stand, dazu passende Schnellaktionen */
 export function searchAreas(query: string, items: Pick<NavItem, 'path' | 'label'>[], hints: Record<string, string>, data: Pick<Data, 'routines'>): { pages: string[]; actions: { path: string; action: QuickAction }[] } {
   const q = query.trim().toLocaleLowerCase('de-DE');
@@ -409,4 +397,33 @@ export function todayTiles(data: Data, t: DateStr): TodayTile[] {
     { key: 'fokus', label: 'Fokus', value: focus, unit: 'minuten', hint: 'letzte 7 Tage', href: '#/fokus' },
     { key: 'lernen', label: 'Lernkarten', value: cards, unit: 'anzahl', hint: cards ? 'heute fällig' : 'alles wiederholt', href: '#/lernen' },
   ];
+}
+
+/** Eine Zeile in der Vorschau beim Gedrückthalten eines Symbols */
+export interface PeekRow {
+  title: string;
+  detail: string;
+}
+
+/**
+ * Vorschau wie bei iOS beim Gedrückthalten: die nächsten Aufgaben, Einkäufe oder
+ * Termine von heute – bei anderen Seiten leer (dann zeigt die Vorschau nur den Stand).
+ */
+export function areaPeek(path: string, data: Pick<Data, 'tasks' | 'shopping'>, t: DateStr, entries: CalendarEntry[] = [], max = 3): PeekRow[] {
+  if (path === 'aufgaben') {
+    return listTasks(data.tasks)
+      .filter((x) => x.status !== 'erledigt' && !x.someday)
+      .sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'))
+      .slice(0, max)
+      .map((x) => ({ title: x.title, detail: x.due ? (x.due < t ? 'überfällig' : relativeLabel(x.due, t)) : '' }));
+  }
+  if (path === 'einkauf') return data.shopping.filter((s) => !s.done).slice(0, max).map((s) => ({ title: s.name, detail: s.amount ?? '' }));
+  if (path === 'kalender') {
+    return entries
+      .filter((e) => onDay(e, t) && (e.kind === 'event' || e.kind === 'lecture' || e.kind === 'exam'))
+      .sort((a, b) => (a.time || '00:00').localeCompare(b.time || '00:00'))
+      .slice(0, max)
+      .map((e) => ({ title: e.label, detail: e.time || 'ganztägig' }));
+  }
+  return [];
 }

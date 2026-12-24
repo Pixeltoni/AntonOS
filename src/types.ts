@@ -1092,8 +1092,10 @@ export interface LightGroup {
 export interface AreaSettings {
   favorites?: string[];
   collapsed?: string[];
-  /** Darstellung der Bereiche: Symbole im Raster (Standard) oder Liste mit Stand je Seite */
+  /** Früher: Raster oder Liste (seit dem Homescreen ungenutzt, bleibt für alte Daten) */
   view?: 'raster' | 'liste';
+  /** Homescreen der Bereiche: Widgets, Symbole und Ordner (siehe lib/homescreen.ts) */
+  home?: import('./lib/homescreen').HomeLayout;
 }
 
 /** Notenziel fürs ganze Studium */

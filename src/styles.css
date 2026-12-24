@@ -4236,3 +4236,8 @@ input.switch:checked { background: var(--brand); }
 .wg-h { font-size: var(--fs-small); color: var(--muted); margin: 0.8rem 0 0.1rem; font-weight: 700; }
 .wg-exp.settle { opacity: 0.75; }
 .wg-transfer { gap: 0.5rem; }
+
+/* Mit Claude verbinden (components/claude.tsx) */
+.claude-steps { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.claude-url { flex: 1; min-width: 0; }
+.nowrap { white-space: nowrap; }

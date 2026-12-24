@@ -70,6 +70,7 @@ import { usePendingInvite } from './components/sharedlists';
 import { useJournalCapture } from './components/journal';
 import { useDailySnapshot, useMergeNotice } from './components/timemachine';
 import { LockGate, useNativeExtras } from './components/extras';
+import { ClaudeConsent } from './components/claude';
 
 function useRoute(): string[] {
   const read = () => location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -167,6 +168,8 @@ function Page({ route }: { route: string[] }) {
       return <Pet />;
     case 'licht':
       return <Lights />;
+    case 'claude-freigabe':
+      return <ClaudeConsent id={param} />;
     default:
       return <Dashboard editing={param === 'bearbeiten'} />;
   }

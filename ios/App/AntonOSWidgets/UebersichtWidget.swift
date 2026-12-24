@@ -160,30 +160,31 @@ struct UebersichtView: View {
     /* ---------- Quer: iPad extragroß ---------- */
 
     private var wide: some View {
-        HStack(alignment: .top, spacing: 16) {
-            VStack(alignment: .leading, spacing: 10) {
-                header
-                VStack(spacing: 6) {
-                    HStack(spacing: 6) { tiles.prefix2 }
-                    HStack(spacing: 6) { tiles.suffix2 }
+        VStack(alignment: .leading, spacing: 10) {
+            header
+            HStack(alignment: .top, spacing: 16) {
+                VStack(alignment: .leading, spacing: 8) {
+                    VStack(spacing: 6) {
+                        HStack(spacing: 6) { tiles.prefix2 }
+                        HStack(spacing: 6) { tiles.suffix2 }
+                    }
+                    .frame(maxHeight: .infinity)
+                    chips
                 }
-                .frame(height: 132)
-                Spacer(minLength: 0)
-                chips
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                VStack(alignment: .leading, spacing: 9) {
+                    now
+                    VStack(alignment: .leading, spacing: 6) { events(4) }
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                VStack(alignment: .leading, spacing: 9) {
+                    VStack(alignment: .leading, spacing: 7) { tasks(4) }
+                    habits(6)
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            VStack(alignment: .leading, spacing: 9) {
-                now
-                VStack(alignment: .leading, spacing: 7) { events(5) }
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            VStack(alignment: .leading, spacing: 9) {
-                VStack(alignment: .leading, spacing: 7) { tasks(4) }
-                habits(6)
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
@@ -236,7 +237,7 @@ struct UebersichtView: View {
                 .frame(maxHeight: .infinity)
             }),
             second: AnyView(UTile(page: "gewohnheiten") {
-                UStat(icon: "checkmark.seal.fill", label: "Gewohnheiten", value: "\(snap.habitsDone)/\(snap.habits.count)", detail: snap.bestHabit.map { "Serie \($0.streak) Tage" } ?? "heute")
+                UStat(icon: "checkmark.seal.fill", label: "Gewohnheiten", value: "\(snap.habitsDone)/\(snap.habits.count)", detail: snap.bestHabit.map { "Serie \($0.streak)" } ?? "heute")
             }),
             third: AnyView(moneyTile),
             fourth: AnyView(fourthTile)

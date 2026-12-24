@@ -34,7 +34,10 @@ struct TaktProvider: TimelineProvider {
             for block in band.blocks { dates += [band.date(block.start), band.date(block.end)] }
         }
         let wanted = Array(Set(dates.filter { $0 >= now && $0 < end })).sorted()
-        completion(Timeline(entries: wanted.map { SnapshotEntry(date: $0, snapshot: snap) }, policy: .after(now.addingTimeInterval(6 * 3600))))
+        // Spätestens um Mitternacht neu laden: erst dann setzt `WidgetStore.load` die Tageswerte zurück
+        let midnight = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now)) ?? end
+        let reload = min(now.addingTimeInterval(6 * 3600), midnight.addingTimeInterval(1))
+        completion(Timeline(entries: wanted.filter { $0 < reload }.map { SnapshotEntry(date: $0, snapshot: snap) }, policy: .after(reload)))
     }
 }
 

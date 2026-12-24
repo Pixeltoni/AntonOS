@@ -21,8 +21,14 @@ jobs:
 
       - name: Neuestes Xcode wählen
         run: |
-          xcode=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$xcode" ]; then echo "::error::Kein Xcode 26 auf dem Runner gefunden"; ls /Applications; exit 1; fi
+          # Neuestes fertige Xcode, ohne Beta und Release Candidate. Kurznamen wie Xcode_27.3.app können
+          # auf einen Release Candidate zeigen, daher erst auflösen und nach der echten Version sortieren.
+          xcode=$(for a in /Applications/Xcode_2[6-9]*.app; do
+            [ -e "$a" ] || continue
+            real=$(realpath "$a")
+            echo "$(defaults read "$real/Contents/Info" CFBundleShortVersionString) $real"
+          done | grep -viE "beta|release_candidate" | sort -u | sort -t' ' -k1,1V | tail -1 | cut -d' ' -f2-)
+          if [ -z "$xcode" ]; then echo "::error::Kein fertiges Xcode 26 oder neuer auf dem Runner gefunden"; ls /Applications; exit 1; fi
           sudo xcode-select -s "$xcode"
           xcodebuild -version
           swift --version

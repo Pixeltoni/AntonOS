@@ -1,10 +1,11 @@
 import { createPortal } from 'react-dom';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { ChevronDown, GripVertical, EyeOff, Pin, Star, Zap } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, GripVertical, EyeOff, LayoutGrid, List, Pin, Star, Zap } from 'lucide-react';
 import { useStore } from '../store';
 import type { NavItem } from '../types';
 import { today } from '../lib/dates';
-import { areaBadges, areaColor, areaHints, areaSummary, moveNavItem, pushRecent, quickActions, shortLabel, TAB_COUNT, type QuickAction } from '../lib/areas';
+import { areaBadges, areaColor, areaHints, areaNow, moveNavItem, pushRecent, quickAccess, quickActions, searchAreas, shortLabel, TAB_COUNT, type QuickAction } from '../lib/areas';
+import { nextAlarm } from '../lib/alarm';
 import { groupNav } from '../lib/layout';
 import { petMood } from '../lib/pet';
 import { Icon, NavIcon, PAGE_ICONS } from '../components/icons';
@@ -43,7 +44,11 @@ export function rememberPage(path: string) {
 
 const tileStyle = (color: string) => ({ ['--tile' as string]: color }) as CSSProperties;
 
-/** Alle Seiten als Symbole im Raster, je Sidebar-Gruppe eine Karte (wie ein Ordner auf dem Homescreen) */
+/**
+ * Bereiche: oben „Jetzt dran“ (was gerade ansteht), darunter Schnellzugriff
+ * (Favoriten, sonst zuletzt benutzt) und je Sidebar-Gruppe eine Ordner-Karte –
+ * wahlweise als Symbol-Raster oder als Liste mit dem Stand jeder Seite.
+ */
 export function Areas() {
   const { data, updateSettings } = useStore();
   const items = useNavItems();
@@ -64,11 +69,13 @@ export function Areas() {
   const mood = pet ? petMood(pet, now) : null;
   const hints = useMemo(() => areaHints(data, t, now, { entries, pet: mood }), [data, t, now, entries, mood]);
   const badges = useMemo(() => areaBadges(data, t), [data, t]);
-  const stats = useMemo(() => areaSummary(data, t, now), [data, t, now]);
-  const favorites = data.settings.areas?.favorites ?? [];
-  const collapsed = data.settings.areas?.collapsed ?? [];
+  const due = useMemo(() => areaNow(data, t, hints, badges, mood), [data, t, hints, badges, mood]);
+  const settings = data.settings.areas ?? {};
+  const favorites = settings.favorites ?? [];
+  const collapsed = settings.collapsed ?? [];
+  const view = settings.view ?? 'raster';
   const label = (path: string) => items.find((i) => i.path === path)?.label ?? 'Heute';
-  const saveAreas = (patch: { favorites?: string[]; collapsed?: string[] }) => updateSettings({ areas: { favorites, collapsed, ...patch } });
+  const saveAreas = (patch: { favorites?: string[]; collapsed?: string[]; view?: 'raster' | 'liste' }) => updateSettings({ areas: { ...settings, favorites, collapsed, ...patch } });
 
   const setTab = (slot: number, path: string) => {
     const next = [...tabs];
@@ -84,10 +91,12 @@ export function Areas() {
     for (const n of items) map[n.path] = areaColor(n.group);
     return map;
   }, [items]);
+  const color = (path: string) => colors[path] ?? 'var(--accent)';
 
   const visible = items.filter((i) => !i.hidden && i.path !== 'heute' && !tabs.includes(i.path));
   const groups = groupNav(visible);
   const byPath = (path: string) => items.find((i) => i.path === path);
+  const hintOf = (path: string) => (badges[path] ? `${badges[path].count} ${badges[path].text}` : hints[path]);
 
   const startTile = (path: string) => {
     longPress.current = false;
@@ -116,26 +125,41 @@ export function Areas() {
     },
   });
 
-  const app = (n: NavItem) => {
+  /** Symbol mit Namen darunter (Raster, Schnellzugriff) */
+  const app = (n: NavItem, star = false) => {
     const badge = badges[n.path];
-    const hint = badge ? `${badge.count} ${badge.text}` : hints[n.path];
+    const hint = hintOf(n.path);
     return (
-      <a key={n.path} href={`#/${n.path}`} className="area-app" style={tileStyle(colors[n.path] ?? 'var(--accent)')} aria-label={hint ? `${n.label}, ${hint}` : n.label} title={hint ? `${n.label} · ${hint}` : n.label} {...press(n.path)}>
+      <a key={n.path} href={`#/${n.path}`} className="area-app" style={tileStyle(color(n.path))} aria-label={hint ? `${n.label}, ${hint}` : n.label} title={hint ? `${n.label} · ${hint}` : n.label} {...press(n.path)}>
         <span className="area-app-icon"><NavIcon item={n} size={24} /></span>
         {badge && <span className="area-badge" aria-hidden="true">{badge.count > 99 ? '99+' : badge.count}</span>}
+        {star && <Star size={11} className="area-app-star" fill="currentColor" aria-hidden="true" />}
         <span className="area-app-label">{shortLabel(n.label)}</span>
+      </a>
+    );
+  };
+
+  /** Zeile mit Symbol, Namen und Stand rechts (Liste, Suche) */
+  const row = (n: NavItem) => {
+    const badge = badges[n.path];
+    const hint = hints[n.path];
+    return (
+      <a key={n.path} href={`#/${n.path}`} className="area-row" style={tileStyle(color(n.path))} {...press(n.path)}>
+        <span className="area-row-icon"><NavIcon item={n} size={17} /></span>
+        <span className="area-row-label">{n.label}</span>
+        {badge ? <span className="area-row-badge">{badge.count > 99 ? '99+' : badge.count}</span> : hint && <span className="area-row-hint">{hint}</span>}
+        <ChevronRight size={16} className="area-row-chevron" aria-hidden="true" />
       </a>
     );
   };
 
   if (editing) return <EditAreas items={items} visible={visible} tabs={tabs} colors={colors} setTab={setTab} onDone={() => setEditing(false)} />;
 
-  const q = query.trim().toLowerCase();
-  const results = q
-    ? items.filter((i) => !i.hidden && i.path !== 'bereiche' && i.path !== 'einstellungen' && (i.label.toLowerCase().includes(q) || (hints[i.path] ?? '').toLowerCase().includes(q)))
-    : [];
-  const favItems = favorites.map(byPath).filter((n): n is NavItem => !!n && !n.hidden && !tabs.includes(n.path) && n.path !== 'heute');
-  const recentItems = recent.map(byPath).filter((n): n is NavItem => !!n && !n.hidden && !tabs.includes(n.path)).slice(0, 4);
+  const searchable = items.filter((i) => !i.hidden && i.path !== 'bereiche');
+  const found = searchAreas(query, searchable, hints, data);
+  const q = query.trim();
+  const quick = quickAccess(favorites, recent, (p) => visible.some((v) => v.path === p));
+  const alarm = due.length ? null : nextAlarm(data.alarms, now);
 
   const toggleGroup = (group: string) => saveAreas({ collapsed: collapsed.includes(group) ? collapsed.filter((g) => g !== group) : [...collapsed, group] });
 
@@ -160,14 +184,20 @@ export function Areas() {
     toast.show(`${label(path)} ausgeblendet`, { label: 'Widerrufen', run: () => updateSettings({ sidebar: before }) });
     setMenu(null);
   };
+  const firstResult = () => {
+    if (found.pages[0]) location.hash = `#/${found.pages[0]}`;
+    else if (found.actions[0]) runAction(found.actions[0].action);
+  };
 
   return (
-    <div className="areas">
+    <div className={`areas areas-${view}`}>
       <PageHeader
         title="Bereiche"
         actions={
           <>
-            <button className="icon" onClick={() => openAssistant()} aria-label="Assistentin"><Icon icon={PAGE_ICONS.assistentin} size={20} /></button>
+            <button className="icon" onClick={() => saveAreas({ view: view === 'raster' ? 'liste' : 'raster' })} aria-label={view === 'raster' ? 'Als Liste zeigen' : 'Als Symbole zeigen'} title={view === 'raster' ? 'Als Liste' : 'Als Symbole'}>
+              {view === 'raster' ? <List size={20} /> : <LayoutGrid size={20} />}
+            </button>
             <button onClick={() => setEditing(true)}>Bearbeiten</button>
           </>
         }
@@ -176,14 +206,14 @@ export function Areas() {
         <Icon icon={PAGE_ICONS.suche} size={17} />
         <input
           type="search"
-          placeholder="Bereiche durchsuchen"
+          placeholder="Seite oder Aktion suchen"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && results[0]) location.hash = `#/${results[0].path}`;
+            if (e.key === 'Enter') firstResult();
             if (e.key === 'Escape') setQuery('');
           }}
-          aria-label="Bereiche durchsuchen"
+          aria-label="Seite oder Aktion suchen"
           enterKeyHint="go"
         />
       </label>
@@ -199,61 +229,83 @@ export function Areas() {
         </div>
       )}
       {q ? (
-        results.length ? (
-          <section className="area-folder">
-            <div className="area-folder-head"><strong>{results.length === 1 ? '1 Treffer' : `${results.length} Treffer`}</strong></div>
-            <div className="area-apps">{results.map(app)}</div>
-          </section>
+        found.pages.length || found.actions.length ? (
+          <>
+            {found.pages.length > 0 && (
+              <section className="area-folder area-list">
+                <div className="area-folder-head"><strong>{found.pages.length === 1 ? '1 Seite' : `${found.pages.length} Seiten`}</strong></div>
+                {found.pages.map((p) => byPath(p)).filter((n): n is NavItem => !!n).map(row)}
+              </section>
+            )}
+            {found.actions.length > 0 && (
+              <section className="area-folder area-list">
+                <div className="area-folder-head"><strong>Aktionen</strong></div>
+                {found.actions.map(({ path, action }) => {
+                  const n = byPath(path);
+                  return (
+                    <button key={`${path}-${action.label}`} type="button" className="area-row" style={tileStyle(color(path))} onClick={() => runAction(action)}>
+                      <span className="area-row-icon"><Zap size={16} /></span>
+                      <span className="area-row-label">{action.label}</span>
+                      <span className="area-row-hint">{n?.label}</span>
+                    </button>
+                  );
+                })}
+              </section>
+            )}
+          </>
         ) : (
-          <p className="muted areas-empty">Keine Seite passt zu „{query.trim()}“.</p>
+          <p className="muted areas-empty">Nichts passt zu „{q}“.</p>
         )
       ) : (
         <>
-          {stats.length > 0 && (
-            <div className="area-summary" style={{ gridTemplateColumns: `repeat(${stats.length}, minmax(0, 1fr))` }}>
-              {stats.map((s) => (
-                <a key={s.path} href={`#/${s.path}`} className="area-stat" style={tileStyle(colors[s.path] ?? 'var(--accent)')} aria-label={`${byPath(s.path)?.label ?? ''}: ${s.value} ${s.label}`}>
-                  <span className="area-stat-icon" aria-hidden="true"><NavIcon item={byPath(s.path) ?? { path: s.path, label: '', icon: '', group: '', hidden: false }} size={15} /></span>
-                  <b>{s.value}</b>
-                  <span>{s.label}</span>
-                </a>
-              ))}
+          <section className="area-now" aria-label="Jetzt dran">
+            <div className="area-now-head">
+              <strong>Jetzt dran</strong>
+              <span>{due.length ? (due.length === 1 ? '1 Sache' : `${due.length} Sachen`) : 'alles im Griff'}</span>
             </div>
-          )}
-          {recentItems.length > 1 && (
-            <section className="area-group">
-              <h2 className="area-label">Zuletzt benutzt</h2>
-              <div className="area-recent">
-                {recentItems.map((n) => (
-                  <a key={n.path} href={`#/${n.path}`} style={tileStyle(colors[n.path] ?? 'var(--accent)')} {...press(n.path)}>
-                    <span><NavIcon item={n} size={15} /></span>
-                    {n.label}
-                  </a>
-                ))}
+            {due.length ? (
+              <div className="area-now-list">
+                {due.map((d, i) => {
+                  const n = byPath(d.path);
+                  if (!n) return null;
+                  return (
+                    <a key={d.path} href={`#/${d.path}`} className="area-now-row rise-in" style={{ ...tileStyle(color(d.path)), ['--delay' as string]: `${i * 40}ms` }} {...press(d.path)}>
+                      <span className="area-now-icon"><NavIcon item={n} size={16} /></span>
+                      <span className="area-now-text"><b>{n.label}</b><small>{d.text}</small></span>
+                      <ChevronRight size={16} aria-hidden="true" />
+                    </a>
+                  );
+                })}
               </div>
-            </section>
-          )}
-          {favItems.length > 0 && (
-            <section className="area-folder">
+            ) : (
+              <p className="area-now-calm">
+                <span className="area-now-check"><Check size={16} strokeWidth={3} /></span>
+                {alarm ? `Nichts Dringendes. Nächster Wecker ${alarm.at.toLocaleDateString('de-DE', { weekday: 'short' })} ${alarm.at.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}.` : 'Nichts Dringendes – genieß den Moment.'}
+              </p>
+            )}
+          </section>
+          {quick.length > 0 && (
+            <section className="area-folder area-quick">
               <div className="area-folder-head">
-                <Star size={14} className="area-fav-star" fill="currentColor" aria-hidden="true" />
-                <strong>Favoriten</strong>
+                <strong>Schnellzugriff</strong>
+                <span className="area-count">{quick.some((x) => x.favorite) ? 'Favoriten' : 'zuletzt benutzt'}</span>
               </div>
-              <div className="area-apps">{favItems.map(app)}</div>
+              <div className="area-apps">{quick.map((x) => byPath(x.path)).filter((n): n is NavItem => !!n).map((n) => app(n, favorites.includes(n.path)))}</div>
             </section>
           )}
           {groups.map((g) => {
             const name = g.group || 'Mehr';
             const closed = collapsed.includes(name);
+            const open = g.items.reduce((sum, n) => sum + (badges[n.path]?.count ?? 0), 0);
             return (
-              <section key={name} className={`area-folder${closed ? ' closed' : ''}`} style={tileStyle(areaColor(g.group))}>
+              <section key={name} className={`area-folder${closed ? ' closed' : ''}${view === 'liste' ? ' area-list' : ''}`} style={tileStyle(areaColor(g.group))}>
                 <button type="button" className="area-folder-head" onClick={() => toggleGroup(name)} aria-expanded={!closed}>
                   <span className="area-folder-dot" aria-hidden="true" />
                   <strong>{name}</strong>
-                  <span className="area-count">{g.items.length}</span>
+                  {closed && open > 0 ? <span className="area-row-badge">{open > 99 ? '99+' : open}</span> : <span className="area-count">{g.items.length}</span>}
                   <ChevronDown size={16} className="area-chevron" aria-hidden="true" />
                 </button>
-                <div className="area-apps">{g.items.map(app)}</div>
+                {view === 'liste' ? !closed && g.items.map(row) : <div className="area-apps">{g.items.map((n) => app(n))}</div>}
               </section>
             );
           })}
@@ -263,12 +315,12 @@ export function Areas() {
         <SyncBadge />
         <a href="#/dashboard/bearbeiten">Übersicht bearbeiten</a>
       </div>
-      <p className="muted small areas-hint">Tipp: Eine Kachel gedrückt halten für Schnellaktionen und Favoriten.</p>
+      {!favorites.length && <p className="muted small areas-hint">Gedrückt halten für Schnellaktionen und Favoriten.</p>}
       {menu && (
         <QuickMenu
           item={byPath(menu)}
-          hint={badges[menu] ? `${badges[menu].count} ${badges[menu].text}` : hints[menu]}
-          color={colors[menu] ?? 'var(--accent)'}
+          hint={hintOf(menu)}
+          color={color(menu)}
           actions={quickActions(menu, data)}
           favorite={favorites.includes(menu)}
           inTabs={tabs.includes(menu)}

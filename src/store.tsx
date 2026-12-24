@@ -8,7 +8,7 @@ import { defaultAppearance, defaultFinance, defaultSemester, defaultSettings, de
 import { defaultRingGoals } from './lib/rings';
 import { SCHEMA_VERSION } from './lib/version';
 import { today } from './lib/dates';
-import { migrateSidebar, SIDEBAR_LAYOUT } from './lib/layout';
+import { migrateSidebar, SIDEBAR_LAYOUT, splitLeben } from './lib/layout';
 import { tap } from './lib/haptics';
 import { purgeDeleted, syncTaskCheck } from './lib/notes';
 
@@ -83,8 +83,10 @@ export function normalize(raw: unknown): Data {
     const stored = obj.settings as Partial<Settings>;
     result.settings = { ...base.settings, ...stored, appearance: normalizeAppearance(stored.appearance), rings: { ...defaultRingGoals(), ...(stored.rings ?? {}) }, finance: { ...defaultFinance(), ...(stored.finance ?? {}) }, shoppingFrequent: Array.isArray(stored.shoppingFrequent) ? stored.shoppingFrequent : [], packTemplates: Array.isArray(stored.packTemplates) ? stored.packTemplates : [], semester: { ...defaultSemester(), ...(stored.semester ?? {}) } };
     // Alte Sidebar einmalig auf die neue Ordnung (Life-Organizer) umstellen
-    if ((stored.sidebarLayout ?? 1) < SIDEBAR_LAYOUT) {
-      result.settings.sidebar = Array.isArray(stored.sidebar) && stored.sidebar.length ? migrateSidebar(stored.sidebar) : [];
+    const layout = stored.sidebarLayout ?? 1;
+    if (layout < SIDEBAR_LAYOUT) {
+      const list = Array.isArray(stored.sidebar) && stored.sidebar.length ? stored.sidebar : null;
+      result.settings.sidebar = !list ? [] : layout < 2 ? migrateSidebar(list) : splitLeben(list);
       result.settings.sidebarLayout = SIDEBAR_LAYOUT;
     }
   }

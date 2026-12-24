@@ -22,7 +22,9 @@ import { smokingHint, smokingSettings } from './smoking';
 /** Feste Farbe je Bereich (wie die Kategorien in Apple Health) */
 export const AREA_COLORS: Record<string, string> = {
   Start: '#007AFF',
-  Leben: '#FF9500',
+  Alltag: '#FF9500',
+  Gesundheit: '#00B8A9',
+  Leben: '#AF52DE',
   Geld: '#30B566',
   Studium: '#5856D6',
   Freizeit: '#FF2D55',
@@ -93,7 +95,7 @@ export function areaHints(data: Data, t: DateStr, now: Date, extras: HintExtras 
   const routines = data.routines.filter((r) => r.steps.length);
   if (routines.length) {
     const best = routines.map((r) => ({ r, streak: routineStreak(r, t) })).sort((a, b) => b.streak - a.streak)[0];
-    hints.routinen = best.streak > 1 ? `${best.r.icon} ${best.streak} Tage in Folge` : `${routines.filter((r) => ranToday(r, t)).length} von ${routines.length} heute`;
+    hints.routinen = best.streak > 1 ? `${best.r.name}: ${best.streak} Tage in Folge` : `${routines.filter((r) => ranToday(r, t)).length} von ${routines.length} heute`;
   }
 
   const exam = [...data.exams].filter((e) => e.date >= t).sort((a, b) => a.date.localeCompare(b.date))[0];
@@ -204,35 +206,56 @@ export function areaBadges(data: Data, t: DateStr): Record<string, AreaBadge> {
   return badges;
 }
 
-/** Eine Kennzahl im Tagesüberblick oben auf „Bereiche“ (das Symbol der Seite sagt, wozu) */
-export interface AreaStat {
+/** Ein Eintrag in „Jetzt dran“ oben auf „Bereiche“ */
+export interface NowItem {
   path: string;
-  value: string;
-  label: string;
+  text: string;
 }
 
-/** Bis zu vier Kennzahlen für den Überblick; leere fallen weg */
-export function areaSummary(data: Data, t: DateStr, now: Date): AreaStat[] {
-  const stats: AreaStat[] = [];
-  const open = listTasks(data.tasks).filter((x) => x.status !== 'erledigt');
-  const due = open.filter((x) => x.due !== null && x.due <= t).length;
-  if (open.length) stats.push({ path: 'aufgaben', value: String(due || open.length), label: due ? 'fällig' : 'offen' });
-  const month = monthTotals(data.transactions, t.slice(0, 7));
-  if (month.expenses) {
-    stats.push({ path: 'finanzen', value: `${Math.round(month.expenses).toLocaleString('de-DE')} €`, label: 'ausgegeben' });
+/** Knubbel-Launen, bei denen er in „Jetzt dran“ auftaucht */
+const PET_NEEDS: PetMood[] = ['hunger', 'traurig', 'krank', 'tot'];
+
+/**
+ * Was gerade ansteht – aus Abzeichen und Hinweisen, nach Dringlichkeit:
+ * fällige Aufgaben, Termine heute, Prüfungen in den nächsten 7 Tagen, Lernkarten,
+ * offene Gewohnheiten, Geburtstage in 3 Tagen, ein hungriger Knubbel, Woche planen.
+ */
+export function areaNow(data: Pick<Data, 'exams' | 'people'>, t: DateStr, hints: Record<string, string>, badges: Record<string, AreaBadge>, pet?: PetMood | null, max = 4): NowItem[] {
+  const list: NowItem[] = [];
+  const badge = (path: string) => badges[path] && list.push({ path, text: `${badges[path].count} ${badges[path].text}` });
+  const hint = (path: string, when = true) => when && hints[path] && list.push({ path, text: hints[path] });
+  badge('aufgaben');
+  hint('kalender');
+  const exam = [...data.exams].filter((e) => e.date >= t).sort((a, b) => a.date.localeCompare(b.date))[0];
+  hint('pruefungen', !!exam && daysBetween(t, exam.date) <= 7);
+  badge('lernen');
+  badge('gewohnheiten');
+  hint('menschen', upcomingBirthdays(data.people, t, 3).length > 0);
+  hint('knubbel', !!pet && PET_NEEDS.includes(pet));
+  hint('wochenplan');
+  return list.slice(0, max);
+}
+
+/** Schnellzugriff: erst die Favoriten, dann zuletzt benutzte Seiten, ohne Doppelte, höchstens `max` */
+export function quickAccess(favorites: string[], recent: string[], allowed: (path: string) => boolean, max = 4): { path: string; favorite: boolean }[] {
+  const out: { path: string; favorite: boolean }[] = [];
+  for (const [list, favorite] of [[favorites, true], [recent, false]] as const) {
+    for (const path of list) {
+      if (out.length >= max) return out;
+      if (allowed(path) && !out.some((o) => o.path === path)) out.push({ path, favorite });
+    }
   }
-  const alarm = nextAlarm(data.alarms, now);
-  if (alarm) {
-    const days = daysBetween(t, `${alarm.at.getFullYear()}-${String(alarm.at.getMonth() + 1).padStart(2, '0')}-${String(alarm.at.getDate()).padStart(2, '0')}`);
-    stats.push({ path: 'wecker', value: hhmm(alarm.at), label: days === 0 ? 'heute' : days === 1 ? 'morgen' : alarm.at.toLocaleDateString('de-DE', { weekday: 'long' }) });
-  }
-  const cards = data.cards.filter((c) => isDue(c, t)).length;
-  if (cards) stats.push({ path: 'lernen', value: String(cards), label: cards === 1 ? 'Karte' : 'Karten' });
-  if (data.habits.length) {
-    const done = data.habits.filter((h) => isHabitDone(data.habitLogs, h, t)).length;
-    stats.push({ path: 'gewohnheiten', value: `${done}/${data.habits.length}`, label: 'erledigt' });
-  }
-  return stats.slice(0, 4);
+  return out;
+}
+
+/** Treffer der Suche auf „Bereiche“: Seiten nach Name oder Stand, dazu passende Schnellaktionen */
+export function searchAreas(query: string, items: Pick<NavItem, 'path' | 'label'>[], hints: Record<string, string>, data: Pick<Data, 'routines'>): { pages: string[]; actions: { path: string; action: QuickAction }[] } {
+  const q = query.trim().toLocaleLowerCase('de-DE');
+  if (!q) return { pages: [], actions: [] };
+  const has = (text: string) => text.toLocaleLowerCase('de-DE').includes(q);
+  const pages = items.filter((i) => has(i.label) || has(shortLabel(i.label)) || has(hints[i.path] ?? '')).map((i) => i.path);
+  const actions = items.flatMap((i) => quickActions(i.path, data).filter((a) => has(a.label)).map((action) => ({ path: i.path, action })));
+  return { pages, actions };
 }
 
 /** Kurze Namen unter den Symbolen im Bereiche-Raster (nur für die vorgegebenen langen Namen) */

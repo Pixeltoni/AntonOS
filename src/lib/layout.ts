@@ -122,8 +122,9 @@ export function normalizeWidgets(stored: unknown): WidgetConfig[] {
 export const DEFAULT_SIDEBAR: NavItem[] = (
   [
     ['heute', 'Heute', 'Start'], ['dashboard', 'Übersicht', 'Start'], ['kalender', 'Kalender', 'Start'], ['aufgaben', 'Aufgaben', 'Start'], ['notizen', 'Notizen', 'Start'], ['geteilt', 'Geteilte Listen', 'Start'],
-    ['gewohnheiten', 'Gewohnheiten', 'Leben'], ['routinen', 'Routinen', 'Leben'], ['wecker', 'Wecker', 'Leben'], ['rueckblick', 'Rückblick', 'Leben'], ['tagebuch', 'Tagebuch', 'Leben'], ['wochenplan', 'Woche planen', 'Leben'], ['abend', 'Tag abschließen', 'Leben'], ['ziele', 'Ziele', 'Leben'], ['projekte', 'Projekte', 'Leben'],
-    ['training', 'Training', 'Leben'], ['essen', 'Essen', 'Leben'], ['menschen', 'Menschen', 'Leben'], ['rauchen', 'Rauchen', 'Leben'], ['licht', 'Licht', 'Leben'],
+    ['gewohnheiten', 'Gewohnheiten', 'Alltag'], ['routinen', 'Routinen', 'Alltag'], ['wecker', 'Wecker', 'Alltag'], ['wochenplan', 'Woche planen', 'Alltag'], ['abend', 'Tag abschließen', 'Alltag'], ['tagebuch', 'Tagebuch', 'Alltag'], ['rueckblick', 'Rückblick', 'Alltag'],
+    ['training', 'Training', 'Gesundheit'], ['essen', 'Essen', 'Gesundheit'], ['rauchen', 'Rauchen', 'Gesundheit'],
+    ['ziele', 'Ziele', 'Leben'], ['projekte', 'Projekte', 'Leben'], ['menschen', 'Menschen', 'Leben'], ['licht', 'Licht', 'Leben'],
     ['finanzen', 'Finanzen', 'Geld'], ['einkauf', 'Einkaufsliste', 'Geld'], ['abos', 'Abos & Verträge', 'Geld'], ['sachen', 'Verliehen & Garantien', 'Geld'],
     ['kurse', 'Kurse', 'Studium'], ['lernen', 'Lernkarten', 'Studium'], ['pruefungen', 'Prüfungen', 'Studium'], ['noten', 'Noten', 'Studium'],
     ['fokus', 'Fokus', 'Studium'],
@@ -132,8 +133,34 @@ export const DEFAULT_SIDEBAR: NavItem[] = (
   ] as [string, string, string][]
 ).map(([path, label, group]) => ({ path, label, icon: '', group, hidden: false }));
 
-/** Sidebar-Version: 2 = Life-Organizer-Gruppen mit Linien-Symbolen */
-export const SIDEBAR_LAYOUT = 2;
+/** Sidebar-Version: 2 = Life-Organizer-Gruppen mit Linien-Symbolen, 3 = „Leben“ aufgeteilt in Alltag, Gesundheit und Leben */
+export const SIDEBAR_LAYOUT = 3;
+
+/** Seiten, die mit Version 3 aus „Leben“ in eine eigene Gruppe ziehen */
+const SPLIT_LEBEN: Record<string, string> = {
+  gewohnheiten: 'Alltag', routinen: 'Alltag', wecker: 'Alltag', wochenplan: 'Alltag', abend: 'Alltag', tagebuch: 'Alltag', rueckblick: 'Alltag',
+  training: 'Gesundheit', essen: 'Gesundheit', rauchen: 'Gesundheit',
+};
+
+/**
+ * Version 2 → 3: Seiten, die noch in „Leben“ stehen, ziehen nach „Alltag“ bzw. „Gesundheit“.
+ * Selbst verschobene Seiten, eigene Namen und die Reihenfolge innerhalb der Gruppen bleiben;
+ * danach steht jede Gruppe wieder an einem Stück (dort, wo ihre erste Seite stand).
+ */
+export function splitLeben(stored: NavItem[]): NavItem[] {
+  const moved = stored.map((i) => (i.group === 'Leben' && SPLIT_LEBEN[i.path] ? { ...i, group: SPLIT_LEBEN[i.path] } : i));
+  const order: string[] = [];
+  for (const i of moved) if (!order.includes(i.group)) order.push(i.group);
+  // Neue Gruppen vor „Leben“, Alltag vor Gesundheit
+  const leben = order.indexOf('Leben');
+  const fresh = ['Alltag', 'Gesundheit'].filter((g) => order.includes(g) && !stored.some((i) => i.group === g));
+  if (leben >= 0 && fresh.length) {
+    const rest = order.filter((g) => !fresh.includes(g));
+    rest.splice(rest.indexOf('Leben'), 0, ...fresh);
+    order.splice(0, order.length, ...rest);
+  }
+  return order.flatMap((g) => moved.filter((i) => i.group === g));
+}
 
 /** Namen und Emojis der ersten Sidebar – um eigene Anpassungen davon zu unterscheiden */
 const OLD_SIDEBAR: Record<string, [string, string]> = {

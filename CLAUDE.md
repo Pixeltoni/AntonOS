@@ -15,7 +15,7 @@ Sichtbarer App-Name ist **Daywerk** (Texte, Info.plist, Manifest). Interne Kennu
 ## Aufbau
 - Stack: React 19, TypeScript, Vite, Vitest, lucide-react, Supabase (nur Sync). Kein Router, kein CSS-Framework.
 - `src/App.tsx` – Shell, Sidebar und Hash-Routing (`#/seite/param`, Switch in `Page`); Startseite am Handy `heute`, am PC `dashboard`
-- Handy-Gerüst in `components/shell.tsx`: Tab-Leiste (3 wählbare Tabs in `settings.tabs` + Bereiche + Suche), Plus-Knopf, Wischen zum Schließen von Blättern; Seiten `pages/Today.tsx` (Heute, nach Tageszeit) und `pages/Areas.tsx` (Kacheln). Bereichsfarben, Kachel-Hinweise und Tageszeit in `lib/areas.ts`
+- Handy-Gerüst in `components/shell.tsx`: Tab-Leiste (3 wählbare Tabs in `settings.tabs` + Bereiche + Suche), Plus-Knopf, Wischen zum Schließen von Blättern; Seiten `pages/Today.tsx` (Heute, nach Tageszeit) und `pages/Areas.tsx` (Kacheln). Bereichsfarben, Kachel-Hinweise, „Jetzt dran“ (`areaNow`), Schnellzugriff (`quickAccess`), Suche (`searchAreas`) und Tageszeit in `lib/areas.ts`; Bereiche als Raster oder Liste (`settings.areas.view`). Gruppen seit Sidebar-Version 3: Start, Alltag, Gesundheit, Leben, Geld, Studium, Freizeit (`splitLeben` stellt alte Sidebars um)
 - `src/store.tsx` – zentraler Zustand (`useStore`: `add`, `update`, `remove`, `mutate` …), gespeichert in `localStorage` (`antonos:v1`), `normalize()` für alte/fremde Daten
 - `src/types.ts` – alle Datentypen (`Data` = komplette App-Daten)
 - `src/demo.ts` – Beispieldaten und Standard-Einstellungen

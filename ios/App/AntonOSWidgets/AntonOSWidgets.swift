@@ -59,6 +59,8 @@ struct CountdownProvider: AppIntentTimelineProvider {
 /// Bereich eines Widgets: bestimmt den Farbverlauf (Look „Verlauf“)
 enum WidgetArea {
     case wecker, ringe, kalender, gewohnheit, gruen, lernen, geld, rauchen, haustier
+    /// Gedecktes Tannengrün für das große Widget „Übersicht“ (das helle Grün wirkt auf der Fläche zu grell)
+    case tanne
 
     /// Von oben links nach unten rechts, jeweils in eine Nachbarfarbe
     var colors: [Color] {
@@ -72,6 +74,7 @@ enum WidgetArea {
         case .geld: return [Color(hex: "#FFE65A"), Color(hex: "#FF9C2A")]
         case .rauchen: return [Color(hex: "#4B5BD6"), Color(hex: "#2A2F7A")]
         case .haustier: return [Color(hex: "#2EC4B6"), Color(hex: "#1B8FD1")]
+        case .tanne: return [Color(hex: "#2E6B57"), Color(hex: "#173F3A")]
         }
     }
 

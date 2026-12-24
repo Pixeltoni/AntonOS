@@ -411,7 +411,7 @@ struct UebersichtWidget: Widget {
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSUebersicht", provider: TaktProvider()) { entry in
-            UebersichtView(entry: entry).widgetBackground(.gruen).widgetURL(AppLink.page("heute"))
+            UebersichtView(entry: entry).widgetBackground(.tanne).widgetURL(AppLink.page("heute"))
         }
         .configurationDisplayName("Übersicht")
         .description("Alles Wichtige auf einen Blick: Wecker, Ringe, Gewohnheiten, Geld, was gerade läuft, Termine, Aufgaben und Countdowns.")

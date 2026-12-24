@@ -1173,6 +1173,7 @@ struct NextEventWidget: Widget {
 struct IdeenWidgets: WidgetBundle {
     var body: some Widget {
         CockpitWidget()
+        UebersichtWidget()
         TagesbandWidget()
         JahrWidget()
         SatzWidget()

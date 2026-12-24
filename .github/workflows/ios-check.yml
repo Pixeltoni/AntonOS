@@ -13,7 +13,8 @@ on:
 
 jobs:
   build:
-    runs-on: macos-26
+    # Image mit Xcode 27 (iOS-27-SDK, u. a. extragroße iPhone-Widgets); für öffentliche Repos kostenlos
+    runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -24,6 +25,7 @@ jobs:
           if [ -z "$xcode" ]; then echo "::error::Kein Xcode 26 auf dem Runner gefunden"; ls /Applications; exit 1; fi
           sudo xcode-select -s "$xcode"
           xcodebuild -version
+          swift --version
       - uses: actions/setup-node@v4
         with:
           node-version: 22

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { demoData } from '../demo';
-import { AREA_COLORS, areaBadges, areaColor, areaHints, areaNow, dayPhase, DEFAULT_TABS, greeting, moveNavItem, NEUTRAL_COLOR, normalizeTabs, pageColor, pushRecent, quickAccess, quickActions, RECENT_MAX, searchAreas, shortLabel, storyWeek, todaySections, todayTiles } from './areas';
+import { AREA_COLORS, areaBadges, areaColor, areaHints, areaNow, dayPhase, DEFAULT_TABS, greeting, moveNavItem, NEUTRAL_COLOR, normalizeTabs, pageColor, pushRecent, quickActions, RECENT_MAX, searchAreas, shortLabel, storyWeek, todaySections, todayTiles } from './areas';
 import type { NavItem } from '../types';
 
 describe('Bereichsfarben', () => {
@@ -219,14 +219,7 @@ describe('Kacheln auf Heute', () => {
   });
 });
 
-describe('Schnellzugriff und Suche', () => {
-  it('Favoriten zuerst, dann zuletzt benutzt, ohne Doppelte', () => {
-    const q = quickAccess(['fokus', 'noten'], ['noten', 'training', 'kalender', 'essen', 'musik'], (p) => p !== 'kalender');
-    expect(q).toEqual([
-      { path: 'fokus', favorite: true }, { path: 'noten', favorite: true },
-      { path: 'training', favorite: false }, { path: 'essen', favorite: false },
-    ]);
-  });
+describe('Suche', () => {
   it('findet Seiten nach Name, Kurzname und Stand sowie Schnellaktionen', () => {
     const items = [{ path: 'aufgaben', label: 'Aufgaben' }, { path: 'einkauf', label: 'Einkaufsliste' }, { path: 'menschen', label: 'Menschen' }];
     const r = searchAreas('lea', items, { menschen: 'Lea morgen' }, { routines: [] });

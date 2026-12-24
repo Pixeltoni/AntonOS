@@ -1,23 +1,24 @@
-import { createPortal } from 'react-dom';
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
-import { Check, ChevronDown, ChevronRight, GripVertical, EyeOff, LayoutGrid, List, Pin, Star, Zap } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { ArrowUpFromLine, GripVertical, LayoutGrid, Maximize2, Pencil, Pin, Plus, Search, SlidersHorizontal, Trash2, X, Zap } from 'lucide-react';
 import { useStore } from '../store';
 import type { NavItem } from '../types';
 import { today } from '../lib/dates';
-import { areaBadges, areaColor, areaHints, areaNow, moveNavItem, pushRecent, quickAccess, quickActions, searchAreas, shortLabel, TAB_COUNT, type QuickAction } from '../lib/areas';
-import { nextAlarm } from '../lib/alarm';
+import { areaBadges, areaColor, areaHints, areaNow, areaPeek, moveNavItem, pushRecent, quickActions, searchAreas, shortLabel, TAB_COUNT, todayProgress, todayTiles, type QuickAction } from '../lib/areas';
+import { addHomeApp, addHomeWidget, HOME_WIDGETS, homeSuggestions, mergeHomeItems, moveHomeItem, moveOutOfFolder, normalizeHome, pathsOnHome, removeHomeItem, removePath, renameFolder, resizeWidget, type HomeItem, type HomeLayout, type HomeWidgetKind, type HomeWidgetSize } from '../lib/homescreen';
+import { formatMoney } from '../lib/life';
 import { groupNav } from '../lib/layout';
 import { petMood } from '../lib/pet';
-import { Icon, NavIcon, PAGE_ICONS } from '../components/icons';
+import { onDay } from '../lib/calendar';
+import { NavIcon } from '../components/icons';
 import { useNavItems, useTabs } from '../components/shell';
 import { SidebarEditor } from '../components/navedit';
-import { SyncBadge } from '../components/sync';
 import { openAssistant } from '../components/assistant';
 import { useCalendarEntries } from '../components/calendar';
 import { useFocus } from '../components/focus';
 import { usePetPeek } from '../components/pet';
 import { useToast } from '../components/toast';
 import { PageHeader } from '../components/ui';
+import { Badge, ContextMenu, FolderGlyph, FolderView, Glyph, HomeWidget, type MenuEntry, type WidgetData } from '../components/springboard';
 
 /** Zuletzt geöffnete Seiten – nur auf diesem Gerät */
 const RECENT_KEY = 'antonos:zuletzt';
@@ -44,10 +45,18 @@ export function rememberPage(path: string) {
 
 const tileStyle = (color: string) => ({ ['--tile' as string]: color }) as CSSProperties;
 
+/** Was gerade gedrückt gehalten wird: Eintrag auf dem Homescreen, in einem Ordner oder in der Mediathek */
+type MenuTarget = { rect: DOMRect; item?: HomeItem; path?: string; folderId?: string };
+
+/** Ziehen im Bearbeiten-Modus */
+type Drag = { id: string; x: number; y: number; dx: number; dy: number; over: string | null; mode: 'before' | 'after' | 'merge' | null };
+
+/** Gedrückt halten (Menü) bzw. im Bearbeiten-Modus ziehen */
+const HOLD_MS = 450;
+
 /**
- * Bereiche: oben „Jetzt dran“ (was gerade ansteht), darunter Schnellzugriff
- * (Favoriten, sonst zuletzt benutzt) und je Sidebar-Gruppe eine Ordner-Karte –
- * wahlweise als Symbol-Raster oder als Liste mit dem Stand jeder Seite.
+ * Bereiche als iPhone-Homescreen: Seite 1 frei belegbar (Widgets, Symbole, Ordner),
+ * Seite 2 die Bereiche-Mediathek mit allen Seiten nach Gruppen. Am PC nebeneinander.
  */
 export function Areas() {
   const { data, updateSettings } = useStore();
@@ -57,13 +66,19 @@ export function Areas() {
   const pet = usePetPeek();
   const focus = useFocus();
   const toast = useToast();
+  const [customizing, setCustomizing] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [menu, setMenu] = useState<MenuTarget | null>(null);
+  const [openFolder, setOpenFolder] = useState<string | null>(null);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [pinning, setPinning] = useState<string | null>(null);
-  const [menu, setMenu] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [page, setPage] = useState(0);
+  const [drag, setDrag] = useState<Drag | null>(null);
   const [recent] = useState(readRecent);
-  const timer = useRef<number | undefined>(undefined);
-  const longPress = useRef(false);
+  const pager = useRef<HTMLDivElement>(null);
+  const hold = useRef<{ timer?: number; x: number; y: number; fired: boolean; moved: boolean }>({ x: 0, y: 0, fired: false, moved: false });
   const t = today();
   const now = useMemo(() => new Date(), [data, t]);
   const mood = pet ? petMood(pet, now) : null;
@@ -71,11 +86,36 @@ export function Areas() {
   const badges = useMemo(() => areaBadges(data, t), [data, t]);
   const due = useMemo(() => areaNow(data, t, hints, badges, mood), [data, t, hints, badges, mood]);
   const settings = data.settings.areas ?? {};
-  const favorites = settings.favorites ?? [];
-  const collapsed = settings.collapsed ?? [];
-  const view = settings.view ?? 'raster';
-  const label = (path: string) => items.find((i) => i.path === path)?.label ?? 'Heute';
-  const saveAreas = (patch: { favorites?: string[]; collapsed?: string[]; view?: 'raster' | 'liste' }) => updateSettings({ areas: { ...settings, favorites, collapsed, ...patch } });
+  const home = useMemo(() => normalizeHome(settings.home, items), [settings.home, items]);
+  const onHome = useMemo(() => pathsOnHome(home), [home]);
+  const byPath = useCallback((path: string) => items.find((i) => i.path === path), [items]);
+  const count = (path: string) => badges[path]?.count ?? 0;
+  const hintOf = (path: string) => (badges[path] ? `${badges[path].count} ${badges[path].text}` : hints[path]);
+  const saveHome = (next: HomeLayout) => updateSettings({ areas: { ...settings, home: next } });
+  const groupOf = (path: string) => byPath(path)?.group ?? '';
+
+  const widgetData: WidgetData = useMemo(() => {
+    const budget = todayTiles(data, t).find((x) => x.key === 'budget')!;
+    const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const next = entries
+      .filter((e) => (e.kind === 'event' || e.kind === 'lecture' || e.kind === 'exam') && onDay(e, t) && (!e.time || e.time >= time))
+      .sort((a, b) => (a.time || '').localeCompare(b.time || ''))[0];
+    return {
+      now: due,
+      nav: byPath,
+      budget: { label: budget.label, value: formatMoney(budget.value), hint: budget.hint },
+      nextEvent: next ? { label: next.label, time: next.time || 'ganztägig', when: 'heute' } : null,
+      progress: todayProgress(data, t),
+    };
+  }, [data, t, now, entries, due, byPath]);
+
+  // Bearbeiten beenden, wenn die Seite verlassen wird oder Escape kommt
+  useEffect(() => {
+    if (!editing) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !openFolder && !adding && setEditing(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editing, openFolder, adding]);
 
   const setTab = (slot: number, path: string) => {
     const next = [...tabs];
@@ -85,86 +125,7 @@ export function Areas() {
     updateSettings({ tabs: next });
   };
 
-  // Farbe je Seite: die Farbe ihrer Gruppe (nur für das Symbol)
-  const colors = useMemo(() => {
-    const map: Record<string, string> = {};
-    for (const n of items) map[n.path] = areaColor(n.group);
-    return map;
-  }, [items]);
-  const color = (path: string) => colors[path] ?? 'var(--accent)';
-
-  const visible = items.filter((i) => !i.hidden && i.path !== 'heute' && !tabs.includes(i.path));
-  const groups = groupNav(visible);
-  const byPath = (path: string) => items.find((i) => i.path === path);
-  const hintOf = (path: string) => (badges[path] ? `${badges[path].count} ${badges[path].text}` : hints[path]);
-
-  const startTile = (path: string) => {
-    longPress.current = false;
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      longPress.current = true;
-      navigator.vibrate?.(10);
-      setMenu(path);
-    }, 500);
-  };
-  const press = (path: string) => ({
-    onPointerDown: () => startTile(path),
-    onPointerUp: () => window.clearTimeout(timer.current),
-    onPointerLeave: () => window.clearTimeout(timer.current),
-    onPointerCancel: () => window.clearTimeout(timer.current),
-    onContextMenu: (e: { preventDefault(): void }) => {
-      e.preventDefault();
-      window.clearTimeout(timer.current);
-      setMenu(path);
-    },
-    onClick: (e: { preventDefault(): void }) => {
-      if (longPress.current) {
-        e.preventDefault();
-        longPress.current = false;
-      }
-    },
-  });
-
-  /** Symbol mit Namen darunter (Raster, Schnellzugriff) */
-  const app = (n: NavItem, star = false) => {
-    const badge = badges[n.path];
-    const hint = hintOf(n.path);
-    return (
-      <a key={n.path} href={`#/${n.path}`} className="area-app" style={tileStyle(color(n.path))} aria-label={hint ? `${n.label}, ${hint}` : n.label} title={hint ? `${n.label} · ${hint}` : n.label} {...press(n.path)}>
-        <span className="area-app-icon"><NavIcon item={n} size={24} /></span>
-        {badge && <span className="area-badge" aria-hidden="true">{badge.count > 99 ? '99+' : badge.count}</span>}
-        {star && <Star size={11} className="area-app-star" fill="currentColor" aria-hidden="true" />}
-        <span className="area-app-label">{shortLabel(n.label)}</span>
-      </a>
-    );
-  };
-
-  /** Zeile mit Symbol, Namen und Stand rechts (Liste, Suche) */
-  const row = (n: NavItem) => {
-    const badge = badges[n.path];
-    const hint = hints[n.path];
-    return (
-      <a key={n.path} href={`#/${n.path}`} className="area-row" style={tileStyle(color(n.path))} {...press(n.path)}>
-        <span className="area-row-icon"><NavIcon item={n} size={17} /></span>
-        <span className="area-row-label">{n.label}</span>
-        {badge ? <span className="area-row-badge">{badge.count > 99 ? '99+' : badge.count}</span> : hint && <span className="area-row-hint">{hint}</span>}
-        <ChevronRight size={16} className="area-row-chevron" aria-hidden="true" />
-      </a>
-    );
-  };
-
-  if (editing) return <EditAreas items={items} visible={visible} tabs={tabs} colors={colors} setTab={setTab} onDone={() => setEditing(false)} />;
-
-  const searchable = items.filter((i) => !i.hidden && i.path !== 'bereiche');
-  const found = searchAreas(query, searchable, hints, data);
-  const q = query.trim();
-  const quick = quickAccess(favorites, recent, (p) => visible.some((v) => v.path === p));
-  const alarm = due.length ? null : nextAlarm(data.alarms, now);
-
-  const toggleGroup = (group: string) => saveAreas({ collapsed: collapsed.includes(group) ? collapsed.filter((g) => g !== group) : [...collapsed, group] });
-
   const runAction = (a: QuickAction) => {
-    setMenu(null);
     if ('prefill' in a) openAssistant(a.prefill);
     else if ('href' in a) location.hash = a.href;
     else {
@@ -172,229 +133,445 @@ export function Areas() {
       location.hash = '#/fokus';
     }
   };
-  const toggleFavorite = (path: string) => {
-    const on = favorites.includes(path);
-    saveAreas({ favorites: on ? favorites.filter((p) => p !== path) : [...favorites, path] });
-    toast.show(on ? `${label(path)} aus den Favoriten entfernt` : `${label(path)} zu den Favoriten`);
-    setMenu(null);
-  };
-  const hide = (path: string) => {
-    const before = items;
-    updateSettings({ sidebar: items.map((i) => (i.path === path ? { ...i, hidden: true } : i)) });
-    toast.show(`${label(path)} ausgeblendet`, { label: 'Widerrufen', run: () => updateSettings({ sidebar: before }) });
-    setMenu(null);
-  };
-  const firstResult = () => {
-    if (found.pages[0]) location.hash = `#/${found.pages[0]}`;
-    else if (found.actions[0]) runAction(found.actions[0].action);
+
+  /* ---- Gedrückt halten und Ziehen ---- */
+
+  const cancelHold = () => window.clearTimeout(hold.current.timer);
+
+  const pressProps = (target: () => Omit<MenuTarget, 'rect'>, opts: { dragId?: string } = {}) => ({
+    onPointerDown: (e: ReactPointerEvent<HTMLElement>) => {
+      if (e.button !== 0) return;
+      const el = e.currentTarget;
+      hold.current = { x: e.clientX, y: e.clientY, fired: false, moved: false };
+      cancelHold();
+      if (editing && opts.dragId) {
+        startDrag(opts.dragId, e, el);
+        return;
+      }
+      hold.current.timer = window.setTimeout(() => {
+        hold.current.fired = true;
+        navigator.vibrate?.(10);
+        setMenu({ ...target(), rect: el.getBoundingClientRect() });
+      }, HOLD_MS);
+    },
+    onPointerMove: (e: ReactPointerEvent) => {
+      if (Math.hypot(e.clientX - hold.current.x, e.clientY - hold.current.y) > 8) {
+        hold.current.moved = true;
+        cancelHold();
+      }
+    },
+    onPointerUp: cancelHold,
+    onPointerLeave: cancelHold,
+    // Sonst zieht der Browser den Link selbst (und bricht das Ziehen per Zeiger ab)
+    draggable: false,
+    onDragStart: (e: React.DragEvent) => e.preventDefault(),
+    onPointerCancel: cancelHold,
+    onContextMenu: (e: React.MouseEvent<HTMLElement>) => {
+      e.preventDefault();
+      cancelHold();
+      if (!editing) setMenu({ ...target(), rect: e.currentTarget.getBoundingClientRect() });
+    },
+    onClickCapture: (e: React.MouseEvent) => {
+      // Nach dem Gedrückthalten oder im Bearbeiten-Modus nicht öffnen
+      if (hold.current.fired || editing) {
+        e.preventDefault();
+        e.stopPropagation();
+        hold.current.fired = false;
+      }
+    },
+  });
+
+  const homeRef = useRef(home);
+  homeRef.current = home;
+
+  function startDrag(id: string, e: ReactPointerEvent, el: HTMLElement) {
+    const rect = el.getBoundingClientRect();
+    const start = { x: e.clientX, y: e.clientY };
+    let moved = false;
+    let state: Drag = { id, x: rect.left, y: rect.top, dx: start.x - rect.left, dy: start.y - rect.top, over: null, mode: null };
+    let edge = 0;
+    const scroller = window.setInterval(() => edge && window.scrollBy(0, edge), 16);
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 6) return;
+      if (!moved) navigator.vibrate?.(8);
+      moved = true;
+      ev.preventDefault();
+      edge = ev.clientY < 80 ? -9 : ev.clientY > window.innerHeight - 150 ? 9 : 0;
+      const under = document.elementsFromPoint(ev.clientX, ev.clientY).find((n) => (n as HTMLElement).dataset?.hid && (n as HTMLElement).dataset.hid !== id) as HTMLElement | undefined;
+      let over: string | null = null;
+      let mode: Drag['mode'] = null;
+      if (under) {
+        over = under.dataset.hid!;
+        const r = under.getBoundingClientRect();
+        const kind = under.dataset.kind;
+        const self = homeRef.current.items.find((i) => i.id === id);
+        const inner = Math.abs(ev.clientX - (r.left + r.width / 2)) < r.width * 0.28 && Math.abs(ev.clientY - (r.top + r.width / 2)) < r.width * 0.32;
+        mode = inner && self?.kind === 'app' && (kind === 'app' || kind === 'folder') ? 'merge' : ev.clientX < r.left + r.width / 2 ? 'before' : 'after';
+      }
+      state = { ...state, x: ev.clientX - state.dx, y: ev.clientY - state.dy, over, mode };
+      setDrag(state);
+    };
+    const end = () => {
+      window.clearInterval(scroller);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      setDrag(null);
+      if (!moved) {
+        // Antippen im Bearbeiten-Modus: Ordner öffnen
+        const it = homeRef.current.items.find((i) => i.id === id);
+        if (it?.kind === 'folder') setOpenFolder(it.id);
+        return;
+      }
+      if (!state.over || !state.mode) return;
+      const next = state.mode === 'merge'
+        ? mergeHomeItems(homeRef.current, id, state.over, groupOf)
+        : moveHomeItem(homeRef.current, id, state.over, state.mode);
+      if (next !== homeRef.current) saveHome(next);
+    };
+    window.addEventListener('pointermove', move, { passive: false });
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+  }
+
+  /* ---- Menüs ---- */
+
+  const removeFromHome = (item: HomeItem) => {
+    const before = home;
+    saveHome(removeHomeItem(home, item.id));
+    const what = item.kind === 'app' ? byPath(item.path)?.label ?? 'Seite' : item.kind === 'folder' ? `Ordner „${item.name}“` : `Widget „${HOME_WIDGETS[item.widget].label}“`;
+    toast.show(`${what} vom Homescreen entfernt`, { label: 'Widerrufen', run: () => saveHome(before) });
   };
 
-  return (
-    <div className={`areas areas-${view}`}>
-      <PageHeader
-        title="Bereiche"
-        actions={
-          <>
-            <button className="icon" onClick={() => saveAreas({ view: view === 'raster' ? 'liste' : 'raster' })} aria-label={view === 'raster' ? 'Als Liste zeigen' : 'Als Symbole zeigen'} title={view === 'raster' ? 'Als Liste' : 'Als Symbole'}>
-              {view === 'raster' ? <List size={20} /> : <LayoutGrid size={20} />}
+  const menuFor = (m: MenuTarget): { title: string; hint?: string; lifted: React.ReactNode; peek: ReturnType<typeof areaPeek>; entries: MenuEntry[] } => {
+    const edit: MenuEntry = { label: 'Homescreen bearbeiten', icon: <LayoutGrid size={18} />, run: () => { setPage(0); setEditing(true); }, section: true };
+    if (m.item?.kind === 'widget') {
+      const w = m.item;
+      const info = HOME_WIDGETS[w.widget];
+      const list: MenuEntry[] = [];
+      if (info.sizes.length > 1) list.push({ label: w.size === 's' ? 'Größer machen' : 'Kleiner machen', icon: <Maximize2 size={18} />, run: () => saveHome(resizeWidget(home, w.id)) });
+      list.push({ ...edit, section: list.length > 0 }, { label: 'Widget entfernen', icon: <Trash2 size={18} />, danger: true, section: true, run: () => removeFromHome(w) });
+      return { title: info.label, lifted: <div className="sb-lift-widget">{info.label}</div>, peek: [], entries: list };
+    }
+    if (m.item?.kind === 'folder') {
+      const f = m.item;
+      return {
+        title: f.name,
+        lifted: <FolderGlyph items={f.items.map(byPath).filter((n): n is NavItem => !!n)} />,
+        peek: [],
+        entries: [
+          { label: 'Umbenennen', icon: <Pencil size={18} />, run: () => { setEditing(true); setOpenFolder(f.id); } },
+          edit,
+          { label: 'Ordner entfernen', icon: <Trash2 size={18} />, danger: true, section: true, run: () => removeFromHome(f) },
+        ],
+      };
+    }
+    const path = m.item?.kind === 'app' ? m.item.path : m.path!;
+    const n = byPath(path);
+    const list: MenuEntry[] = quickActions(path, data).map((a) => ({ label: a.label, icon: <Zap size={18} />, run: () => runAction(a) }));
+    if (!tabs.includes(path) && path !== 'einstellungen') list.push({ label: 'An die Tab-Leiste heften', icon: <Pin size={18} />, run: () => setPinning(path), section: list.length > 0 });
+    if (m.folderId) list.push({ label: 'Aus dem Ordner nehmen', icon: <ArrowUpFromLine size={18} />, run: () => saveHome(moveOutOfFolder(home, m.folderId!, path)), section: !list.length });
+    if (!onHome.has(path)) list.push({ label: 'Zum Homescreen', icon: <Plus size={18} />, run: () => { saveHome(addHomeApp(home, path)); toast.show(`${n?.label ?? 'Seite'} liegt jetzt auf dem Homescreen`); } });
+    list.push(edit);
+    if (m.item?.kind === 'app' || m.folderId) list.push({ label: 'Vom Homescreen entfernen', icon: <Trash2 size={18} />, danger: true, section: true, run: () => { const before = home; saveHome(removePath(home, path)); toast.show(`${n?.label ?? 'Seite'} vom Homescreen entfernt – bleibt in der Mediathek`, { label: 'Widerrufen', run: () => saveHome(before) }); } });
+    return {
+      title: n?.label ?? path,
+      hint: hintOf(path),
+      lifted: n ? <span className="sb-lift-app"><Glyph item={n} /><Badge count={count(path)} /></span> : null,
+      peek: areaPeek(path, data, t, entries),
+      entries: list,
+    };
+  };
+
+  if (customizing) return <EditAreas items={items} visible={items.filter((i) => !i.hidden && i.path !== 'heute')} tabs={tabs} setTab={setTab} onDone={() => setCustomizing(false)} />;
+
+  /* ---- Darstellung ---- */
+
+  const appTile = (path: string, opts: { id?: string; folderId?: string; size?: number } = {}) => {
+    const n = byPath(path);
+    if (!n) return null;
+    const hint = hintOf(path);
+    return (
+      <a
+        key={opts.id ?? path}
+        href={`#/${path}`}
+        className="sb-app"
+        data-hid={opts.id}
+        data-kind="app"
+        aria-label={hint ? `${n.label}, ${hint}` : n.label}
+        {...pressProps(() => ({ item: opts.id ? home.items.find((i) => i.id === opts.id) : undefined, path, folderId: opts.folderId }), { dragId: opts.id })}
+      >
+        <span className="sb-icon-wrap">
+          <Glyph item={n} size={opts.size} />
+          <Badge count={count(path)} />
+          {editing && opts.id && <button type="button" className="sb-minus" aria-label={`${n.label} vom Homescreen entfernen`} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.preventDefault(); e.stopPropagation(); removeFromHome(home.items.find((i) => i.id === opts.id)!); }}>−</button>}
+        </span>
+        <span className="sb-label">{shortLabel(n.label)}</span>
+      </a>
+    );
+  };
+
+  const homeTile = (it: HomeItem, i: number) => {
+    const dragging = drag?.id === it.id;
+    const over = drag?.over === it.id ? ` drop-${drag.mode}` : '';
+    const wrap = (node: React.ReactNode, cls: string) => (
+      <div key={it.id} className={`sb-cell ${cls}${dragging ? ' dragging' : ''}${over}`} style={{ ['--d' as string]: i % 3 } as CSSProperties}>{node}</div>
+    );
+    if (it.kind === 'app') return wrap(appTile(it.path, { id: it.id }), 'app');
+    if (it.kind === 'folder') {
+      const inside = it.items.map(byPath).filter((n): n is NavItem => !!n);
+      const total = it.items.reduce((s, p) => s + count(p), 0);
+      return wrap(
+        <button type="button" className="sb-app" data-hid={it.id} data-kind="folder" aria-label={`Ordner ${it.name}`} onClick={() => !editing && setOpenFolder(it.id)} {...pressProps(() => ({ item: it }), { dragId: it.id })}>
+          <span className="sb-icon-wrap">
+            <FolderGlyph items={inside} />
+            <Badge count={total} />
+            {editing && <span className="sb-minus" role="button" aria-label={`Ordner ${it.name} entfernen`} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); removeFromHome(it); }}>−</span>}
+          </span>
+          <span className="sb-label">{it.name}</span>
+        </button>,
+        'app',
+      );
+    }
+    const w = HomeWidget({ kind: it.widget, size: it.size, data: widgetData });
+    return wrap(
+      <a href={w.href} className={`sb-widget ${it.size}${w.dark ? ' dark' : ''}`} data-hid={it.id} data-kind="widget" aria-label={`Widget ${w.label}`} {...pressProps(() => ({ item: it }), { dragId: it.id })}>
+        {w.body}
+        {editing && <span className="sb-minus" role="button" aria-label={`Widget ${w.label} entfernen`} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.preventDefault(); e.stopPropagation(); removeFromHome(it); }}>−</span>}
+      </a>,
+      `widget ${it.size}`,
+    );
+  };
+
+  // Mediathek
+  const library = items.filter((i) => !i.hidden && i.path !== 'bereiche');
+  const allowed = (p: string) => library.some((i) => i.path === p);
+  const badged = Object.keys(badges).filter(allowed);
+  const suggestions = homeSuggestions(now.getHours(), badged, recent, allowed);
+  const recentList = recent.filter((p) => allowed(p) && !suggestions.includes(p)).slice(0, 7);
+  const groups = groupNav(library);
+  const found = searchAreas(query, library, hints, data);
+
+  const libBox = (key: string, title: string, paths: string[], onMore: () => void) => {
+    if (!paths.length) return null;
+    const big = paths.length <= 4 ? paths : paths.slice(0, 3);
+    const rest = paths.length <= 4 ? [] : paths.slice(3);
+    return (
+      <div key={key} className="sb-lib">
+        <div className="sb-lib-box">
+          {big.map((p) => {
+            const n = byPath(p);
+            return n && (
+              <a key={p} href={`#/${p}`} className="sb-lib-app" aria-label={n.label} {...pressProps(() => ({ path: p }))}>
+                <Glyph item={n} size={56} />
+                <Badge count={count(p)} />
+              </a>
+            );
+          })}
+          {rest.length > 0 && (
+            <button type="button" className="sb-lib-more" onClick={onMore} aria-label={`${title}: alle ${paths.length} zeigen`}>
+              {rest.slice(0, 4).map((p) => { const n = byPath(p); return n && <Glyph key={p} item={n} size={25} />; })}
             </button>
-            <button onClick={() => setEditing(true)}>Bearbeiten</button>
-          </>
-        }
-      />
-      <label className="area-search">
-        <Icon icon={PAGE_ICONS.suche} size={17} />
-        <input
-          type="search"
-          placeholder="Seite oder Aktion suchen"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') firstResult();
-            if (e.key === 'Escape') setQuery('');
-          }}
-          aria-label="Seite oder Aktion suchen"
-          enterKeyHint="go"
-        />
-      </label>
+          )}
+        </div>
+        <span className="sb-lib-name">{title}</span>
+      </div>
+    );
+  };
+
+  const goto = (i: number) => {
+    setPage(i);
+    const el = pager.current;
+    if (el) el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' });
+  };
+
+  const folder = openFolder ? home.items.find((i) => i.id === openFolder && i.kind === 'folder') as Extract<HomeItem, { kind: 'folder' }> | undefined : undefined;
+  const group = openGroup ? groups.find((g) => (g.group || 'Mehr') === openGroup) : undefined;
+  const menuData = menu ? menuFor(menu) : null;
+  const dragItem = drag ? home.items.find((i) => i.id === drag.id) : undefined;
+  const label = (path: string) => byPath(path)?.label ?? path;
+
+  return (
+    <div className={`sb${editing ? ' sb-editing' : ''}${drag ? ' sb-dragging' : ''}`}>
+      <div className="sb-wall" aria-hidden="true" />
+      <h1 className="sr-only">Bereiche</h1>
+      {editing && (
+        <div className="sb-editbar">
+          <button type="button" className="sb-pill round" onClick={() => setAdding(true)} aria-label="Widget oder Seite hinzufügen"><Plus size={18} strokeWidth={2.6} /></button>
+          <button type="button" className="sb-pill" onClick={() => { setEditing(false); setCustomizing(true); }}><SlidersHorizontal size={15} />Anpassen</button>
+          <button type="button" className="sb-pill done" onClick={() => setEditing(false)}>Fertig</button>
+        </div>
+      )}
       {pinning && (
-        <div className="pin-bar" role="dialog" aria-label="An die Tab-Leiste heften">
+        <div className="pin-bar sb-pin" role="dialog" aria-label="An die Tab-Leiste heften">
           <span><strong>{label(pinning)}</strong> an die Tab-Leiste heften – statt:</span>
           <div className="row wrap">
-            {tabs.map((p, i) => (
-              <button key={p} onClick={() => { setTab(i, pinning); setPinning(null); }}>{label(p)}</button>
-            ))}
+            {tabs.map((p, i) => <button key={p} onClick={() => { setTab(i, pinning); setPinning(null); }}>{label(p)}</button>)}
             <button className="link-button" onClick={() => setPinning(null)}>Abbrechen</button>
           </div>
         </div>
       )}
-      {q ? (
-        found.pages.length || found.actions.length ? (
-          <>
-            {found.pages.length > 0 && (
-              <section className="area-folder area-list">
-                <div className="area-folder-head"><strong>{found.pages.length === 1 ? '1 Seite' : `${found.pages.length} Seiten`}</strong></div>
-                {found.pages.map((p) => byPath(p)).filter((n): n is NavItem => !!n).map(row)}
-              </section>
-            )}
-            {found.actions.length > 0 && (
-              <section className="area-folder area-list">
-                <div className="area-folder-head"><strong>Aktionen</strong></div>
-                {found.actions.map(({ path, action }) => {
-                  const n = byPath(path);
-                  return (
-                    <button key={`${path}-${action.label}`} type="button" className="area-row" style={tileStyle(color(path))} onClick={() => runAction(action)}>
-                      <span className="area-row-icon"><Zap size={16} /></span>
-                      <span className="area-row-label">{action.label}</span>
-                      <span className="area-row-hint">{n?.label}</span>
-                    </button>
-                  );
-                })}
-              </section>
-            )}
-          </>
-        ) : (
-          <p className="muted areas-empty">Nichts passt zu „{q}“.</p>
-        )
-      ) : (
-        <>
-          <section className="area-now" aria-label="Jetzt dran">
-            <div className="area-now-head">
-              <strong>Jetzt dran</strong>
-              <span>{due.length ? (due.length === 1 ? '1 Sache' : `${due.length} Sachen`) : 'alles im Griff'}</span>
-            </div>
-            {due.length ? (
-              <div className="area-now-list">
-                {due.map((d, i) => {
-                  const n = byPath(d.path);
-                  if (!n) return null;
-                  return (
-                    <a key={d.path} href={`#/${d.path}`} className="area-now-row rise-in" style={{ ...tileStyle(color(d.path)), ['--delay' as string]: `${i * 40}ms` }} {...press(d.path)}>
-                      <span className="area-now-icon"><NavIcon item={n} size={16} /></span>
-                      <span className="area-now-text"><b>{n.label}</b><small>{d.text}</small></span>
-                      <ChevronRight size={16} aria-hidden="true" />
-                    </a>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="area-now-calm">
-                <span className="area-now-check"><Check size={16} strokeWidth={3} /></span>
-                {alarm ? `Nichts Dringendes. Nächster Wecker ${alarm.at.toLocaleDateString('de-DE', { weekday: 'short' })} ${alarm.at.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}.` : 'Nichts Dringendes – genieß den Moment.'}
-              </p>
-            )}
-          </section>
-          {quick.length > 0 && (
-            <section className="area-folder area-quick">
-              <div className="area-folder-head">
-                <strong>Schnellzugriff</strong>
-                <span className="area-count">{quick.some((x) => x.favorite) ? 'Favoriten' : 'zuletzt benutzt'}</span>
-              </div>
-              <div className="area-apps">{quick.map((x) => byPath(x.path)).filter((n): n is NavItem => !!n).map((n) => app(n, favorites.includes(n.path)))}</div>
-            </section>
+      <div
+        ref={pager}
+        className={`sb-pager${editing ? ' locked' : ''}`}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          const p = Math.round(el.scrollLeft / Math.max(1, el.clientWidth));
+          if (p !== page) setPage(p);
+        }}
+      >
+        <section className="sb-page" aria-label="Homescreen">
+          <div className="sb-grid">{home.items.map(homeTile)}</div>
+          {!editing && home.items.length === 0 && <p className="sb-empty">Halte den Hintergrund gedrückt oder tippe auf „Bearbeiten“, um Seiten und Widgets hinzuzufügen.</p>}
+          {!editing && (
+            <button type="button" className="sb-edit-hint" onClick={() => setEditing(true)}>Bearbeiten</button>
           )}
-          {groups.map((g) => {
-            const name = g.group || 'Mehr';
-            const closed = collapsed.includes(name);
-            const open = g.items.reduce((sum, n) => sum + (badges[n.path]?.count ?? 0), 0);
-            return (
-              <section key={name} className={`area-folder${closed ? ' closed' : ''}${view === 'liste' ? ' area-list' : ''}`} style={tileStyle(areaColor(g.group))}>
-                <button type="button" className="area-folder-head" onClick={() => toggleGroup(name)} aria-expanded={!closed}>
-                  <span className="area-folder-dot" aria-hidden="true" />
-                  <strong>{name}</strong>
-                  {closed && open > 0 ? <span className="area-row-badge">{open > 99 ? '99+' : open}</span> : <span className="area-count">{g.items.length}</span>}
-                  <ChevronDown size={16} className="area-chevron" aria-hidden="true" />
-                </button>
-                {view === 'liste' ? !closed && g.items.map(row) : <div className="area-apps">{g.items.map((n) => app(n))}</div>}
-              </section>
-            );
-          })}
-        </>
-      )}
-      <div className="areas-foot">
-        <SyncBadge />
-        <a href="#/dashboard/bearbeiten">Übersicht bearbeiten</a>
+        </section>
+        <section className="sb-page" aria-label="Bereiche-Mediathek">
+          <label className="sb-search">
+            <Search size={17} />
+            <input
+              type="search"
+              placeholder="Bereiche-Mediathek"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  if (found.pages[0]) location.hash = `#/${found.pages[0]}`;
+                  else if (found.actions[0]) runAction(found.actions[0].action);
+                }
+                if (e.key === 'Escape') setQuery('');
+              }}
+              aria-label="Bereiche durchsuchen"
+              enterKeyHint="go"
+            />
+            {query && <button type="button" onClick={() => setQuery('')} aria-label="Suche leeren"><X size={15} /></button>}
+          </label>
+          {query.trim() ? (
+            <div className="sb-results">
+              {found.pages.map((p) => {
+                const n = byPath(p);
+                return n && (
+                  <a key={p} href={`#/${p}`} className="sb-result" {...pressProps(() => ({ path: p }))}>
+                    <Glyph item={n} size={36} />
+                    <span>{n.label}</span>
+                    {hintOf(p) && <small>{hintOf(p)}</small>}
+                  </a>
+                );
+              })}
+              {found.actions.map(({ path, action }) => {
+                const n = byPath(path);
+                return n && (
+                  <button key={`${path}-${action.label}`} type="button" className="sb-result" onClick={() => runAction(action)}>
+                    <span className="sb-result-zap" style={tileStyle('#30B566')}><Zap size={17} /></span>
+                    <span>{action.label}</span>
+                    <small>{n.label}</small>
+                  </button>
+                );
+              })}
+              {!found.pages.length && !found.actions.length && <p className="sb-empty">Nichts passt zu „{query.trim()}“.</p>}
+            </div>
+          ) : (
+            <div className="sb-lib-grid">
+              {libBox('vorschlaege', 'Vorschläge', suggestions, () => undefined)}
+              {libBox('zuletzt', 'Zuletzt benutzt', recentList, () => setOpenGroup('__zuletzt'))}
+              {groups.map((g) => libBox(g.group || 'Mehr', g.group || 'Mehr', g.items.map((n) => n.path), () => setOpenGroup(g.group || 'Mehr')))}
+            </div>
+          )}
+        </section>
       </div>
-      {!favorites.length && <p className="muted small areas-hint">Gedrückt halten für Schnellaktionen und Favoriten.</p>}
-      {menu && (
-        <QuickMenu
-          item={byPath(menu)}
-          hint={hintOf(menu)}
-          color={color(menu)}
-          actions={quickActions(menu, data)}
-          favorite={favorites.includes(menu)}
-          inTabs={tabs.includes(menu)}
-          onAction={runAction}
-          onFavorite={() => toggleFavorite(menu)}
-          onPin={() => { setPinning(menu); setMenu(null); }}
-          onHide={() => hide(menu)}
-          onClose={() => setMenu(null)}
+      <div className="sb-dots" role="tablist" aria-label="Seiten">
+        {['Homescreen', 'Mediathek'].map((name, i) => (
+          <button key={name} type="button" role="tab" aria-selected={page === i} aria-label={name} className={page === i ? 'on' : ''} onClick={() => goto(i)} />
+        ))}
+      </div>
+
+      {drag && dragItem && (
+        <div className="sb-ghost" style={{ left: drag.x, top: drag.y }} aria-hidden="true">
+          {dragItem.kind === 'app' && byPath(dragItem.path) && <Glyph item={byPath(dragItem.path)!} />}
+          {dragItem.kind === 'folder' && <FolderGlyph items={dragItem.items.map(byPath).filter((n): n is NavItem => !!n)} />}
+          {dragItem.kind === 'widget' && <div className={`sb-ghost-widget ${dragItem.size}`}>{HOME_WIDGETS[dragItem.widget].label}</div>}
+        </div>
+      )}
+
+      {folder && (
+        <FolderView name={folder.name} editing={editing} onRename={(name) => saveHome(renameFolder(home, folder.id, name))} onClose={() => setOpenFolder(null)}>
+          {folder.items.map((p) => (
+            <div key={p} className="sb-folder-cell">
+              {appTile(p, { folderId: folder.id })}
+              {editing && <button type="button" className="sb-minus" aria-label={`${label(p)} aus dem Ordner nehmen`} onClick={() => saveHome(moveOutOfFolder(home, folder.id, p))}>−</button>}
+            </div>
+          ))}
+        </FolderView>
+      )}
+      {openGroup && (
+        <FolderView name={openGroup === '__zuletzt' ? 'Zuletzt benutzt' : openGroup} editing={false} onClose={() => setOpenGroup(null)}>
+          {(openGroup === '__zuletzt' ? recentList : group?.items.map((n) => n.path) ?? []).map((p) => <div key={p} className="sb-folder-cell">{appTile(p)}</div>)}
+        </FolderView>
+      )}
+      {menu && menuData && (
+        <ContextMenu rect={menu.rect} lifted={menuData.lifted} title={menuData.title} hint={menuData.hint} peek={menuData.peek} entries={menuData.entries} onClose={() => setMenu(null)} />
+      )}
+      {adding && (
+        <AddSheet
+          missing={library.filter((n) => !onHome.has(n.path) && n.path !== 'heute')}
+          onWidget={(kind, size) => { saveHome(addHomeWidget(home, kind, size)); setAdding(false); }}
+          onApp={(path) => { saveHome(addHomeApp(home, path)); toast.show(`${label(path)} hinzugefügt`); }}
+          onClose={() => setAdding(false)}
         />
       )}
     </div>
   );
 }
 
-/** Blatt mit Schnellaktionen beim Gedrückthalten einer Kachel */
-function QuickMenu(props: {
-  item: NavItem | undefined;
-  hint?: string;
-  color: string;
-  actions: QuickAction[];
-  favorite: boolean;
-  inTabs: boolean;
-  onAction: (a: QuickAction) => void;
-  onFavorite: () => void;
-  onPin: () => void;
-  onHide: () => void;
+/** Blatt „Hinzufügen“: Widgets in ihren Größen und Seiten, die noch nicht auf dem Homescreen liegen */
+function AddSheet({ missing, onWidget, onApp, onClose }: {
+  missing: NavItem[];
+  onWidget: (kind: HomeWidgetKind, size: HomeWidgetSize) => void;
+  onApp: (path: string) => void;
   onClose: () => void;
 }) {
-  const { item, onClose } = props;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
-  if (!item) return null;
-  return createPortal(
+  const kinds = Object.keys(HOME_WIDGETS) as HomeWidgetKind[];
+  return (
     <div className="modal-backdrop sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal sheet area-menu" role="dialog" aria-modal="true" aria-label={`Schnellaktionen für ${item.label}`}>
-        <div className="area-menu-head">
-          <span style={tileStyle(props.color)}><NavIcon item={item} size={18} /></span>
-          <div className="area-menu-title">
-            <strong>{item.label}</strong>
-            {props.hint && <small>{props.hint}</small>}
-          </div>
-          <a href={`#/${item.path}`} className="link-button" onClick={onClose}>Öffnen</a>
+      <div className="modal sheet sb-add" role="dialog" aria-modal="true" aria-label="Hinzufügen">
+        <div className="sb-add-head"><h2>Hinzufügen</h2><button type="button" className="icon" onClick={onClose} aria-label="Schließen"><X size={18} /></button></div>
+        <h3>Widgets</h3>
+        <div className="sb-add-widgets">
+          {kinds.flatMap((k) => HOME_WIDGETS[k].sizes.map((s) => (
+            <button key={`${k}-${s}`} type="button" className={`sb-add-widget ${s}${k === 'jetzt' ? ' dark' : ''}`} onClick={() => onWidget(k, s)}>
+              <b>{HOME_WIDGETS[k].label}</b>
+              <small>{s === 's' ? 'Klein' : 'Mittel'}</small>
+            </button>
+          )))}
         </div>
-        {props.actions.length > 0 && (
-          <div className="area-menu-list">
-            {props.actions.map((a) => (
-              <button key={a.label} type="button" onClick={() => props.onAction(a)}><Zap size={17} aria-hidden="true" />{a.label}</button>
+        <h3>Seiten</h3>
+        {missing.length ? (
+          <div className="sb-add-apps">
+            {missing.map((n) => (
+              <button key={n.path} type="button" onClick={() => onApp(n.path)}>
+                <Glyph item={n} size={34} />
+                <span>{n.label}</span>
+                <Plus size={18} />
+              </button>
             ))}
           </div>
-        )}
-        <div className="area-menu-list">
-          <button type="button" onClick={props.onFavorite}>
-            <Star size={17} fill={props.favorite ? 'currentColor' : 'none'} aria-hidden="true" />
-            {props.favorite ? 'Aus Favoriten entfernen' : 'Zu Favoriten'}
-          </button>
-          {!props.inTabs && <button type="button" onClick={props.onPin}><Pin size={17} aria-hidden="true" />An die Tab-Leiste heften</button>}
-          {item.path !== 'einstellungen' && <button type="button" className="danger" onClick={props.onHide}><EyeOff size={17} aria-hidden="true" />Ausblenden</button>}
-        </div>
-        <button type="button" className="area-menu-cancel" onClick={onClose}>Abbrechen</button>
+        ) : <p className="muted small">Alle Seiten liegen schon auf dem Homescreen.</p>}
       </div>
-    </div>,
-    document.body,
+    </div>
   );
 }
 
 /** Bearbeiten: Tabs wählen, Kacheln per Ziehen sortieren, darunter Namen, Symbole und Ausblenden */
-function EditAreas({ items, visible, tabs, colors, setTab, onDone }: {
+function EditAreas({ items, visible, tabs, setTab, onDone }: {
   items: NavItem[];
   visible: NavItem[];
   tabs: string[];
-  colors: Record<string, string>;
   setTab: (slot: number, path: string) => void;
   onDone: () => void;
 }) {
@@ -481,7 +658,7 @@ function EditAreas({ items, visible, tabs, colors, setTab, onDone }: {
             <h2 className="area-label">{g.group || 'Mehr'}</h2>
             <div className="area-tiles" data-drop={g.group}>
               {g.items.map((n) => (
-                <div key={n.path} data-tile={n.path} className={`area-tile${dragging === n.path ? ' dragging' : ''}`} style={tileStyle(colors[n.path] ?? 'var(--accent)')}>
+                <div key={n.path} data-tile={n.path} className={`area-tile${dragging === n.path ? ' dragging' : ''}`} style={tileStyle(areaColor(n.group))}>
                   <span className="area-tile-icon"><NavIcon item={n} size={20} /></span>
                   <button type="button" className="area-grip" onPointerDown={startDrag(n.path)} aria-label={`${n.label} verschieben`}><GripVertical size={18} /></button>
                   <strong>{n.label}</strong>

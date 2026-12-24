@@ -7,6 +7,8 @@ import { ImageInput } from '../components/widgets';
 import { AppearanceEditor } from '../components/appearance';
 import { CloudPanel, useSync } from '../components/sync';
 import { TimeMachinePanel } from '../components/timemachine';
+import { ClaudePanel } from '../components/claude';
+import { Plug } from 'lucide-react';
 import { AppPanel } from '../components/pwa';
 import { PageHeader, Panel } from '../components/ui';
 import { HealthPanel, LockPanel, PlacesPanel, SiriPanel } from '../components/iphone';
@@ -77,6 +79,9 @@ export function Settings() {
       </>)}
       <Panel title="☁️ Synchronisierung">
         <CloudPanel />
+      </Panel>
+      <Panel icon={Plug} title="Mit Claude verbinden">
+        <ClaudePanel />
       </Panel>
       <Panel title="⏳ Zeitmaschine">
         <TimeMachinePanel />

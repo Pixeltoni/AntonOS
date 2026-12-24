@@ -4453,3 +4453,7 @@ body:has(.sb) .nav-compact { display: none; }
   .sb-dots { display: none; }
 }
 .sb a, .sb button { -webkit-touch-callout: none; }
+/* Mit Claude verbinden (components/claude.tsx) */
+.claude-steps { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; }
+.claude-url { flex: 1; min-width: 0; }
+.nowrap { white-space: nowrap; }

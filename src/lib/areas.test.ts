@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { demoData } from '../demo';
-import { AREA_COLORS, areaBadges, areaColor, areaHints, areaSummary, dayPhase, DEFAULT_TABS, greeting, moveNavItem, NEUTRAL_COLOR, normalizeTabs, pageColor, pushRecent, quickActions, RECENT_MAX, shortLabel, storyWeek, todaySections, todayTiles } from './areas';
+import { AREA_COLORS, areaBadges, areaColor, areaHints, areaNow, dayPhase, DEFAULT_TABS, greeting, moveNavItem, NEUTRAL_COLOR, normalizeTabs, pageColor, pushRecent, quickAccess, quickActions, RECENT_MAX, searchAreas, shortLabel, storyWeek, todaySections, todayTiles } from './areas';
 import type { NavItem } from '../types';
 
 describe('Bereichsfarben', () => {
@@ -57,7 +57,7 @@ describe('Hinweise auf den Kacheln', () => {
     const d = demoData();
     const runs = ['2026-11-01', '2026-11-02', '2026-11-03'].map((date) => ({ date, minutes: 20, done: 4, skipped: 0 }));
     d.routines = [{ id: 'r', name: 'Morgen', icon: '🌅', color: '#FF9500', steps: [{ id: 's', title: 'Wasser', icon: '💧', minutes: 1 }], runs }];
-    expect(areaHints(d, '2026-11-03', new Date(2026, 10, 3, 9)).routinen).toBe('🌅 3 Tage in Folge');
+    expect(areaHints(d, '2026-11-03', new Date(2026, 10, 3, 9)).routinen).toBe('Morgen: 3 Tage in Folge');
     d.routines[0].runs = [];
     expect(areaHints(d, '2026-11-03', new Date(2026, 10, 3, 9)).routinen).toBe('0 von 1 heute');
   });
@@ -125,11 +125,22 @@ describe('Abzeichen, Wichtiges und Überblick', () => {
     expect(b.einkauf.count).toBe(1);
     expect(b.lernen).toBeUndefined();
   });
-  it('Überblick höchstens vier Kennzahlen, Aufgaben vorne', () => {
-    const s = areaSummary(demoData(), t, now);
-    expect(s.length).toBeLessThanOrEqual(4);
+  it('„Jetzt dran“: fällige Aufgaben vorne, höchstens vier, Knubbel nur bei Hunger', () => {
     const d = base();
-    expect(areaSummary(d, t, now)[0]).toEqual({ path: 'aufgaben', value: '1', label: 'fällig' });
+    const now1 = areaNow(d, t, areaHints(d, t, now), areaBadges(d, t), 'froh');
+    expect(now1[0]).toEqual({ path: 'aufgaben', text: '1 fällig' });
+    expect(now1.some((n) => n.path === 'knubbel')).toBe(false);
+    expect(now1.length).toBeLessThanOrEqual(4);
+    const hungry = areaNow(d, t, { knubbel: 'hat Hunger' }, {}, 'hunger');
+    expect(hungry).toEqual([{ path: 'knubbel', text: 'hat Hunger' }]);
+    expect(areaNow(d, t, {}, {}, null)).toEqual([]);
+  });
+  it('„Jetzt dran“: Prüfung nur in den nächsten sieben Tagen', () => {
+    const d = base();
+    d.exams = [{ id: 'e', courseId: null, title: 'Mathe', date: '2026-11-20', time: '', location: '' } as (typeof d.exams)[number]];
+    expect(areaNow(d, t, { pruefungen: 'Mathe in 10 Tagen' }, {}).length).toBe(0);
+    d.exams[0].date = '2026-11-07';
+    expect(areaNow(d, t, { pruefungen: 'Mathe in 3 Tagen' }, {})).toEqual([{ path: 'pruefungen', text: 'Mathe in 3 Tagen' }]);
   });
   it('Fokus und Noten bekommen Hinweise', () => {
     const d = base();
@@ -205,5 +216,23 @@ describe('Kacheln auf Heute', () => {
     const d = demoData();
     d.settings.finance = { budget: 0, categoryBudgets: [], balanceCorrections: [] };
     expect(todayTiles(d, '2026-11-10')[1].label).toBe('Saldo im Monat');
+  });
+});
+
+describe('Schnellzugriff und Suche', () => {
+  it('Favoriten zuerst, dann zuletzt benutzt, ohne Doppelte', () => {
+    const q = quickAccess(['fokus', 'noten'], ['noten', 'training', 'kalender', 'essen', 'musik'], (p) => p !== 'kalender');
+    expect(q).toEqual([
+      { path: 'fokus', favorite: true }, { path: 'noten', favorite: true },
+      { path: 'training', favorite: false }, { path: 'essen', favorite: false },
+    ]);
+  });
+  it('findet Seiten nach Name, Kurzname und Stand sowie Schnellaktionen', () => {
+    const items = [{ path: 'aufgaben', label: 'Aufgaben' }, { path: 'einkauf', label: 'Einkaufsliste' }, { path: 'menschen', label: 'Menschen' }];
+    const r = searchAreas('lea', items, { menschen: 'Lea morgen' }, { routines: [] });
+    expect(r.pages).toEqual(['menschen']);
+    const a = searchAreas('neue', items, {}, { routines: [] });
+    expect(a.actions.map((x) => x.action.label)).toEqual(['Neue Aufgabe']);
+    expect(searchAreas('  ', items, {}, { routines: [] })).toEqual({ pages: [], actions: [] });
   });
 });

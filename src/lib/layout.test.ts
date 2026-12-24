@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { NavItem, WidgetConfig } from '../types';
-import { DEFAULT_DASHBOARD, DEFAULT_SIDEBAR, groupNav, mergeWithDefaults, migrateSidebar, moveItem, moveTo, normalizeWidgets, stackOrder } from './layout';
+import { DEFAULT_DASHBOARD, DEFAULT_SIDEBAR, groupNav, mergeWithDefaults, migrateSidebar, moveItem, splitLeben, moveTo, normalizeWidgets, stackOrder } from './layout';
 import { base64url, codeChallenge, parseBody, randomString } from './spotify';
 
 describe('Dashboard-Layout', () => {
@@ -137,6 +137,14 @@ describe('Sidebar Life-Organizer', () => {
     expect(by('dashboard')).toMatchObject({ label: 'Übersicht', icon: '', group: 'Start' });
     expect(by('kurse')).toMatchObject({ label: 'Meine Kurse', icon: '', group: 'Studium' });
     expect(by('alben')).toMatchObject({ icon: '🌈', hidden: true, group: 'Freizeit' });
+    expect(new Set(groupNav(m).map((g) => g.group)).size).toBe(groupNav(m).length);
+  });
+
+  it('teilt „Leben“ in Alltag, Gesundheit und Leben, selbst Verschobenes bleibt', () => {
+    const n = (path: string, group: string): NavItem => ({ path, label: path, icon: '', group, hidden: false });
+    const old = [n('heute', 'Start'), n('gewohnheiten', 'Leben'), n('ziele', 'Leben'), n('training', 'Leben'), n('wecker', 'Leben'), n('essen', 'Start'), n('finanzen', 'Geld')];
+    const m = splitLeben(old);
+    expect(m.map((x) => `${x.group}:${x.path}`)).toEqual(['Start:heute', 'Start:essen', 'Alltag:gewohnheiten', 'Alltag:wecker', 'Gesundheit:training', 'Leben:ziele', 'Geld:finanzen']);
     expect(new Set(groupNav(m).map((g) => g.group)).size).toBe(groupNav(m).length);
   });
 });

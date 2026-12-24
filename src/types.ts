@@ -1092,6 +1092,8 @@ export interface LightGroup {
 export interface AreaSettings {
   favorites?: string[];
   collapsed?: string[];
+  /** Darstellung der Bereiche: Symbole im Raster (Standard) oder Liste mit Stand je Seite */
+  view?: 'raster' | 'liste';
 }
 
 /** Notenziel fürs ganze Studium */

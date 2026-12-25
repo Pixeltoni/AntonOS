@@ -13,9 +13,9 @@ on:
 
 jobs:
   build:
-    # Bewusst noch Xcode 26: Mit dem iOS-27-SDK startet eine App ohne UIScene-Lebenszyklus nicht mehr
-    # (Absturz beim Öffnen, Build 82). Erst auf xcode-27 wechseln, wenn AppDelegate/Info.plist Szenen nutzen.
-    runs-on: macos-26
+    # Xcode 27 (iOS-27-SDK, u. a. 4×6-Widgets am iPhone); kostenlos, weil das Repo öffentlich ist.
+    # Setzt den Szenen-Lebenszyklus voraus (SceneDelegate.swift), sonst startet die App nicht (Build 82).
+    runs-on: xcode-27
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4

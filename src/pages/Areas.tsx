@@ -3,6 +3,7 @@ import { ArrowUpFromLine, GripVertical, LayoutGrid, Maximize2, Pencil, Pin, Plus
 import { useStore } from '../store';
 import type { NavItem } from '../types';
 import { today } from '../lib/dates';
+import { bump } from '../lib/haptics';
 import { areaBadges, areaColor, areaHints, areaNow, areaPeek, moveNavItem, pushRecent, quickActions, searchAreas, shortLabel, TAB_COUNT, todayProgress, todayTiles, type QuickAction } from '../lib/areas';
 import { addHomeApp, addHomeWidget, HOME_WIDGETS, homeSuggestions, mergeHomeItems, moveHomeItem, moveOutOfFolder, normalizeHome, pathsOnHome, removeHomeItem, removePath, renameFolder, resizeWidget, type HomeItem, type HomeLayout, type HomeWidgetKind, type HomeWidgetSize } from '../lib/homescreen';
 import { formatMoney } from '../lib/life';
@@ -53,6 +54,8 @@ type Drag = { id: string; x: number; y: number; dx: number; dy: number; over: st
 
 /** Gedrückt halten (Menü) bzw. im Bearbeiten-Modus ziehen */
 const HOLD_MS = 450;
+/** Im Bearbeiten-Modus geht die Kachel erst nach kurzem Halten mit dem Finger mit – vorher scrollt die Seite */
+const DRAG_HOLD_MS = 160;
 
 /**
  * Bereiche als iPhone-Homescreen: Seite 1 frei belegbar (Widgets, Symbole, Ordner),
@@ -172,6 +175,8 @@ export function Areas() {
       if (!editing) setMenu({ ...target(), rect: e.currentTarget.getBoundingClientRect() });
     },
     onClickCapture: (e: React.MouseEvent) => {
+      // „−“ sitzt auf der Kachel und muss seinen Klick selbst bekommen
+      if (editing && (e.target as HTMLElement).closest('.sb-minus')) return;
       // Nach dem Gedrückthalten oder im Bearbeiten-Modus nicht öffnen
       if (hold.current.fired || editing) {
         e.preventDefault();
@@ -181,6 +186,22 @@ export function Areas() {
     },
   });
 
+  /** Eine Kachel hängt gerade am Finger */
+  const lifted = useRef(false);
+  // Solange eine Kachel mitgeht, darf die Seite nicht scrollen. Schon vorher angemeldet, sonst ignoriert iOS es.
+  useEffect(() => {
+    if (!editing) return;
+    const block = (e: TouchEvent) => {
+      if (lifted.current && e.cancelable) e.preventDefault();
+    };
+    window.addEventListener('touchmove', block, { passive: false });
+    return () => window.removeEventListener('touchmove', block);
+  }, [editing]);
+
+  // Wie auf dem iPhone: Tippen auf die freie Fläche beendet das Bearbeiten (nicht das Loslassen nach dem Ziehen)
+  const onBackground = useRef(false);
+  const isBackground = (e: { target: EventTarget }) => !(e.target as HTMLElement).closest('.sb-cell');
+
   const homeRef = useRef(home);
   homeRef.current = home;
 
@@ -188,12 +209,25 @@ export function Areas() {
     const rect = el.getBoundingClientRect();
     const start = { x: e.clientX, y: e.clientY };
     let moved = false;
+    // Die Maus zieht sofort, der Finger erst nach kurzem Halten
+    lifted.current = e.pointerType === 'mouse';
+    const lift = window.setTimeout(() => {
+      if (lifted.current) return;
+      lifted.current = true;
+      bump();
+      setDrag(state);
+    }, DRAG_HOLD_MS);
     let state: Drag = { id, x: rect.left, y: rect.top, dx: start.x - rect.left, dy: start.y - rect.top, over: null, mode: null };
     let edge = 0;
     const scroller = window.setInterval(() => edge && window.scrollBy(0, edge), 16);
     const move = (ev: PointerEvent) => {
-      if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 6) return;
-      if (!moved) navigator.vibrate?.(8);
+      const way = Math.hypot(ev.clientX - start.x, ev.clientY - start.y);
+      if (!lifted.current) {
+        // Vor dem Anheben bewegt: das ist Scrollen
+        if (way > 8) stop();
+        return;
+      }
+      if (!moved && way < 6) return;
       moved = true;
       ev.preventDefault();
       edge = ev.clientY < 80 ? -9 : ev.clientY > window.innerHeight - 150 ? 9 : 0;
@@ -211,12 +245,17 @@ export function Areas() {
       state = { ...state, x: ev.clientX - state.dx, y: ev.clientY - state.dy, over, mode };
       setDrag(state);
     };
-    const end = () => {
+    const stop = () => {
+      window.clearTimeout(lift);
       window.clearInterval(scroller);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', end);
-      window.removeEventListener('pointercancel', end);
+      window.removeEventListener('pointercancel', stop);
+      lifted.current = false;
       setDrag(null);
+    };
+    const end = () => {
+      stop();
       if (!moved) {
         // Antippen im Bearbeiten-Modus: Ordner öffnen
         const it = homeRef.current.items.find((i) => i.id === id);
@@ -231,7 +270,7 @@ export function Areas() {
     };
     window.addEventListener('pointermove', move, { passive: false });
     window.addEventListener('pointerup', end);
-    window.addEventListener('pointercancel', end);
+    window.addEventListener('pointercancel', stop);
   }
 
   /* ---- Menüs ---- */
@@ -420,7 +459,12 @@ export function Areas() {
           if (p !== page) setPage(p);
         }}
       >
-        <section className="sb-page" aria-label="Homescreen">
+        <section
+          className="sb-page"
+          aria-label="Homescreen"
+          onPointerDown={(e) => { onBackground.current = editing && isBackground(e); }}
+          onClick={(e) => { if (editing && onBackground.current && isBackground(e)) setEditing(false); }}
+        >
           <div className="sb-grid">{home.items.map(homeTile)}</div>
           {!editing && home.items.length === 0 && <p className="sb-empty">Halte den Hintergrund gedrückt oder tippe auf „Bearbeiten“, um Seiten und Widgets hinzuzufügen.</p>}
           {!editing && (

@@ -32,6 +32,15 @@
 		<string>AntonTierHunger.otf</string>
 		<string>AntonTierKrank.otf</string>
 		<string>AntonTierTot.otf</string>
+		<string>AntonTierSperrNormal.otf</string>
+		<string>AntonTierSperrFroh.otf</string>
+		<string>AntonTierSperrParty.otf</string>
+		<string>AntonTierSperrTraurig.otf</string>
+		<string>AntonTierSperrSchlaf.otf</string>
+		<string>AntonTierSperrEssen.otf</string>
+		<string>AntonTierSperrHunger.otf</string>
+		<string>AntonTierSperrKrank.otf</string>
+		<string>AntonTierSperrTot.otf</string>
 	</array>
 	<key>NSExtension</key>
 	<dict>

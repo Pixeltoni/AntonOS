@@ -62,6 +62,24 @@ enum TierLaune: String {
         }
     }
 
+    /// Schrift für den Sperrbildschirm: fast quadratisch, Knubbel groß in der Mitte
+    var sperrFont: String { font.replacingOccurrences(of: "AntonTier", with: "AntonTierSperr") }
+
+    /// Kurzform für den Sperrbildschirm
+    var kurz: String {
+        switch self {
+        case .essen: "Mampft"
+        case .party: "Satt!"
+        case .froh: "Gut drauf"
+        case .normal: "Bummelt"
+        case .hunger: "Hunger"
+        case .traurig: "Sehr hungrig"
+        case .krank: "Krank"
+        case .tot: "Gestorben"
+        case .schlaf: "Schläft"
+        }
+    }
+
     var text: String {
         switch self {
         case .essen: "Mampf, mampf!"
@@ -166,12 +184,6 @@ struct HaustierEntry: TimelineEntry {
         let days = hours / 24
         return days == 1 ? "1 Tag" : "\(days) Tage"
     }
-
-    var ageShort: String {
-        let end = laune == .tot ? death : date
-        let hours = max(0, Int(end.timeIntervalSince(born) / 3600))
-        return hours < 24 ? "\(hours)h" : "\(hours / 24)T"
-    }
 }
 
 struct HaustierProvider: TimelineProvider {
@@ -261,28 +273,51 @@ struct HaustierView: View {
     var body: some View {
         let laune = entry.laune
         let dead = laune == .tot
-        let bild = SekundenBild(font: laune.font, date: entry.date,
-                                color: family == .accessoryRectangular ? .primary : laune.color,
-                                label: laune.text)
+        let bild = SekundenBild(font: laune.font, date: entry.date, color: laune.color, label: laune.text)
+        let sperrBild = SekundenBild(font: laune.sperrFont, date: entry.date, label: laune.text, ratio: 1.1)
+            .aspectRatio(1.1, contentMode: .fit)
         switch family {
         case .accessoryRectangular:
-            HStack(spacing: 2) {
-                bild
-                VStack(spacing: 2) {
-                    PetButton(dead: dead, compact: true).buttonStyle(.plain)
+            // Sperrbildschirm: Knubbel groß links, rechts Laune, Sattheit bzw. Countdown, Alter und Knopf
+            HStack(spacing: 6) {
+                sperrBild
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(laune.kurz)
+                        .font(.headline)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .widgetAccentable()
                     if laune == .krank {
-                        Image(systemName: "cross.case.fill").font(.system(size: 9))
-                        DeathCountdown(entry: entry, prefix: false).font(.system(size: 9, weight: .semibold))
-                    } else {
-                        Text(entry.ageShort).font(.system(size: 10, weight: .semibold))
-                        if !dead {
-                            Gauge(value: entry.fullness) { EmptyView() }
-                                .gaugeStyle(.accessoryLinearCapacity)
-                        }
+                        DeathCountdown(entry: entry, prefix: false)
+                            .font(.caption.weight(.semibold))
+                    } else if !dead {
+                        Gauge(value: entry.fullness) { EmptyView() }
+                            .gaugeStyle(.accessoryLinearCapacity)
+                    }
+                    HStack(spacing: 4) {
+                        Text(dead ? "\(entry.ageText) alt" : entry.ageText)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                        Spacer(minLength: 0)
+                        PetButton(dead: dead, compact: true).buttonStyle(.plain)
                     }
                 }
-                .frame(width: 40)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+        case .accessoryCircular:
+            // Rund: Ring zeigt, wie satt er ist; Antippen öffnet Knubbel in der App
+            ZStack {
+                if dead {
+                    AccessoryWidgetBackground()
+                } else {
+                    Gauge(value: entry.fullness) { EmptyView() }
+                        .gaugeStyle(.accessoryCircularCapacity)
+                }
+                sperrBild.padding(dead ? 7 : 11)
+            }
+            .widgetURL(AppLink.page("knubbel"))
         case .systemSmall:
             VStack(spacing: 3) {
                 bild
@@ -329,6 +364,6 @@ struct HaustierWidget: Widget {
         }
         .configurationDisplayName("Haustier")
         .description("Knubbel, dein Tamagotchi. Füttere ihn direkt im Widget, sonst wird er hungrig, krank und stirbt.")
-        .supportedFamilies([.accessoryRectangular, .systemSmall, .systemMedium])
+        .supportedFamilies([.accessoryRectangular, .accessoryCircular, .systemSmall, .systemMedium])
     }
 }

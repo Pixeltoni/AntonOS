@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { bump } from '../lib/haptics';
 import { createPortal } from 'react-dom';
 import { useStore } from '../store';
@@ -17,6 +17,9 @@ import { parseEventQuickAdd } from '../lib/quickadd';
 import { ageOn, birthdayIn } from '../lib/people';
 import { defaultStudy, planStudy } from '../lib/studyplan';
 import { deleteEvent, feedIdFor, ownCopy } from '../lib/ioscal';
+import { useDelete } from './undo';
+import { askPhoneDelete, useEntryMenu } from './entrymenu';
+import { usePressMenu } from './pressmenu';
 
 export const PRIORITIES: { value: EventPriority; label: string }[] = [
   { value: 'niedrig', label: 'Niedrig' },
@@ -156,8 +159,9 @@ const REMINDERS: { value: number; label: string }[] = [
 
 /** Fenster zum Anlegen und Bearbeiten eines Termins. `occurrence` = angeklickter Tag einer Serie. */
 export function EventModal({ initial, eventId, occurrence, onClose }: { initial: Draft; eventId?: string; occurrence?: DateStr; onClose: () => void }) {
-  const { data, add, update, remove, mutate } = useStore();
+  const { data, add, update, mutate } = useStore();
   const { show } = useToast();
+  const del = useDelete();
   // Aus einem iPhone-Kalender übernommen (lib/ioscal.ts)
   const iosCal = initial.ext ? data.settings.iosCal?.calendars.find((c) => feedIdFor(c.id) === initial.feedId) : undefined;
   const fromPhone = !!eventId && !!initial.ext;
@@ -391,9 +395,8 @@ export function EventModal({ initial, eventId, occurrence, onClose }: { initial:
                 <button
                   type="button"
                   className="danger"
-                  onClick={() => {
-                    const readOnly = iosCal?.writable === false;
-                    if (!confirm(readOnly ? `Termin ausblenden? „${iosCal?.name}“ ist schreibgeschützt – Daywerk zeigt ihn dann nicht mehr.` : 'Termin löschen? Er verschwindet auch aus deinem iPhone-Kalender.')) return;
+                  onClick={async () => {
+                    if (!(await askPhoneDelete(iosCal))) return;
                     mutate((d) => deleteEvent(d, eventId));
                     onClose();
                   }}
@@ -401,7 +404,7 @@ export function EventModal({ initial, eventId, occurrence, onClose }: { initial:
                   {iosCal?.writable === false ? 'Ausblenden' : 'Löschen'}
                 </button>
               ) : (
-                <button type="button" className="danger" onClick={() => { if (confirm(initial.repeat ? 'Alle Termine dieser Serie löschen?' : 'Termin löschen?')) { remove('events', eventId); onClose(); } }}>
+                <button type="button" className="danger" onClick={() => { del('events', eventId, initial.repeat ? 'Serie' : `„${initial.title}“`); onClose(); }}>
                   {initial.repeat ? 'Serie löschen' : 'Löschen'}
                 </button>
               )}
@@ -428,6 +431,12 @@ export function EventModal({ initial, eventId, occurrence, onClose }: { initial:
 
 type OpenFn = (e: CalendarEntry, day?: DateStr) => void;
 
+/** Gedrückthalten bzw. Rechtsklick auf einen Eintrag, gesetzt in `CalendarView` */
+const EntryMenuCtx = createContext<{
+  press: (e: CalendarEntry, day: DateStr) => ReturnType<ReturnType<typeof usePressMenu>['press']>;
+  open: (el: HTMLElement, e: CalendarEntry, day: DateStr) => void;
+} | null>(null);
+
 /** Eigene Termine ohne Wiederholung lassen sich ziehen */
 const movable = (e: CalendarEntry) => !!e.eventId && !e.recur;
 
@@ -449,6 +458,7 @@ function EntryChip({ e, day, onOpen, showTime = true, className = '', style }: {
   className?: string;
   style?: React.CSSProperties;
 }) {
+  const press = useContext(EntryMenuCtx)?.press(e, day ?? e.start);
   const cls = `${entryClass('cal-item', e)} ${className}`;
   const text = (
     <>
@@ -465,6 +475,7 @@ function EntryChip({ e, day, onOpen, showTime = true, className = '', style }: {
         className={cls}
         style={full}
         title={entryTitle(e)}
+        {...press}
         draggable={movable(e) && !!day}
         onDragStart={(ev) => {
           ev.dataTransfer.setData(DRAG_TYPE, `${e.eventId}|${day}`);
@@ -476,7 +487,7 @@ function EntryChip({ e, day, onOpen, showTime = true, className = '', style }: {
       </button>
     );
   }
-  return <a className={cls} style={full} href={e.href} title={entryTitle(e)} onClick={(ev) => ev.stopPropagation()}>{text}</a>;
+  return <a className={cls} style={full} href={e.href} title={entryTitle(e)} {...press} onClick={(ev) => ev.stopPropagation()}>{text}</a>;
 }
 
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -569,6 +580,7 @@ function WeekStrip({ anchor, entries, onPick }: { anchor: DateStr; entries: Cale
 
 /** Terminliste eines Tages im Stil der iPhone-Listenansicht. */
 function DayList({ day, entries, onOpen, onNew, hideEmpty = false }: { day: DateStr; entries: CalendarEntry[]; onOpen: OpenFn; onNew: () => void; hideEmpty?: boolean }) {
+  const menu = useContext(EntryMenuCtx);
   const items = sortEntries(entries.filter((e) => onDay(e, day)));
   if (hideEmpty && items.length === 0) return null;
   return (
@@ -608,9 +620,9 @@ function DayList({ day, entries, onOpen, onNew, hideEmpty = false }: { day: Date
             return (
               <li key={e.key}>
                 {e.eventId ? (
-                  <button type="button" className="dl-row" onClick={() => onOpen(e, day)}>{body}</button>
+                  <button type="button" className="dl-row" {...menu?.press(e, day)} onClick={() => onOpen(e, day)}>{body}</button>
                 ) : (
-                  <a className="dl-row" href={e.href}>{body}</a>
+                  <a className="dl-row" {...menu?.press(e, day)} href={e.href}>{body}</a>
                 )}
               </li>
             );
@@ -644,6 +656,9 @@ interface DragState {
   colW: number;
   active: boolean;
   timer?: ReturnType<typeof setTimeout>;
+  /** Mit dem Finger gehalten und nicht bewegt: Menü statt Verschieben */
+  menuTimer?: ReturnType<typeof setTimeout>;
+  el: HTMLElement;
   dayDelta: number;
   minDelta: number;
 }
@@ -701,21 +716,34 @@ function Timeline({ days, entries, compact, onOpen, onNew, onPickDay, onMove, on
     return () => el.removeEventListener('touchmove', block);
   }, []);
 
+  const menu = useContext(EntryMenuCtx);
+
   const startDrag = (ev: React.PointerEvent, entry: CalendarEntry, col: number, mode: 'move' | 'resize') => {
     if (!movable(entry) || ev.button > 0) return;
     ev.stopPropagation();
     const rect = canvas.current!.getBoundingClientRect();
     const gutter = parseFloat(getComputedStyle(canvas.current!).getPropertyValue('--tl-gutter')) || 52;
-    const state: DragState = { entry, col, mode, x0: ev.clientX, y0: ev.clientY, colW: (rect.width - gutter) / n, active: ev.pointerType !== 'touch', dayDelta: 0, minDelta: 0 };
+    const state: DragState = { entry, col, mode, x0: ev.clientX, y0: ev.clientY, colW: (rect.width - gutter) / n, active: ev.pointerType !== 'touch', el: ev.currentTarget as HTMLElement, dayDelta: 0, minDelta: 0 };
     if (!state.active) {
       state.timer = setTimeout(() => {
         state.active = true;
         bump();
         setPreview({ key: entry.key, mode, dayDelta: 0, minDelta: 0 });
+        if (mode === 'move') state.menuTimer = setTimeout(() => openMenu(state), 350);
       }, 350);
     }
     drag.current = state;
     (ev.currentTarget as HTMLElement).setPointerCapture?.(ev.pointerId);
+  };
+
+  const openMenu = (d: DragState) => {
+    clearTimeout(d.menuTimer);
+    drag.current = null;
+    setPreview(null);
+    suppressClick.current = true;
+    menu?.open(d.el, d.entry, days[d.col]);
+    // Der Klick kommt erst beim Loslassen
+    window.addEventListener('pointerup', swallowClick, { once: true });
   };
 
   const moveDrag = (ev: React.PointerEvent) => {
@@ -730,6 +758,11 @@ function Timeline({ days, entries, compact, onOpen, onNew, onPickDay, onMove, on
         drag.current = null;
       }
       return;
+    }
+    if (d.menuTimer) {
+      if (Math.hypot(dx, dy) < 6) return;
+      clearTimeout(d.menuTimer);
+      d.menuTimer = undefined;
     }
     d.minDelta = Math.round((dy / hourH) * 4) * 15;
     d.dayDelta = d.mode === 'move' ? Math.max(-d.col, Math.min(n - 1 - d.col, Math.round(dx / d.colW))) : 0;
@@ -748,6 +781,8 @@ function Timeline({ days, entries, compact, onOpen, onNew, onPickDay, onMove, on
     setPreview(null);
     if (!d) return;
     clearTimeout(d.timer);
+    clearTimeout(d.menuTimer);
+    if (!cancel && d.menuTimer) return openMenu(d);
     if (cancel || !d.active || (!d.dayDelta && !d.minDelta)) {
       // Langes Drücken ohne Bewegung öffnet nicht noch zusätzlich das Fenster
       if (d.active && d.timer) swallowClick();
@@ -837,8 +872,7 @@ function Timeline({ days, entries, compact, onOpen, onNew, onPickDay, onMove, on
                   type="button"
                   className={cls}
                   style={style}
-                  onPointerDown={(ev) => startDrag(ev, e, i, 'move')}
-                  {...dragHandlers}
+                  {...(movable(e) ? { onPointerDown: (ev: React.PointerEvent) => startDrag(ev, e, i, 'move'), ...dragHandlers, onContextMenu: (ev: React.MouseEvent<HTMLElement>) => { ev.preventDefault(); if (!drag.current?.timer) menu?.open(ev.currentTarget, e, days[i]); } } : menu?.press(e, days[i]))}
                   onClick={(ev) => {
                     ev.stopPropagation();
                     if (suppressClick.current) return;
@@ -849,7 +883,7 @@ function Timeline({ days, entries, compact, onOpen, onNew, onPickDay, onMove, on
                   {inner}
                 </button>
               ) : (
-                <a key={e.key} className={cls} style={style} href={e.href} onClick={(ev) => ev.stopPropagation()} title={entryTitle(e)}>
+                <a key={e.key} className={cls} style={style} href={e.href} {...menu?.press(e, days[i])} onClick={(ev) => ev.stopPropagation()} title={entryTitle(e)}>
                   {inner}
                 </a>
               );
@@ -985,6 +1019,12 @@ export function CalendarView({ defaultMode = 'monat', remember = false }: { defa
   const openEntry = (e: CalendarEntry, day?: DateStr) => {
     const ev = data.events.find((x) => x.id === e.eventId);
     if (ev) setModal({ initial: { ...ev }, eventId: ev.id, occurrence: day });
+  };
+  const pressMenu = usePressMenu();
+  const entryMenu = useEntryMenu(openEntry);
+  const menuCtx = {
+    press: (e: CalendarEntry, day: DateStr) => pressMenu.press(() => entryMenu(e, day)),
+    open: (el: HTMLElement, e: CalendarEntry, day: DateStr) => pressMenu.open(el, entryMenu(e, day)),
   };
   const goDay = (d: DateStr) => {
     setAnchor(d);
@@ -1221,6 +1261,7 @@ export function CalendarView({ defaultMode = 'monat', remember = false }: { defa
   const weeks = Array.from({ length: grid.length / 7 }, (_, i) => grid.slice(i * 7, i * 7 + 7));
 
   return (
+    <EntryMenuCtx.Provider value={menuCtx}>
     <div className={`calendar ${compact ? 'compact' : ''}`} ref={rootRef}>
       {compact ? (
         <div className="cal-toolbar-compact">
@@ -1341,6 +1382,8 @@ export function CalendarView({ defaultMode = 'monat', remember = false }: { defa
       </div>
 
       {modal && <EventModal initial={modal.initial} eventId={modal.eventId} occurrence={modal.occurrence} onClose={() => setModal(null)} />}
+      {pressMenu.element}
     </div>
+    </EntryMenuCtx.Provider>
   );
 }

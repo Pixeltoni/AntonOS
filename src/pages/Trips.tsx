@@ -12,6 +12,8 @@ import { UsersRound } from 'lucide-react';
 import { useSync } from '../components/sync';
 import { createSharedList, useMyName } from '../components/sharedlists';
 import { itemsFromPacking, sharedError } from '../lib/sharedlists';
+import { useDelete, useUndoable } from '../components/undo';
+import { askText } from '../components/dialog';
 
 type Draft = Omit<Trip, 'id'>;
 const blank = (): Draft => ({ title: '', start: today(), end: today(), cover: '', budget: 0, legs: [], packing: [], note: '' });
@@ -150,6 +152,7 @@ function LegForm({ trip }: { trip: Trip }) {
 function PackList({ trip }: { trip: Trip }) {
   const { data, update, updateSettings } = useStore();
   const { show } = useToast();
+  const undoable = useUndoable();
   const [title, setTitle] = useState('');
   const [section, setSection] = useState('Sonstiges');
   const { done, total } = packProgress(trip.packing);
@@ -216,8 +219,8 @@ function PackList({ trip }: { trip: Trip }) {
         <div className="row wrap">
           <button
             type="button"
-            onClick={() => {
-              const name = prompt('Name der Vorlage', trip.title)?.trim();
+            onClick={async () => {
+              const name = await askText({ title: 'Als Vorlage speichern', label: 'Name der Vorlage', value: trip.title });
               if (!name) return;
               const items = trip.packing.map((p) => ({ title: p.title, section: p.section }));
               updateSettings({ packTemplates: [...own.filter((x) => x.name !== name), { name, items }] });
@@ -228,7 +231,7 @@ function PackList({ trip }: { trip: Trip }) {
           </button>
           {done > 0 && <button type="button" onClick={() => setPacking(trip.packing.map((p) => ({ ...p, done: false })))}>Alle Haken entfernen</button>}
           {own.length > 0 && (
-            <select value="" onChange={(e) => { const name = e.target.value; if (name && confirm(`Vorlage „${name}“ löschen?`)) updateSettings({ packTemplates: own.filter((x) => x.name !== name) }); }} aria-label="Eigene Vorlage löschen">
+            <select value="" onChange={(e) => { const name = e.target.value; if (name) undoable(`Vorlage „${name}“ gelöscht`, (d) => ({ ...d, settings: { ...d.settings, packTemplates: (d.settings.packTemplates ?? []).filter((x) => x.name !== name) } })); }} aria-label="Eigene Vorlage löschen">
               <option value="">Eigene Vorlage löschen …</option>
               {own.map((o) => <option key={o.name} value={o.name}>{o.name}</option>)}
             </select>
@@ -240,7 +243,8 @@ function PackList({ trip }: { trip: Trip }) {
 }
 
 function TripSpending({ trip }: { trip: Trip }) {
-  const { data, add, remove } = useStore();
+  const { data, add } = useStore();
+  const del = useDelete();
   const t = today();
   const [desc, setDesc] = useState('');
   const [amount, setAmount] = useState('');
@@ -272,7 +276,7 @@ function TripSpending({ trip }: { trip: Trip }) {
               <span className="grow">{x.description}</span>
               <span className="muted small">{short(x.date)}</span>
               <strong>{formatMoney(x.amount)}</strong>
-              <button type="button" className="icon" aria-label={`${x.description} löschen`} onClick={() => confirm(`„${x.description}“ löschen?`) && remove('transactions', x.id)}>×</button>
+              <button type="button" className="icon" aria-label={`${x.description} löschen`} onClick={() => del('transactions', x.id, `„${x.description}“`)}>×</button>
             </li>
           ))}
         </ul>
@@ -282,7 +286,8 @@ function TripSpending({ trip }: { trip: Trip }) {
 }
 
 export function TripDetail({ id }: { id: ID }) {
-  const { data, update, remove } = useStore();
+  const { data, update } = useStore();
+  const del = useDelete();
   const t = today();
   const trip = data.trips.find((x) => x.id === id);
   const [editing, setEditing] = useState(false);
@@ -304,7 +309,7 @@ export function TripDetail({ id }: { id: ID }) {
         <a className="button" href="#/reisen">‹ Reisen</a>
         <span className="grow" />
         <button onClick={() => setEditing(true)}>Bearbeiten</button>
-        <button className="danger" onClick={() => { if (confirm(`Reise „${trip.title}“ löschen? Gebuchte Ausgaben bleiben in den Finanzen.`)) { remove('trips', id); location.hash = '#/reisen'; } }}>Löschen</button>
+        <button className="danger" onClick={() => { del('trips', id, `Reise „${trip.title}“`); location.hash = '#/reisen'; }}>Löschen</button>
       </div>
       <div className="trip-stats">
         <div className="trip-stat"><strong>{phaseLabel(trip, t)}</strong><span className="muted small">{tripPhase(trip, t).phase === 'bald' ? `bis ${formatDate(trip.start)}` : formatDate(trip.end)}</span></div>

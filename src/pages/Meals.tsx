@@ -13,6 +13,7 @@ import { useToast } from '../components/toast';
 import { RecipeImport } from '../components/recipeimport';
 import { DayHitMark, NutritionLine, NutritionToday, RecipeNutritionPanel, useNutritionSettings } from './Nutrition';
 import { daySummary, summaryLine } from '../lib/nutrition';
+import { useDelete } from '../components/undo';
 
 type Draft = Omit<Recipe, 'id'>;
 const blank = (): Draft => ({ title: '', minutes: 30, servings: 2, ingredients: '', steps: '', image: '', url: '', tags: '' });
@@ -358,7 +359,8 @@ function CookMode({ recipe, factor, onClose }: { recipe: Recipe; factor: number;
 }
 
 export function RecipeDetail({ id }: { id: ID }) {
-  const { data, update, remove } = useStore();
+  const { data, update } = useStore();
+  const del = useDelete();
   const addToShopping = useAddToShopping();
   const recipe = data.recipes.find((r) => r.id === id);
   const [editing, setEditing] = useState(false);
@@ -393,7 +395,7 @@ export function RecipeDetail({ id }: { id: ID }) {
             <a className="button" href="#/essen">‹ Essen</a>
             <button onClick={() => update('recipes', id, { favorite: !recipe.favorite })} aria-pressed={!!recipe.favorite}>{recipe.favorite ? '★ Favorit' : '☆ Favorit'}</button>
             <button onClick={() => setEditing((e) => !e)}>{editing ? 'Schließen' : 'Bearbeiten'}</button>
-            <button className="danger" onClick={() => { if (confirm(`Rezept „${recipe.title}“ löschen?`)) { remove('recipes', id); location.hash = '#/essen'; } }}>Löschen</button>
+            <button className="danger" onClick={() => { del('recipes', id, `„${recipe.title}“`); location.hash = '#/essen'; }}>Löschen</button>
           </>
         }
       />

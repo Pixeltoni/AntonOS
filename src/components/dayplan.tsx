@@ -14,6 +14,8 @@ import {
 import { useCalendarEntries } from './calendar';
 import { Sheet } from './sheet';
 import { useToast } from './toast';
+import { useEntryMenu, useTaskMenu } from './entrymenu';
+import { usePressMenu } from './pressmenu';
 
 /** Pixel pro Minute in der Zeitleiste */
 const PX = 0.85;
@@ -149,6 +151,16 @@ export function DayPlanView() {
   const startPoint = useRef<{ x: number; y: number; item: PlanItem; id: number } | null>(null);
   const [block, setBlock] = useState<PlanBlock | null>(null);
   const [gap, setGap] = useState<Gap | null>(null);
+  const menu = usePressMenu();
+  const taskMenu = useTaskMenu();
+  const entryMenu = useEntryMenu();
+  /** Aufgaben und Termine: Gedrückthalten öffnet dasselbe Menü wie in den Listen */
+  const pressBlock = (b: PlanBlock) => {
+    const task = b.taskId ? data.tasks.find((x) => x.id === b.taskId) : undefined;
+    if (task) return menu.press(() => taskMenu(task));
+    const entry = entries.find((e) => e.key === b.key);
+    return entry ? menu.press(() => entryMenu(entry, t)) : {};
+  };
 
   const top = (min: number) => (min - plan.wake) * PX;
   const height = (plan.sleep - plan.wake) * PX;
@@ -263,6 +275,7 @@ export function DayPlanView() {
 
   return (
     <div className="dp">
+      {menu.element}
       {(allDay.length > 0 || plan.open.length > 0) && (
         <div className="dp-chips" aria-label="Ohne Uhrzeit">
           {allDay.map((e) => (
@@ -310,9 +323,9 @@ export function DayPlanView() {
                 </>
               );
               return movable ? (
-                <button key={b.key} type="button" className={cls} style={blockStyle(b)} onClick={() => setBlock(b)}>{inner}</button>
+                <button key={b.key} type="button" className={cls} style={blockStyle(b)} {...pressBlock(b)} onClick={() => setBlock(b)}>{inner}</button>
               ) : (
-                <a key={b.key} className={cls} style={blockStyle(b)} href={b.href}>{inner}</a>
+                <a key={b.key} className={cls} style={blockStyle(b)} {...pressBlock(b)} href={b.href}>{inner}</a>
               );
             })}
             {focus && !drag?.moved && (

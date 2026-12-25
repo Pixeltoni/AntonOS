@@ -34,6 +34,7 @@ public class AntonExtrasPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDe
         CAPPluginMethod(name: "currentLocation", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "geocode", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncPlaces", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "tuneNotices", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "calendarStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "calendarList", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "calendarEnsure", returnType: CAPPluginReturnPromise),
@@ -405,6 +406,13 @@ public class AntonExtrasPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDe
             guard let mark = marks?.first, let location = mark.location else { return call.reject("Nicht gefunden") }
             call.resolve(["lat": location.coordinate.latitude, "lon": location.coordinate.longitude, "name": mark.name ?? address])
         }
+    }
+
+    /// Knöpfe und Dringlichkeit der geplanten Mitteilungen (AntonNotices.swift)
+    @objc func tuneNotices(_ call: CAPPluginCall) {
+        let urgent = Set(call.getArray("urgent", String.self) ?? [])
+        let openTasks = Set(call.getArray("openTasks", String.self) ?? [])
+        DaywerkNotices.tune(urgent: urgent, openTasks: openTasks) { call.resolve() }
     }
 
     static let placePrefix = "antonos-ort-"

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useStore } from '../store';
 import type { ShoppingItem, WidgetVariant } from '../types';
 import { today } from '../lib/dates';
@@ -7,6 +7,10 @@ import { AISLES, categorize, parseShopping, rememberBought } from '../lib/shoppi
 import { Empty, PageHeader, Panel } from '../components/ui';
 import { useToast } from '../components/toast';
 import { SharedListsPanel } from './Shared';
+import { useDelete, useUndoable } from '../components/undo';
+import { usePressMenu, useShareEntry, type PressMenu } from '../components/pressmenu';
+import { itemShareText } from '../lib/share';
+import { Check, FolderInput, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 
 const aisleOf = (id: string) => AISLES.find((a) => a.id === id) ?? AISLES[AISLES.length - 1];
 
@@ -36,11 +40,32 @@ function useToggleItem() {
 }
 
 function ItemRow({ item, compact }: { item: ShoppingItem; compact?: boolean }) {
-  const { update, remove } = useStore();
+  const { update } = useStore();
+  const del = useDelete();
   const toggle = useToggleItem();
   const [editing, setEditing] = useState(false);
+  const menu = usePressMenu();
+  const share = useShareEntry();
+  const row = useRef<HTMLLIElement>(null);
+  const pickAisle = () => row.current && menu.show(row.current.getBoundingClientRect(), {
+    title: item.name,
+    hint: 'In welche Abteilung?',
+    entries: AISLES.map((a) => ({ label: a.label, icon: aisleOf(item.aisle).id === a.id ? <Check size={18} /> : null, run: () => update('shopping', item.id, { aisle: a.id }) })),
+  });
+  const build = (): PressMenu => ({
+    title: item.name,
+    hint: [item.amount, aisleOf(item.aisle).label].filter(Boolean).join(' · '),
+    entries: [
+      { label: item.done ? 'Zurück auf die Liste' : 'Im Wagen', icon: item.done ? <RotateCcw size={18} /> : <Check size={18} />, run: () => toggle(item) },
+      ...(compact ? [] : [{ label: 'Bearbeiten', icon: <Pencil size={18} />, run: () => setEditing(true) }]),
+      { label: 'Verschieben …', icon: <FolderInput size={18} />, run: pickAisle },
+      share(itemShareText(item)),
+      { label: 'Löschen', icon: <Trash2 size={18} />, danger: true, section: true, run: () => del('shopping', item.id, `„${item.name}“`) },
+    ],
+  });
   return (
-    <li className={`shop-row ${item.done ? 'done' : ''}`}>
+    <>
+    <li ref={row} className={`shop-row ${item.done ? 'done' : ''}`} {...(editing ? {} : menu.press(build))}>
       <button type="button" className="shop-check" role="checkbox" aria-checked={item.done} aria-label={item.name} onClick={() => toggle(item)} />
       {editing && !compact ? (
         <form
@@ -64,9 +89,11 @@ function ItemRow({ item, compact }: { item: ShoppingItem; compact?: boolean }) {
         </button>
       )}
       {!compact && !editing && (
-        <button type="button" className="icon shop-delete" onClick={() => remove('shopping', item.id)} aria-label={`${item.name} entfernen`} title="Entfernen">×</button>
+        <button type="button" className="icon shop-delete" onClick={() => del('shopping', item.id, `„${item.name}“`)} aria-label={`${item.name} entfernen`} title="Entfernen">×</button>
       )}
     </li>
+    {menu.element}
+    </>
   );
 }
 
@@ -135,7 +162,8 @@ export function ShoppingWidget({ variant = 'standard' }: { variant?: WidgetVaria
 }
 
 export function Shopping() {
-  const { data, mutate, updateSettings } = useStore();
+  const { data, mutate } = useStore();
+  const undoable = useUndoable();
   const addItems = useAddItems();
   const { show } = useToast();
   const [total, setTotal] = useState('');
@@ -206,7 +234,7 @@ export function Shopping() {
               </div>
             )}
             {data.settings.shoppingFrequent.length > 0 && (
-              <button type="button" className="small link-button" onClick={() => confirm('Vorschläge zurücksetzen?') && updateSettings({ shoppingFrequent: [] })}>
+              <button type="button" className="small link-button" onClick={() => undoable('Vorschläge zurückgesetzt', (d) => ({ ...d, settings: { ...d.settings, shoppingFrequent: [] } }))}>
                 Vorschläge zurücksetzen
               </button>
             )}

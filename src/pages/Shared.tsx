@@ -15,6 +15,7 @@ import {
 } from '../components/sharedlists';
 import { useWg } from '../components/wg';
 import { WgCash, WgChores } from './SharedWg';
+import { askConfirm } from '../components/dialog';
 
 type WgTab = 'einkauf' | 'putzen' | 'kasse';
 const WG_TABS: { id: WgTab; label: string }[] = [{ id: 'einkauf', label: 'Einkauf' }, { id: 'putzen', label: 'Putzplan' }, { id: 'kasse', label: 'Kasse' }];
@@ -496,7 +497,7 @@ function SharedListPage({ id }: { id: string }) {
                     {m.user_id === list.owner && <span className="muted small"> · hat die Liste angelegt</span>}
                   </span>
                   {owner && m.user_id !== me && (
-                    <button type="button" className="icon" aria-label={`${m.name || 'Mitglied'} entfernen`} onClick={() => confirm(`${m.name || 'Dieses Mitglied'} aus der Liste entfernen?`) && void run(s.removeMember(m.user_id))}>
+                    <button type="button" className="icon" aria-label={`${m.name || 'Mitglied'} entfernen`} onClick={() => void askConfirm({ title: `${m.name || 'Dieses Mitglied'} aus der Liste entfernen?`, action: 'Entfernen', danger: true }).then((ok) => ok && run(s.removeMember(m.user_id)))}>
                       <X size={15} />
                     </button>
                   )}
@@ -517,7 +518,7 @@ function SharedListPage({ id }: { id: string }) {
               </button>
             </div>
             {owner && (
-              <button type="button" className="small link-button" onClick={() => confirm('Neuen Code erzeugen? Der alte Link funktioniert dann nicht mehr (wer schon dabei ist, bleibt dabei).') && void run(s.newCode())}>
+              <button type="button" className="small link-button" onClick={() => void askConfirm({ title: 'Neuen Code erzeugen?', message: 'Der alte Link funktioniert dann nicht mehr. Wer schon dabei ist, bleibt dabei.', action: 'Neuer Code' }).then((ok) => ok && run(s.newCode()))}>
                 <RefreshCw size={13} /> Neuen Code erzeugen
               </button>
             )}
@@ -548,8 +549,8 @@ function SharedListPage({ id }: { id: string }) {
               <button
                 type="button"
                 className="danger"
-                onClick={() => {
-                  if (!confirm(`„${list.title}“ für alle löschen? Das lässt sich nicht rückgängig machen.`)) return;
+                onClick={async () => {
+                  if (!(await askConfirm({ title: `„${list.title}“ für alle löschen?`, message: 'Das lässt sich nicht rückgängig machen.', action: 'Für alle löschen', danger: true }))) return;
                   void s.deleteList().then(() => (location.hash = '#/geteilt'), (e) => show(sharedError(e)));
                 }}
               >
@@ -559,8 +560,8 @@ function SharedListPage({ id }: { id: string }) {
               <button
                 type="button"
                 className="danger"
-                onClick={() => {
-                  if (!confirm(`„${list.title}“ verlassen? Du kannst später mit dem Code wieder beitreten.`)) return;
+                onClick={async () => {
+                  if (!(await askConfirm({ title: `„${list.title}“ verlassen?`, message: 'Du kannst später mit dem Code wieder beitreten.', action: 'Verlassen', danger: true }))) return;
                   void s.leave().then(() => (location.hash = '#/geteilt'), (e) => show(sharedError(e)));
                 }}
               >

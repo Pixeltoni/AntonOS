@@ -147,7 +147,7 @@ export const formatPoints = (p: number) => (Number.isInteger(p) ? String(p) : p.
 const ERRORS: Record<string, string> = {
   schluessel_fehlt: 'Die KI ist noch nicht eingerichtet: In Supabase fehlt der Schlüssel ANTHROPIC_API_KEY.',
   schluessel_falsch: 'Der KI-Schlüssel in Supabase stimmt nicht.',
-  nicht_angemeldet: 'Melde dich zuerst unter Einstellungen → Cloud an.',
+  nicht_angemeldet: 'Melde dich zuerst unter Einstellungen → Synchronisierung an.',
   kontingent_aufgebraucht: 'Für heute sind alle KI-Durchgänge aufgebraucht. Morgen geht es weiter.',
   kontingent_unbekannt: 'Das Tageskontingent ließ sich nicht prüfen. Versuch es gleich noch mal.',
   kein_material: 'Im Material war nichts Lesbares.',

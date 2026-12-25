@@ -13,6 +13,8 @@ import { Empty } from './ui';
 import { Sheet } from './sheet';
 import { RestBar, useNow, useRest } from './rest';
 import { useToast } from './toast';
+import { useDelete, useUndoable } from './undo';
+import { askConfirm } from './dialog';
 
 const DAY_COLORS = ['#FF3B30', '#007AFF', '#34C759', '#FF9500', '#AF52DE'];
 export const dayColor = (plan: TrainingDay[], id?: ID) => DAY_COLORS[Math.max(0, plan.findIndex((d) => d.id === id)) % DAY_COLORS.length];
@@ -101,7 +103,8 @@ function hintFor(r: RowDraft, k: number): SetLog | null {
 }
 
 export function LogSheet({ day, workout, onClose }: { day?: TrainingDay; workout?: Workout; onClose: () => void }) {
-  const { data, add, update, remove, updateSettings } = useStore();
+  const { data, add, update, updateSettings } = useStore();
+  const del = useDelete();
   const rest = useRest();
   const { show } = useToast();
   const t = today();
@@ -196,8 +199,8 @@ export function LogSheet({ day, workout, onClose }: { day?: TrainingDay; workout
     onClose();
   };
 
-  const discard = () => {
-    if (!confirm('Laufendes Training verwerfen? Abgehakte Sätze gehen verloren.')) return;
+  const discard = async () => {
+    if (!(await askConfirm({ title: 'Laufendes Training verwerfen?', message: 'Abgehakte Sätze gehen verloren.', action: 'Verwerfen', danger: true }))) return;
     writeDraft(null);
     rest.skip();
     onClose();
@@ -282,8 +285,8 @@ export function LogSheet({ day, workout, onClose }: { day?: TrainingDay; workout
         <label>Dauer (Min.)<input type="number" min={1} value={minutes} placeholder={suggested ? `≈ ${suggested}` : 'optional'} onChange={(e) => setMinutes(e.target.value)} /></label>
       </div>
       <label>Notiz<input value={notes} placeholder="z. B. Schulter gezwickt" onChange={(e) => setNotes(e.target.value)} /></label>
-      {live && startedAt !== null && <button type="button" className="danger" onClick={discard}>Training verwerfen</button>}
-      {workout && <button type="button" className="danger" onClick={() => { if (confirm('Training löschen?')) { remove('workouts', workout.id); onClose(); } }}>Training löschen</button>}
+      {live && startedAt !== null && <button type="button" className="danger" onClick={() => void discard()}>Training verwerfen</button>}
+      {workout && <button type="button" className="danger" onClick={() => { del('workouts', workout.id, 'Training'); onClose(); }}>Training löschen</button>}
       {workout && <DeleteSeriesButton workout={workout} onDone={onClose} />}
     </Sheet>
   );
@@ -291,14 +294,14 @@ export function LogSheet({ day, workout, onClose }: { day?: TrainingDay; workout
 
 /** Knopf „Alle künftigen Termine dieser Serie löschen“ */
 export function DeleteSeriesButton({ workout, onDone }: { workout: Workout; onDone: () => void }) {
-  const { data, mutate } = useStore();
+  const { data } = useStore();
+  const undoable = useUndoable();
   if (!workout.seriesId) return null;
   const count = data.workouts.length - removeSeriesFrom(data.workouts, workout.seriesId, workout.date).length;
   if (count < 2) return null;
   return (
     <button type="button" className="danger" onClick={() => {
-      if (!confirm(`${count} offene Termine dieser Serie ab ${formatDate(workout.date)} löschen?`)) return;
-      mutate((d) => ({ ...d, workouts: removeSeriesFrom(d.workouts, workout.seriesId!, workout.date) }));
+      undoable(`${count} Termine ab ${formatDate(workout.date)} gelöscht`, (d) => ({ ...d, workouts: removeSeriesFrom(d.workouts, workout.seriesId!, workout.date) }));
       onDone();
     }}>Diesen und alle folgenden Termine löschen ({count})</button>
   );
@@ -334,7 +337,7 @@ function PlanSheet({ onClose }: { onClose: () => void }) {
             <input className="lift-day-name" aria-label="Name des Tages" value={d.name} onChange={(e) => setDay(i, (x) => ({ ...x, name: e.target.value }))} />
             <button type="button" className={`lift-sep-toggle ${d.separate ? 'on' : ''}`} aria-pressed={!!d.separate} title="Separates Training zählt nicht zur Reihenfolge der anderen Tage" onClick={() => setDay(i, (x) => ({ ...x, separate: !x.separate || undefined }))}>{d.separate ? 'Separat' : 'In Reihenfolge'}</button>
             <button type="button" className={`lift-sep-toggle ${isRepsOnly(d) ? 'on' : ''}`} aria-pressed={isRepsOnly(d)} title="Nur Wiederholungen zählen, ohne Gewicht (z. B. Liegestütze)" onClick={() => setDay(i, (x) => ({ ...x, repsOnly: !isRepsOnly(x) }))}>{isRepsOnly(d) ? 'Nur Wdh.' : 'Mit Gewicht'}</button>
-            <button type="button" className="icon" aria-label={`${d.name} löschen`} onClick={() => { if (confirm(`„${d.name}“ aus dem Plan löschen? Eingetragene Trainings bleiben erhalten.`)) setPlan((p) => p.filter((_, j) => j !== i)); }}>🗑</button>
+            <button type="button" className="icon" aria-label={`${d.name} löschen`} onClick={() => void askConfirm({ title: `„${d.name}“ aus dem Plan löschen?`, message: 'Eingetragene Trainings bleiben erhalten.', action: 'Löschen', danger: true }).then((ok) => ok && setPlan((p) => p.filter((x) => x.id !== d.id)))}>🗑</button>
           </div>
           {d.exercises.map((e, k) => (
             <div key={e.id} className="lift-plan-ex">

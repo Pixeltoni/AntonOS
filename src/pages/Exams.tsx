@@ -11,11 +11,13 @@ import { defaultStudy, planStudy, statusLabel, type StudyBlock } from '../lib/st
 import { focusMode } from '../lib/focus';
 import { admissionShort } from '../components/studium';
 import { Sym } from '../components/icons';
+import { useDelete } from '../components/undo';
 
 type Draft = Omit<Exam, 'id'>;
 
 function ExamSheet({ initial, id, onClose }: { initial: Draft; id?: ID; onClose: () => void }) {
-  const { add, update, remove } = useStore();
+  const { add, update } = useStore();
+  const del = useDelete();
   const [e, setE] = useState<Draft>(initial);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setE((x) => ({ ...x, [k]: v }));
   return (
@@ -55,7 +57,7 @@ function ExamSheet({ initial, id, onClose }: { initial: Draft; id?: ID; onClose:
         <span className="muted small">Daywerk verteilt die Zeit in freie Lücken im Kalender und plant jeden Tag neu. Gezählt wird der Fokus-Timer im Lernmodus für den Kurs.</span>
       </label>
       {id && (
-        <button type="button" className="danger" onClick={() => { if (confirm('Prüfung löschen?')) { remove('exams', id); onClose(); } }}>
+        <button type="button" className="danger" onClick={() => { del('exams', id, 'Prüfung'); onClose(); }}>
           Prüfung löschen
         </button>
       )}

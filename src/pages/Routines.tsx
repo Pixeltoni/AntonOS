@@ -9,6 +9,7 @@ import { AddButton, Sheet } from '../components/sheet';
 import { PageHeader, Panel } from '../components/ui';
 import { useToast } from '../components/toast';
 import { useRoutine } from '../components/routine';
+import { useDelete } from '../components/undo';
 
 const minutesLabel = (m: number) => `${m.toLocaleString('de-DE', { maximumFractionDigits: 1 })} Min.`;
 const WHEN_LABELS: Record<NonNullable<Routine['when']>, string> = { morgen: 'Morgens', tag: 'Tagsüber', abend: 'Abends' };
@@ -120,7 +121,8 @@ function parseMinutes(text: string): number {
 const STEP_ICONS = ['💧', '🧘', '🚿', '🗓️', '🪥', '📖', '🧹', '☕️', '🏃', '💊', '📝', '🧠'];
 
 function RoutineSheet({ routine, onClose }: { routine?: Routine; onClose: () => void }) {
-  const { data, add, update, remove } = useStore();
+  const { data, add, update } = useStore();
+  const del = useDelete();
   const [name, setName] = useState(routine?.name ?? '');
   const [icon, setIcon] = useState(routine?.icon ?? '✨');
   const [color, setColor] = useState(routine?.color ?? ROUTINE_COLORS[0]);
@@ -231,11 +233,11 @@ function RoutineSheet({ routine, onClose }: { routine?: Routine; onClose: () => 
             <option value="">Kein Ort</option>
             {places.map((p) => <option key={p.id} value={p.id}>📍 {p.name}</option>)}
           </select>
-        ) : <span className="muted small">Orte legst du in den <a href="#/einstellungen" onClick={onClose}>Einstellungen</a> an.</span>}
+        ) : <span className="muted small">Orte legst du in den <a href="#/einstellungen/orte" onClick={onClose}>Einstellungen</a> an.</span>}
         <span className="muted small">Nur in der iPhone-App: Beim Ankommen kommt eine Mitteilung, ein Tipp startet die Routine.</span>
       </label>
       {routine && (
-        <button type="button" className="danger" onClick={() => { if (confirm(`„${routine.name}“ löschen?`)) { remove('routines', routine.id); onClose(); } }}>
+        <button type="button" className="danger" onClick={() => { del('routines', routine.id, `„${routine.name}“`); onClose(); }}>
           Routine löschen
         </button>
       )}

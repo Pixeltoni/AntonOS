@@ -27,14 +27,14 @@ export function Glyph({ item, size = 60 }: { item: Pick<NavItem, 'path' | 'group
   if (item.path === 'kalender' && !item.icon.trim()) {
     const d = new Date();
     return (
-      <span className="sb-glyph sb-cal" style={style} aria-hidden="true">
+      <span className="sb-glyph sb-cal" data-morph style={style} aria-hidden="true">
         <b>{WEEKDAYS[d.getDay()]}</b>
         <i>{d.getDate()}</i>
       </span>
     );
   }
   return (
-    <span className={`sb-glyph${item.path === 'notizen' ? ' light' : ''}`} style={style} aria-hidden="true">
+    <span className={`sb-glyph${item.path === 'notizen' ? ' light' : ''}`} data-morph style={style} aria-hidden="true">
       <NavIcon item={item} size={Math.round(size * 0.48)} />
     </span>
   );
@@ -168,6 +168,7 @@ export function ContextMenu({ rect, lifted, title, hint, peek, entries, onClose 
   onClose: () => void;
 }) {
   const stack = useRef<HTMLDivElement>(null);
+  const outside = useRef(false);
   const [top, setTop] = useState<number | null>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -187,7 +188,12 @@ export function ContextMenu({ rect, lifted, title, hint, peek, entries, onClose 
   const width = 272;
   const left = Math.max(12, Math.min(rect.left - 4, window.innerWidth - width - 12));
   return createPortal(
-    <div className="sb-ctx" onPointerDown={(e) => e.target === e.currentTarget && onClose()} role="dialog" aria-modal="true" aria-label={`Aktionen für ${title}`}>
+    <div
+      className="sb-ctx"
+      // Erst beim Loslassen schließen, sonst trifft der Klick den Eintrag dahinter
+      onPointerDown={(e) => { outside.current = e.target === e.currentTarget; }}
+      onClick={(e) => { if (outside.current && e.target === e.currentTarget) onClose(); }}
+      role="dialog" aria-modal="true" aria-label={`Aktionen für ${title}`}>
       <div ref={stack} className="sb-ctx-stack" style={{ left, top: top ?? rect.top, width, visibility: top === null ? 'hidden' : 'visible' }}>
         {(peek.length > 0 || hint) && (
           <div className="sb-peek">

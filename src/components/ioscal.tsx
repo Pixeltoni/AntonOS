@@ -10,6 +10,7 @@ import {
 import { EVENT_COLORS } from '../lib/calendar';
 import { baseEntries } from './calendar';
 import { useToast } from './toast';
+import { askConfirm } from './dialog';
 
 /**
  * iPhone-Kalender: gleicht in der App regelmäßig mit EventKit ab (Logik in lib/ioscal.ts).
@@ -278,7 +279,7 @@ export function IosCalendarPanel() {
     }));
 
   const disconnect = async () => {
-    if (!confirm('iPhone-Kalender trennen? Die übernommenen Termine verschwinden aus Daywerk, die Kopien im iPhone-Kalender „Daywerk“ werden gelöscht. Deine Termine auf dem iPhone bleiben, wie sie sind.')) return;
+    if (!(await askConfirm({ title: 'iPhone-Kalender trennen?', message: 'Die übernommenen Termine verschwinden aus Daywerk, die Kopien im iPhone-Kalender „Daywerk“ werden gelöscht. Deine Termine auf dem iPhone bleiben, wie sie sind.', action: 'Trennen', danger: true }))) return;
     await syncOnce({ get: () => data, mutate }, true);
     mutate((d) => ({ ...d, events: d.events.filter((e) => !isIosEvent(e)), settings: { ...d.settings, iosCal: d.settings.iosCal && { ...d.settings.iosCal, enabled: false, deleted: [] } } }));
     show('iPhone-Kalender getrennt');

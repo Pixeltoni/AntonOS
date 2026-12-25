@@ -5,6 +5,7 @@ import { isNativeApp, onNoticeTap, replacePlanned } from '../lib/native';
 import { MAX_PLANNED, plannedNotices } from '../lib/schedule';
 import { bedtimeNotices, defaultSleep } from '../lib/alarm';
 import { dayCloseNotices, defaultDayClose } from '../lib/dayclose';
+import { useCalendarEntries } from './calendar';
 import type { CalendarEntry } from '../lib/calendar';
 import type { Data } from '../types';
 
@@ -13,7 +14,9 @@ function allPlanned(entries: (CalendarEntry & { remind?: number | null })[], dat
   const now = new Date();
   return [...plannedNotices(entries, data, now), ...bedtimeNotices(data.alarms, data.settings.sleep ?? defaultSleep(), now), ...dayCloseNotices(data.settings.dayClose ?? defaultDayClose(), now)].sort((a, b) => a.at - b.at).slice(0, MAX_PLANNED);
 }
-import { useCalendarEntries } from './calendar';
+
+const plan = (entries: CalendarEntry[], data: Data) =>
+  void replacePlanned(allPlanned(entries, data), data.tasks.filter((t) => t.status !== 'erledigt').map((t) => t.id)).catch(() => undefined);
 
 /**
  * Nur in der iOS-App: meldet Erinnerungen der nächsten zwei Wochen beim System an,
@@ -29,7 +32,7 @@ export function useNativeNotifications() {
     if (!isNativeApp()) return;
     const timer = setTimeout(() => {
       const { entries, data } = latest.current;
-      void replacePlanned(allPlanned(entries, data)).catch(() => undefined);
+      plan(entries, data);
     }, 1500);
     return () => clearTimeout(timer);
   }, [data]);
@@ -41,7 +44,7 @@ export function useNativeNotifications() {
     const resume = NativeApp.addListener('appStateChange', ({ isActive }) => {
       if (!isActive) return;
       const { entries, data } = latest.current;
-      void replacePlanned(allPlanned(entries, data)).catch(() => undefined);
+      plan(entries, data);
     });
     return () => {
       offTap();

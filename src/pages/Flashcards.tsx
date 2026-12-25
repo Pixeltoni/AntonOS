@@ -8,6 +8,7 @@ import { AddButton, Sheet } from '../components/sheet';
 import { SlideCardsSheet } from '../components/slidecards';
 import { Icon } from '../components/icons';
 import { WandSparkles } from 'lucide-react';
+import { useDelete } from '../components/undo';
 
 const RATINGS: { rating: Rating; label: string; key: string; color: string }[] = [
   { rating: 'nochmal', label: 'Nochmal', key: '1', color: '#FF3B30' },
@@ -129,7 +130,8 @@ function NewCardSheet({ courseId, onClose }: { courseId: ID | null; onClose: () 
 }
 
 export function Flashcards({ courseId }: { courseId: ID | null }) {
-  const { data, remove } = useStore();
+  const { data } = useStore();
+  const del = useDelete();
   const [deck, setDeck] = useState<ID | 'alle' | 'ohne'>(courseId ?? 'alle');
   const [session, setSession] = useState<Card[] | null>(null);
   const [adding, setAdding] = useState(false);
@@ -217,7 +219,7 @@ export function Flashcards({ courseId }: { courseId: ID | null }) {
                     <span title={formatDate(c.due)} className={isDue(c, t) ? 'accent-text' : ''}>{isDue(c, t) ? 'fällig' : `wieder ${relativeLabel(c.due, t)}`}</span>
                   </div>
                 </div>
-                <button className="icon" onClick={() => confirm('Karte löschen?') && remove('cards', c.id)} aria-label="Karte löschen" title="Löschen">×</button>
+                <button className="icon" onClick={() => del('cards', c.id, 'Karte')} aria-label="Karte löschen" title="Löschen">×</button>
               </li>
             ))}
           </ul>

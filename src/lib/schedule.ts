@@ -14,6 +14,34 @@ export interface PlannedNotice {
   href: string;
 }
 
+/** Knöpfe in der Mitteilung – gleiche Kennungen wie `DaywerkNotices` in ios/App/App/AntonNotices.swift */
+export type NoticeCategory = 'daywerk.aufgabe' | 'daywerk.spaeter';
+
+export interface NoticeOptions {
+  /** Stapel in der Mitteilungszentrale, z. B. „aufgaben“ */
+  thread: string;
+  /** Aufgaben: „Erledigt“ und „In 1 Std.“, Alltägliches: nur „In 1 Std.“, Termine: keine Knöpfe */
+  category?: NoticeCategory;
+  /** Aufgabe, die „Erledigt“ abhakt */
+  taskId?: string;
+  /** „Dringlich“: kommt auch durch einen Fokus – nur für Fristen */
+  urgent: boolean;
+}
+
+const SNOOZABLE = new Set(['menschen', 'abos', 'reisen', 'sachen']);
+
+/** Stapel, Knöpfe und Dringlichkeit einer Mitteilung – aus ihrer Kennung und Zielseite */
+export function noticeOptions(tag: string | undefined, href: string): NoticeOptions {
+  const taskId = tag?.startsWith('task-') ? tag.slice(5) : undefined;
+  const page = href.match(/^#\/([a-z-]+)/)?.[1];
+  const thread = taskId ? 'aufgaben' : page ?? 'daywerk';
+  return {
+    thread,
+    ...(taskId ? { category: 'daywerk.aufgabe' as const, taskId } : SNOOZABLE.has(thread) ? { category: 'daywerk.spaeter' as const } : {}),
+    urgent: !!taskId || thread === 'abos',
+  };
+}
+
 /** iOS merkt sich höchstens 64 geplante Mitteilungen pro App – etwas Luft lassen. */
 export const MAX_PLANNED = 60;
 /** So viele Tage im Voraus wird geplant */

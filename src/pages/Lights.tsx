@@ -10,6 +10,7 @@ import { hhmm } from '../lib/alarm';
 import { moveItem } from '../lib/layout';
 import { isNativeApp } from '../lib/native';
 import type { LightGroup, LightSettings, SunriseSettings } from '../types';
+import { askConfirm } from '../components/dialog';
 
 /** Govee-Lampen schalten – dieselben wie in der Govee-App, auch als Widget */
 export function Lights() {
@@ -113,7 +114,7 @@ export function Lights() {
                 );
               })}
             </ul>
-            <button type="button" className="danger" onClick={() => { if (confirm('Govee-Schlüssel entfernen? Die Lampen verschwinden dann aus Daywerk und dem Widget.')) set({ key: '' }); }}>Govee-Schlüssel entfernen</button>
+            <button type="button" className="danger" onClick={() => void askConfirm({ title: 'Govee-Schlüssel entfernen?', message: 'Die Lampen verschwinden dann aus Daywerk und dem Widget.', action: 'Entfernen', danger: true }).then((ok) => ok && set({ key: '' }))}>Govee-Schlüssel entfernen</button>
           </>
         ) : (
           <p className="small muted">
@@ -364,7 +365,7 @@ function GroupsPanel({ groups, devices, onChange }: { groups: LightGroup[]; devi
               </div>
               <button type="button" className="icon" onClick={() => onChange(moveItem(groups, i, -1))} disabled={i === 0} aria-label="Nach oben"><ChevronUp size={18} /></button>
               <button type="button" className="icon" onClick={() => setEdit(g)} aria-label={`${g.name} bearbeiten`}><Pencil size={16} /></button>
-              <button type="button" className="icon" onClick={() => { if (confirm(`Gruppe „${g.name}“ löschen? Die Lampen bleiben.`)) onChange(groups.filter((x) => x.id !== g.id)); }} aria-label={`${g.name} löschen`}><Trash2 size={16} /></button>
+              <button type="button" className="icon" onClick={() => void askConfirm({ title: `Gruppe „${g.name}“ löschen?`, message: 'Die Lampen bleiben.', action: 'Löschen', danger: true }).then((ok) => ok && onChange(groups.filter((x) => x.id !== g.id)))} aria-label={`${g.name} löschen`}><Trash2 size={16} /></button>
             </li>
           ))}
         </ul>

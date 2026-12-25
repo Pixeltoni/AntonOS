@@ -33,6 +33,7 @@ import { WorkoutList } from './Training';
 import { AlbumCard } from './Albums';
 import { ToolLinks } from './Tools';
 import { VisionBoard } from './Goals';
+import { askConfirm } from '../components/dialog';
 
 function greeting(): string {
   const h = new Date().getHours();
@@ -479,7 +480,7 @@ export function Dashboard({ editing }: { editing: boolean }) {
           actions={
             <div className="row">
               <button className="primary" onClick={() => setGallery(true)}>+ Widget hinzufügen{hidden.length > 0 && ` (${hidden.length})`}</button>
-              <button onClick={() => confirm('Kästen auf den Standard zurücksetzen?') && save([])}>Kästen zurücksetzen</button>
+              <button onClick={() => void askConfirm({ title: 'Kästen auf den Standard zurücksetzen?', action: 'Zurücksetzen', danger: true }).then((ok) => ok && save([]))}>Kästen zurücksetzen</button>
               <a className="button primary" href="#/dashboard">Fertig</a>
             </div>
           }

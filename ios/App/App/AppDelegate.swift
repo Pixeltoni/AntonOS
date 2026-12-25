@@ -5,7 +5,7 @@ import Capacitor
 @UIApplicationMain
 class AppDelegate: UIResponder, UIApplicationDelegate {
 
-    var window: UIWindow?
+    // Das Fenster gehört seit dem Szenen-Lebenszyklus dem `SceneDelegate`
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
         DaywerkNotices.shared.start()
@@ -34,24 +34,14 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // Called when the application is about to terminate. Save data if appropriate. See also applicationDidEnterBackground:.
     }
 
-    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
-        // Called when the app was launched with a url. Feel free to add additional processing here,
-        // but if you want the App API to support tracking app url opens, make sure to keep this call
-        return ApplicationDelegateProxy.shared.application(app, open: url, options: options)
-    }
-
-    func application(_ application: UIApplication, continue userActivity: NSUserActivity, restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool {
-        // Called when the app was launched with an activity, including Universal Links.
-        // Feel free to add additional processing here, but if you want the App API to support
-        // tracking app url opens, make sure to keep this call
-        // Treffer aus der iPhone-Suche: Daywerk holt die Seite über die Intent-Warteschlange ab
-        if userActivity.activityType == CSSearchableItemActionType,
-           let identifier = userActivity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
-           let link = AntonWidgetsPlugin.searchLink(identifier) {
-            IntentQueue.push(kind: "seite", text: link)
-            return true
-        }
-        return ApplicationDelegateProxy.shared.application(application, continue: userActivity, restorationHandler: restorationHandler)
+    /// Treffer aus der iPhone-Suche: Daywerk holt die Seite über die Intent-Warteschlange ab.
+    /// Links und Aktivitäten kommen seit dem Szenen-Lebenszyklus im `SceneDelegate` an.
+    static func openSearchResult(_ userActivity: NSUserActivity) -> Bool {
+        guard userActivity.activityType == CSSearchableItemActionType,
+              let identifier = userActivity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
+              let link = AntonWidgetsPlugin.searchLink(identifier) else { return false }
+        IntentQueue.push(kind: "seite", text: link)
+        return true
     }
 
 }

@@ -32,23 +32,31 @@ enum SmartStack {
         Calendar.current.startOfDay(for: date).addingTimeInterval(hour * 3600)
     }
 
-    /// Zeitfenster eines Tages: von, bis, Punkte
-    private func windows(_ snap: Snapshot, on day: Date) -> [(from: Date, to: Date, score: Float)] {
+    /// Zeitraum, in dem das Widget nach vorn soll
+    private struct Window {
+        var from: Date
+        var to: Date
+        var score: Float
+    }
+
+    private func windows(_ snap: Snapshot, on day: Date) -> [Window] {
         let same = snap.day == WidgetStore.dayString(day)
         switch self {
         case .none:
             return []
         case .event:
-            return snap.agenda.compactMap(\.start).map { ($0.addingTimeInterval(-Self.lead), $0.addingTimeInterval(Self.after), 100) }
+            return snap.agenda.compactMap(\.start).map { Window(from: $0.addingTimeInterval(-Self.lead), to: $0.addingTimeInterval(Self.after), score: 100) }
         case .training:
             // Ohne Einzelheiten steht heute kein Training an
             guard same, let training = snap.training, !training.doneToday, !training.detail.isEmpty else { return [] }
             // Fest für heute eingetragen zählt mehr als „als Nächstes im Plan“
-            return [(Self.hour(17, of: day), Self.hour(21, of: day), training.fromPlan ? 40 : 80)]
+            return [Window(from: Self.hour(17, of: day), to: Self.hour(21, of: day), score: training.fromPlan ? 40 : 80)]
         case .water:
             guard same, let share = snap.water?.share else { return [] }
-            return (share < 0.5 ? [(Self.hour(11.5, of: day), Self.hour(14, of: day), 70)] : [])
-                + (share < 0.75 ? [(Self.hour(17, of: day), Self.hour(19, of: day), 40)] : [])
+            var out: [Window] = []
+            if share < 0.5 { out.append(Window(from: Self.hour(11.5, of: day), to: Self.hour(14, of: day), score: 70)) }
+            if share < 0.75 { out.append(Window(from: Self.hour(17, of: day), to: Self.hour(19, of: day), score: 40)) }
+            return out
         }
     }
 

@@ -4339,7 +4339,7 @@ body:has(.sb) .nav-compact { display: none; }
 .sbw-event small { color: var(--sb-widget-muted); font-size: 0.781rem; }
 /* Bearbeiten: wackeln, Minus, Ziehen */
 @keyframes sb-wiggle { 0% { transform: rotate(-1.3deg); } 50% { transform: rotate(1.3deg); } 100% { transform: rotate(-1.3deg); } }
-.sb-editing .sb-cell > * { animation: sb-wiggle 0.28s ease-in-out infinite; animation-delay: calc(var(--d) * -0.09s); touch-action: none; }
+.sb-editing .sb-cell > * { animation: sb-wiggle 0.28s ease-in-out infinite; animation-delay: calc(var(--d) * -0.09s); touch-action: pan-y; }
 .sb-editing .sb-cell.widget > * { animation-duration: 0.36s; }
 @media (prefers-reduced-motion: reduce) { .sb-editing .sb-cell > * { animation: none; } }
 .sb-editing .sb-widget { overflow: visible; }
@@ -4353,7 +4353,10 @@ body:has(.sb) .nav-compact { display: none; }
 .sb-cell.drop-after::after { right: -4px; }
 .sb-ghost { position: fixed; z-index: 80; pointer-events: none; transform: scale(1.12); filter: drop-shadow(0 12px 20px rgb(0 0 0 / 0.35)); }
 .sb-ghost-widget { width: 150px; height: 70px; border-radius: 18px; background: var(--sb-widget); color: var(--sb-widget-text); display: grid; place-items: center; font-weight: 600; }
-.sb-editbar { display: flex; gap: 8px; align-items: center; max-width: 400px; margin: 0 auto 10px; }
+/* Bleibt beim Scrollen oben stehen, sonst ist „Fertig“ unerreichbar */
+.sb-editbar { position: sticky; top: calc(env(safe-area-inset-top) + 8px); z-index: 41; display: flex; gap: 8px; align-items: center; max-width: 400px; margin: 0 auto 10px; }
+/* „−“ mit größerer Trefferfläche, vor allem nach außen – die Kachelmitte bleibt zum Ziehen frei */
+.sb-minus::after { content: ''; position: absolute; inset: -12px -3px -3px -12px; }
 .sb-pill { display: inline-flex; align-items: center; gap: 6px; height: 34px; min-height: 0; padding: 0 14px; border: 0; border-radius: 17px; background: var(--sb-glass); color: #fff; font-weight: 600; font-size: 0.938rem; backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); box-shadow: inset 0 0 0 0.5px var(--sb-glass-line); }
 .sb-pill.round { width: 34px; padding: 0; justify-content: center; }
 .sb-pill.done { margin-left: auto; background: #fff; color: #111; }

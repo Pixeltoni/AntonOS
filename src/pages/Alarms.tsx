@@ -18,6 +18,7 @@ import { safeImageSrc } from '../lib/life';
 import { Countdown, Empty, PageHeader, Panel, Stepper } from '../components/ui';
 import { AddButton, Sheet } from '../components/sheet';
 import { SnoozeFun } from '../components/fun';
+import { askConfirm, showNotice } from '../components/dialog';
 
 const soundLabel = (a: Pick<Alarm, 'tone' | 'sound' | 'soundName'>) => {
   if (a.sound === 'datei') return a.soundName || 'Eigenes Lied';
@@ -303,7 +304,7 @@ function AlarmSheet({ initial, id, native, onClose }: { initial: Draft; id?: ID;
         const blob = file ?? (await loadSoundFile(alarmId).catch(() => undefined));
         if (blob) await saveNativeClip(alarmId, blob, final.clipStart ?? 0).catch(() => problems.push('Der Ausschnitt fürs gesperrte iPhone ließ sich nicht erstellen – dort klingelt der Weckton.'));
       }
-      if (problems.length) alert(problems.join('\n'));
+      if (problems.length) await showNotice('Nicht alles gespeichert', problems.join(' '));
     } else if (id && initial.sound === 'datei') {
       void deleteSoundFile(id);
       void removeNativeClip(id);
@@ -573,7 +574,7 @@ function AlarmSheet({ initial, id, native, onClose }: { initial: Draft; id?: ID;
             </li>
           )}
           {id && (
-            <li><button type="button" className="ios-row ios-action danger-text" onClick={() => { if (confirm('Wecker löschen?')) { remove('alarms', id); void deleteSoundFile(id); void removeNativeClip(id); onClose(); } }}>Wecker löschen</button></li>
+            <li><button type="button" className="ios-row ios-action danger-text" onClick={async () => { if (await askConfirm({ title: 'Wecker löschen?', action: 'Löschen', danger: true })) { remove('alarms', id); void deleteSoundFile(id); void removeNativeClip(id); onClose(); } }}>Wecker löschen</button></li>
           )}
         </ul>
       </>

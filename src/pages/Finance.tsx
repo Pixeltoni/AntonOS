@@ -17,6 +17,7 @@ import { Empty, PageHeader, Panel } from '../components/ui';
 import { ReceiptButton } from '../components/receipt';
 import { PigFun } from '../components/fun';
 import { Sym } from '../components/icons';
+import { useDelete } from '../components/undo';
 
 const CATEGORIES = ['Lebensmittel', 'Miete', 'Mobilität', 'Freizeit', 'Studium', 'Abos', 'Kleidung', 'Gesundheit', 'Sparen', 'Gehalt', 'BAföG', 'Sonstiges'];
 const ACCOUNTS = ['Girokonto', 'Bar', 'Kreditkarte', 'Sparkonto'];
@@ -49,7 +50,7 @@ function CategoryIcon({ category }: { category: string }) {
 }
 
 export function TransactionList({ txs }: { txs: Transaction[] }) {
-  const { remove } = useStore();
+  const del = useDelete();
   const t = today();
   if (txs.length === 0) return <Empty>Keine Buchungen.</Empty>;
   return (
@@ -68,7 +69,7 @@ export function TransactionList({ txs }: { txs: Transaction[] }) {
           <strong className={`tx-amount ${x.type === 'Einnahme' ? 'positive' : ''}`}>
             {x.type === 'Einnahme' ? '+' : '−'}{formatMoney(x.amount)}
           </strong>
-          <button className="icon tx-delete" onClick={() => confirm(`„${x.description || x.category}“ löschen?`) && remove('transactions', x.id)} aria-label="Löschen" title="Löschen">×</button>
+          <button className="icon tx-delete" onClick={() => del('transactions', x.id, `„${x.description || x.category}“`)} aria-label="Löschen" title="Löschen">×</button>
         </li>
       ))}
     </ul>
@@ -272,7 +273,8 @@ function TxForm() {
 }
 
 function RecurringList() {
-  const { data, update, remove } = useStore();
+  const { data, update } = useStore();
+  const del = useDelete();
   const t = today();
   const list = [...data.recurring].sort((a, b) => a.day - b.day);
   const monthly = list.filter((r) => isRunning(r, t)).reduce((s, r) => s + (r.type === 'Ausgabe' ? -perMonth(r) : perMonth(r)), 0);
@@ -294,7 +296,7 @@ function RecurringList() {
             <button className="icon" onClick={() => update('recurring', r.id, { paused: !r.paused })} title={r.paused ? 'Fortsetzen' : 'Pausieren'} aria-label={r.paused ? 'Fortsetzen' : 'Pausieren'}>
               {r.paused ? '▶' : '❚❚'}
             </button>
-            <button className="icon" onClick={() => confirm(`Dauerauftrag „${r.description || r.category}“ löschen? Schon gebuchte Einträge bleiben.`) && remove('recurring', r.id)} aria-label="Löschen" title="Löschen">×</button>
+            <button className="icon" onClick={() => del('recurring', r.id, `Dauerauftrag „${r.description || r.category}“`)} aria-label="Löschen" title="Löschen">×</button>
           </li>
         ))}
       </ul>
@@ -312,7 +314,8 @@ const POT_MODES: { id: PotMode; label: string; hint: string }[] = [
 ];
 
 function PotCard({ pot }: { pot: SavingsPot }) {
-  const { update, remove, add } = useStore();
+  const { update, add } = useStore();
+  const del = useDelete();
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [mode, setMode] = useState<PotMode>('konto');
@@ -321,7 +324,7 @@ function PotCard({ pot }: { pot: SavingsPot }) {
     <div className="pot" style={{ ['--pot' as string]: pot.color }}>
       <div className="row between">
         <strong>{pot.icon} {pot.name}</strong>
-        <button className="icon" onClick={() => confirm(`Spartopf „${pot.name}“ löschen?`) && remove('pots', pot.id)} aria-label="Löschen" title="Löschen">×</button>
+        <button className="icon" onClick={() => del('pots', pot.id, `Spartopf „${pot.name}“`)} aria-label="Löschen" title="Löschen">×</button>
       </div>
       <div className="pot-amount">
         {formatMoney(pot.saved)} <span className="muted">/ {euro(pot.target)}</span>

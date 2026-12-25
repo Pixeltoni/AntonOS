@@ -9,6 +9,7 @@ import { widgetSnapshot } from '../lib/widgets';
 import { isNativeApp } from '../lib/native';
 import { useCalendarEntries } from '../components/calendar';
 import { Empty, PageHeader, Panel } from '../components/ui';
+import { useUndoable } from '../components/undo';
 
 const KIND_ICONS: Record<BlockKind, LucideIcon> = { ring: Circle, zahl: Hash, liste: List, countdown: Hourglass, knopf: MousePointerClick, text: Type };
 const KINDS: BlockKind[] = ['ring', 'zahl', 'liste', 'countdown', 'knopf', 'text'];
@@ -195,7 +196,7 @@ function Editor({ widget, preview, onChange, onDelete }: { widget: CustomWidget;
         </div>
       </Panel>
       <div className="row between bk-footer">
-        <button type="button" className="danger" onClick={() => { if (confirm(`Widget „${widget.name}“ löschen?`)) onDelete(); }}><Trash2 size={15} /> Widget löschen</button>
+        <button type="button" className="danger" onClick={onDelete}><Trash2 size={15} /> Widget löschen</button>
       </div>
     </>
   );
@@ -204,6 +205,7 @@ function Editor({ widget, preview, onChange, onDelete }: { widget: CustomWidget;
 /** Widget-Baukasten: eigene iPhone-Widgets aus Bausteinen */
 export function Baukasten() {
   const { data, updateSettings } = useStore();
+  const undoable = useUndoable();
   const entries = useCalendarEntries();
   const widgets = data.settings.customWidgets ?? [];
   const [selected, setSelected] = useState<string | null>(widgets[0]?.id ?? null);
@@ -239,7 +241,7 @@ export function Baukasten() {
               widget={current}
               preview={previews.find((p) => p.id === current.id)}
               onChange={(w) => save(widgets.map((x) => (x.id === w.id ? w : x)))}
-              onDelete={() => { save(widgets.filter((x) => x.id !== current.id)); setSelected(null); }}
+              onDelete={() => { undoable(`Widget „${current.name}“ gelöscht`, (d) => ({ ...d, settings: { ...d.settings, customWidgets: (d.settings.customWidgets ?? []).filter((x) => x.id !== current.id) } })); setSelected(null); }}
             />
           )}
         </>

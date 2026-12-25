@@ -11,6 +11,7 @@ import { inSomeday, inToday, logbook } from '../lib/things';
 import { collectTags, listTasks, doneToday, formatMinutes, freeMinutes, groupUpcoming, matchesQuery, upcomingDate } from '../lib/tasks';
 import { isTimedOn, onDay, sortEntries, toMin } from '../lib/calendar';
 import { DoneTower } from '../components/fun';
+import { useDelete } from '../components/undo';
 
 type ListId = 'heute' | 'geplant' | 'alle' | 'markiert' | 'irgendwann' | 'erledigt' | `kurs:${string}` | 'ohne-kurs' | `liste:${string}`;
 
@@ -62,7 +63,8 @@ function ProgressRing({ share, size = 46 }: { share: number; size?: number }) {
 
 /** Aufgaben im Stil von Erinnerungen und Things 3 */
 export function Tasks() {
-  const { data, add, update, remove } = useStore();
+  const { data, add, update } = useStore();
+  const del = useDelete();
   const ui = useTaskUI();
   const actions = useTaskActions();
   const entries = useCalendarEntries();
@@ -291,10 +293,8 @@ export function Tasks() {
               type="button"
               className="danger"
               onClick={() => {
-                if (confirm(`Liste „${ownList.name}“ löschen? Die Aufgaben bleiben unter „Ohne Liste“.`)) {
-                  remove('taskLists', ownList.id);
-                  setListId('heute');
-                }
+                del('taskLists', ownList.id, `Liste „${ownList.name}“`);
+                setListId('heute');
               }}
             >
               Liste löschen

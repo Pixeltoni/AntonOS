@@ -12,6 +12,7 @@ import { askNotifications } from '../lib/notify';
 import { AddButton, Sheet } from '../components/sheet';
 import { Sym } from '../components/icons';
 import { HabitGarden, StepsFun } from '../components/fun';
+import { useDelete } from '../components/undo';
 
 /** Abhaken bzw. wieder öffnen. Mengen-Gewohnheiten werden beim Abhaken auf das Tagesziel gesetzt. */
 export function useToggleHabit() {
@@ -224,7 +225,8 @@ function Awards() {
 
 /** Neue Gewohnheit anlegen oder eine bestehende bearbeiten */
 function HabitSheet({ habit, onClose }: { habit?: Habit; onClose: () => void }) {
-  const { add, update, remove } = useStore();
+  const { add, update } = useStore();
+  const del = useDelete();
   const [name, setName] = useState(habit?.name ?? '');
   const [icon, setIcon] = useState(habit?.icon ?? '✨');
   const [target, setTarget] = useState(habit?.target ? num(habit.target) : '');
@@ -288,7 +290,7 @@ function HabitSheet({ habit, onClose }: { habit?: Habit; onClose: () => void }) 
         </fieldset>
       )}
       {habit && (
-        <button type="button" className="danger" onClick={() => { if (confirm(`„${habit.name}“ mit Verlauf löschen?`)) { remove('habits', habit.id); onClose(); } }}>
+        <button type="button" className="danger" onClick={() => { del('habits', habit.id, `„${habit.name}“ mit Verlauf`); onClose(); }}>
           Gewohnheit löschen
         </button>
       )}
@@ -322,7 +324,8 @@ function HealthStrip() {
 }
 
 export function Habits() {
-  const { data, remove } = useStore();
+  const { data } = useStore();
+  const del = useDelete();
   const toggle = useToggleHabit();
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<ID | null>(null);
@@ -378,7 +381,7 @@ export function Habits() {
                     <td className="streak"><Sym emoji="🔥" size={13} /> {streak(data.habitLogs, h, t)}</td>
                     <td>{Math.round(completionRate(data.habitLogs, h, t))} %</td>
                     <td>
-                      <button className="icon" onClick={() => confirm(`„${h.name}“ mit Verlauf löschen?`) && remove('habits', h.id)} aria-label="Löschen" title="Löschen">×</button>
+                      <button className="icon" onClick={() => del('habits', h.id, `„${h.name}“ mit Verlauf`)} aria-label="Löschen" title="Löschen">×</button>
                     </td>
                   </tr>
                 ))}

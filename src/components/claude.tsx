@@ -3,6 +3,7 @@ import { Check, Copy, Plug } from 'lucide-react';
 import { supabase, SUPABASE_URL } from '../lib/cloud';
 import { CloudPanel, useSync } from './sync';
 import { PageHeader, Panel } from './ui';
+import { showNotice } from './dialog';
 
 /** Adresse des MCP-Servers (supabase/functions/claude) – so in Claude als eigenen Connector eintragen */
 export const CLAUDE_CONNECTOR_URL = `${SUPABASE_URL}/functions/v1/claude`;
@@ -16,7 +17,7 @@ export function ClaudePanel() {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      prompt('Adresse kopieren:', CLAUDE_CONNECTOR_URL);
+      void showNotice('Adresse zum Kopieren', CLAUDE_CONNECTOR_URL);
     }
   };
   return (

@@ -19,6 +19,7 @@ import { Icon } from './icons';
 import { Sheet } from './sheet';
 import { useSync } from './sync';
 import { CourseSelect } from './ui';
+import { askConfirm } from './dialog';
 
 /* ---------- Material vorbereiten ---------- */
 
@@ -266,7 +267,7 @@ export function SlideCardsSheet({ courseId, onClose }: { courseId: ID | null; on
       <p className="muted small">
         {user
           ? 'Das Material geht zum Auswerten an Claude (Anthropic). Daraus entstehen Lernkarten, eine Zusammenfassung und eine Probeklausur – du siehst alles, bevor es in den Stapel kommt.'
-          : 'Dafür brauchst du ein Konto: Melde dich unter Einstellungen → Cloud an.'}
+          : 'Dafür brauchst du ein Konto: Melde dich unter Einstellungen → Synchronisierung an.'}
       </p>
     </Sheet>
   );
@@ -295,13 +296,13 @@ function ExamSheet({ exam, title, onClose }: { exam: ExamPart; title: string; on
   const left = end - now;
   const score = examScore(exam, marks);
   const marked = marks.filter(Boolean).length;
-  const close = () => {
-    if (!handedIn && !confirm('Probeklausur abbrechen?')) return;
+  const close = async () => {
+    if (!handedIn && !(await askConfirm({ title: 'Probeklausur abbrechen?', message: 'Deine Antworten gehen dabei verloren.', action: 'Abbrechen und schließen', danger: true }))) return;
     onClose();
   };
 
   return (
-    <Sheet title={title} onClose={close} onSubmit={handedIn ? undefined : () => setHandedIn(true)} submitLabel="Abgeben">
+    <Sheet title={title} onClose={() => void close()} onSubmit={handedIn ? undefined : () => setHandedIn(true)} submitLabel="Abgeben">
       <div className="exam-head">
         <span className={`slide-clock ${left <= 0 && !handedIn ? 'over' : ''}`}>{handedIn ? 'Abgegeben' : left > 0 ? clockCountdown(left) : 'Zeit um'}</span>
         <span className="muted small">{exam.aufgaben.length} Aufgaben · {examPoints(exam)} Punkte</span>

@@ -7,14 +7,18 @@ import { ToastProvider } from './components/toast';
 import { FocusProvider } from './components/focus';
 import { RestProvider } from './components/rest';
 import { RoutineProvider } from './components/routine';
+import { DialogHost } from './components/dialog';
 import { TaskUIProvider } from './components/taskui';
 import { setupPwa } from './lib/pwa';
 import { disableZoom, lockScrollBehindOverlays } from './lib/mobile';
+import { followTextSize } from './lib/textsize';
+import { isNativeApp } from './lib/native';
 import './styles.css';
 
 setupPwa();
 disableZoom();
 lockScrollBehindOverlays();
+if (isNativeApp()) followTextSize();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -26,6 +30,7 @@ createRoot(document.getElementById('root')!).render(
               <RoutineProvider>
                 <TaskUIProvider>
                   <App />
+                  <DialogHost />
                 </TaskUIProvider>
               </RoutineProvider>
             </RestProvider>

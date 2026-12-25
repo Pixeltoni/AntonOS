@@ -20,6 +20,7 @@ import { useToast } from '../components/toast';
 import { useTaskUI } from '../components/taskui';
 import { useCalendarEntries } from '../components/calendar';
 import { Sym } from '../components/icons';
+import { askConfirm } from '../components/dialog';
 
 type Folder = 'alle' | 'angeheftet' | 'ohne' | 'tage' | 'geloescht' | `kurs:${string}`;
 
@@ -576,11 +577,11 @@ export function Notes({ selected }: { selected: ID | null }) {
     update('notes', n.id, { deletedAt: undefined });
     show(`„${noteTitle(n)}“ wiederhergestellt`, { label: 'Öffnen', run: () => (location.hash = `#/notizen/${n.id}`) });
   };
-  const purge = (n: Note) => {
-    if (confirm(`„${noteTitle(n)}“ endgültig löschen? Das lässt sich nicht widerrufen.`)) remove('notes', n.id);
+  const purge = async (n: Note) => {
+    if (await askConfirm({ title: `„${noteTitle(n)}“ endgültig löschen?`, message: 'Das lässt sich nicht widerrufen.', action: 'Endgültig löschen', danger: true })) remove('notes', n.id);
   };
-  const emptyTrash = () => {
-    if (!confirm(`${trash.length} ${trash.length === 1 ? 'Notiz' : 'Notizen'} endgültig löschen? Das lässt sich nicht widerrufen.`)) return;
+  const emptyTrash = async () => {
+    if (!(await askConfirm({ title: `${trash.length} ${trash.length === 1 ? 'Notiz' : 'Notizen'} endgültig löschen?`, message: 'Das lässt sich nicht widerrufen.', action: 'Endgültig löschen', danger: true }))) return;
     const ids = new Set(trash.map((n) => n.id));
     mutate((d) => ({
       ...d,

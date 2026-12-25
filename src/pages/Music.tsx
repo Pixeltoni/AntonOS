@@ -3,6 +3,7 @@ import { useStore } from '../store';
 import { spotifyEmbedUrl } from '../lib/life';
 import { SpotifyPlayer, useSpotify } from '../components/spotify';
 import { PageHeader, Panel } from '../components/ui';
+import { askConfirm } from '../components/dialog';
 
 export function Music() {
   const { data, updateSettings } = useStore();
@@ -30,8 +31,8 @@ export function Music() {
           <div className="row wrap">
             <span className="muted small">Client ID: {s.clientId.slice(0, 6)}…</span>
             <button
-              onClick={() => {
-                if (confirm('Client ID entfernen und Spotify trennen?')) {
+              onClick={async () => {
+                if (await askConfirm({ title: 'Spotify trennen?', message: 'Die Client ID wird entfernt. Du kannst sie danach neu eintragen.', action: 'Trennen', danger: true })) {
                   s.disconnect();
                   updateSettings({ spotifyClientId: '' });
                 }

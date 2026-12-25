@@ -10,16 +10,71 @@ struct SnapshotEntry: TimelineEntry {
     /// Die App hat noch keinen Stand abgelegt
     var empty = false
     var target: CountdownTarget = .automatic
+    /// Wie passend das Widget gerade ist – danach dreht der Smart Stack von selbst
+    var relevance: TimelineEntryRelevance?
+}
+
+/// Wann ein Widget im Smart Stack nach vorn soll. Punkte gelten nur im Vergleich der Einträge desselben Widgets.
+enum SmartStack {
+    case none
+    /// Ab 30 Minuten vor einem Termin mit Uhrzeit
+    case event
+    /// Abends, solange heute noch nicht trainiert ist
+    case training
+    /// Mittags und am frühen Abend, solange zu wenig getrunken ist
+    case water
+
+    private static let lead: TimeInterval = 30 * 60
+    /// Bis kurz nach dem Beginn vorn lassen
+    private static let after: TimeInterval = 10 * 60
+
+    private static func hour(_ hour: Double, of date: Date) -> Date {
+        Calendar.current.startOfDay(for: date).addingTimeInterval(hour * 3600)
+    }
+
+    /// Zeitfenster eines Tages: von, bis, Punkte
+    private func windows(_ snap: Snapshot, on day: Date) -> [(from: Date, to: Date, score: Float)] {
+        let same = snap.day == WidgetStore.dayString(day)
+        switch self {
+        case .none:
+            return []
+        case .event:
+            return snap.agenda.compactMap(\.start).map { ($0.addingTimeInterval(-Self.lead), $0.addingTimeInterval(Self.after), 100) }
+        case .training:
+            // Ohne Einzelheiten steht heute kein Training an
+            guard same, let training = snap.training, !training.doneToday, !training.detail.isEmpty else { return [] }
+            // Fest für heute eingetragen zählt mehr als „als Nächstes im Plan“
+            return [(Self.hour(17, of: day), Self.hour(21, of: day), training.fromPlan ? 40 : 80)]
+        case .water:
+            guard same, let share = snap.water?.share else { return [] }
+            return (share < 0.5 ? [(Self.hour(11.5, of: day), Self.hour(14, of: day), 70)] : [])
+                + (share < 0.75 ? [(Self.hour(17, of: day), Self.hour(19, of: day), 40)] : [])
+        }
+    }
+
+    func relevance(_ snap: Snapshot, at date: Date) -> TimelineEntryRelevance? {
+        if case .none = self { return nil }
+        guard let now = windows(snap, on: date).filter({ $0.from <= date && date < $0.to }).max(by: { $0.score < $1.score }) else {
+            return TimelineEntryRelevance(score: 0)
+        }
+        return TimelineEntryRelevance(score: now.score, duration: now.to.timeIntervalSince(date))
+    }
+
+    /// Zusätzliche Zeitpunkte der Zeitleiste, an denen sich die Punkte ändern
+    func changes(_ snap: Snapshot, after now: Date) -> [Date] {
+        let limit = now.addingTimeInterval(36 * 3600)
+        return windows(snap, on: now).flatMap { [$0.from, $0.to] }.filter { $0 > now && $0 < limit }
+    }
 }
 
 enum Timelines {
-    static func make(target: CountdownTarget = .automatic) -> Timeline<SnapshotEntry> {
+    static func make(target: CountdownTarget = .automatic, stack: SmartStack = .none) -> Timeline<SnapshotEntry> {
         let now = Date()
         guard let snap = WidgetStore.load() else {
             return Timeline(entries: [SnapshotEntry(date: now, snapshot: .preview, empty: true, target: target)], policy: .after(now.addingTimeInterval(3600)))
         }
-        let dates = [now] + snap.changes(after: now)
-        let entries = dates.map { SnapshotEntry(date: $0, snapshot: snap, target: target) }
+        let dates = [now] + Set(snap.changes(after: now) + stack.changes(snap, after: now)).sorted()
+        let entries = dates.map { SnapshotEntry(date: $0, snapshot: snap, target: target, relevance: stack.relevance(snap, at: $0)) }
         return Timeline(entries: entries, policy: .after(now.addingTimeInterval(6 * 3600)))
     }
 
@@ -31,6 +86,8 @@ enum Timelines {
 }
 
 struct SnapshotProvider: TimelineProvider {
+    var stack: SmartStack = .none
+
     func placeholder(in context: Context) -> SnapshotEntry { SnapshotEntry(date: Date(), snapshot: .preview) }
 
     func getSnapshot(in context: Context, completion: @escaping (SnapshotEntry) -> Void) {
@@ -38,7 +95,7 @@ struct SnapshotProvider: TimelineProvider {
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotEntry>) -> Void) {
-        completion(Timelines.make())
+        completion(Timelines.make(stack: stack))
     }
 }
 
@@ -505,7 +562,7 @@ struct TodayView: View {
 
 struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "AntonOSToday", provider: SnapshotProvider()) { entry in
+        StaticConfiguration(kind: "AntonOSToday", provider: SnapshotProvider(stack: .event)) { entry in
             TodayView(entry: entry).widgetBackground(.kalender).widgetURL(AppLink.page("kalender"))
         }
         .configurationDisplayName("Heute")
@@ -916,7 +973,7 @@ struct TrainingView: View {
 
 struct TrainingWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "AntonOSTraining", provider: SnapshotProvider()) { entry in
+        StaticConfiguration(kind: "AntonOSTraining", provider: SnapshotProvider(stack: .training)) { entry in
             TrainingView(entry: entry).widgetBackground(.gruen).widgetURL(AppLink.page("training"))
         }
         .configurationDisplayName("Training heute")
@@ -1161,7 +1218,7 @@ struct NextEventView: View {
 
 struct NextEventWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "AntonOSNextEvent", provider: SnapshotProvider()) { entry in
+        StaticConfiguration(kind: "AntonOSNextEvent", provider: SnapshotProvider(stack: .event)) { entry in
             NextEventView(entry: entry).widgetBackground(.kalender).widgetURL(AppLink.page("kalender"))
         }
         .configurationDisplayName("Nächster Termin")

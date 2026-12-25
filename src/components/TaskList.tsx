@@ -9,6 +9,8 @@ import { describeTaskRepeat, dropPatch, dueTone, formatMinutes, moveId, sortTask
 import { noteTitle } from '../lib/notes';
 import { whenOf } from '../lib/things';
 import { useTaskActions, useTaskUI } from './taskui';
+import { useTaskMenu } from './entrymenu';
+import { usePressMenu } from './pressmenu';
 
 export { KINDS, STATUSES } from './taskui';
 export { sortTasks } from '../lib/tasks';
@@ -132,6 +134,10 @@ interface Gesture {
   y0: number;
   mode: 'pending' | 'swipe' | 'drag';
   timer?: number;
+  /** Beim Halten ohne Bewegung öffnet sich danach das Menü */
+  menuTimer?: number;
+  moved?: boolean;
+  row: HTMLElement;
   mids: number[];
   dx: number;
   over: number;
@@ -144,13 +150,17 @@ const SWIPE_OPEN = 70;
 const ACTIONS_WIDTH = 216;
 /** So lange läuft die Abhak-Animation, bevor die Aufgabe als erledigt gilt */
 const CHECK_MS = 650;
+/** So lange halten: Zeile anheben, und wer sie dann nicht bewegt, bekommt das Menü */
+const LIFT_MS = 380;
+const MENU_MS = 320;
+const MOVE_PX = 6;
 const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * Aufgabenliste im Stil von Apple Erinnerungen: runder Haken in Listenfarbe,
  * Erledigen mit „Widerrufen“, Antippen öffnet die Details.
- * Am Handy: nach rechts wischen = erledigt, nach links = Aktionen, gedrückt halten = verschieben.
- * Am Computer: am Griff ziehen – auch auf Listen in der Seitenleiste.
+ * Am Handy: nach rechts wischen = erledigt, nach links = Aktionen, gedrückt halten = Menü, dabei bewegen = verschieben.
+ * Am Computer: Rechtsklick = Menü, am Griff ziehen – auch auf Listen in der Seitenleiste.
  */
 export function TaskList({ tasks, showCourse = true, compact = false, sortable = true, emptyText }: {
   tasks: Task[];
@@ -197,8 +207,14 @@ export function TaskList({ tasks, showCourse = true, compact = false, sortable =
   const sortedIds = sorted.map((x) => x.id);
   const idsRef = useRef(sortedIds);
   idsRef.current = sortedIds;
-  const latest = useRef({ actions, mutate });
-  latest.current = { actions, mutate };
+  const menu = usePressMenu();
+  const taskMenu = useTaskMenu();
+  const openMenu = (row: HTMLElement, id: ID) => {
+    const task = tasks.find((x) => x.id === id);
+    if (task) menu.open(row, taskMenu(task));
+  };
+  const latest = useRef({ actions, mutate, openMenu });
+  latest.current = { actions, mutate, openMenu };
 
   // Bewegungen laufen über das ganze Fenster, damit nichts verloren geht
   useEffect(() => {
@@ -210,13 +226,15 @@ export function TaskList({ tasks, showCourse = true, compact = false, sortable =
       const g = gesture.current;
       if (!g || e.pointerId !== g.pointerId) return;
       clearTimeout(g.timer);
+      clearTimeout(g.menuTimer);
       gesture.current = null;
       const { actions: act, mutate: mut } = latest.current;
       if (g.mode === 'drag') {
         suppressClick.current = true;
         const target = g.drop?.dataset.drop;
         clearDrop(g);
-        if (!cancelled && target) act.move([g.id], target);
+        if (!cancelled && !g.moved && g.menuTimer) latest.current.openMenu(g.row, g.id);
+        else if (!cancelled && target) act.move([g.id], target);
         else if (!cancelled && sortable && g.over !== g.index) {
           const order = moveId(idsRef.current, g.id, g.over);
           mut((d) => ({ ...d, tasks: d.tasks.map((x) => (order.includes(x.id) ? { ...x, order: order.indexOf(x.id) } : x)) }));
@@ -250,6 +268,9 @@ export function TaskList({ tasks, showCourse = true, compact = false, sortable =
         setSwipe({ id: g.id, dx: Math.max(-ACTIONS_WIDTH - 20, Math.min(160, dx)) });
         return;
       }
+      if (!g.moved && g.menuTimer && Math.hypot(dx, dy) < MOVE_PX) return;
+      g.moved = true;
+      clearTimeout(g.menuTimer);
       // Ziehen: Ablageziel (Liste in der Seitenleiste, Tag) oder neue Position
       const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-drop]') ?? null;
       if (under !== g.drop) {
@@ -306,6 +327,14 @@ export function TaskList({ tasks, showCourse = true, compact = false, sortable =
     bump();
   };
 
+  /** Geste beenden, ohne etwas zu verschieben; der Klick beim Loslassen zählt nicht mehr */
+  const dropGesture = () => {
+    gesture.current = null;
+    suppressClick.current = true;
+    setDrag(null);
+    document.body.classList.remove('task-dragging');
+  };
+
   const onPointerDown = (e: ReactPointerEvent<HTMLLIElement>, task: Task, index: number) => {
     const target = e.target as HTMLElement;
     suppressClick.current = false;
@@ -317,13 +346,27 @@ export function TaskList({ tasks, showCourse = true, compact = false, sortable =
     if (e.button !== 0 || renaming === task.id) return;
     const handle = target.closest('.rem-grip');
     if (!handle && (e.pointerType === 'mouse' || target.closest('.rem-check, .rem-flag, .rem-focus, .rem-expand, .rem-actions, .rem-subs, input'))) return;
-    const g: Gesture = { id: task.id, index, pointerId: e.pointerId, pointerType: e.pointerType, x0: e.clientX, y0: e.clientY, mode: 'pending', mids: [], dx: 0, over: index, drop: null };
+    const g: Gesture = { id: task.id, index, pointerId: e.pointerId, pointerType: e.pointerType, x0: e.clientX, y0: e.clientY, mode: 'pending', row: e.currentTarget, mids: [], dx: 0, over: index, drop: null };
     gesture.current = g;
     if (handle) {
       e.preventDefault();
       startDrag(g);
     } else if (!compact) {
-      g.timer = window.setTimeout(() => gesture.current === g && g.mode === 'pending' && startDrag(g), 380);
+      g.timer = window.setTimeout(() => {
+        if (gesture.current !== g || g.mode !== 'pending') return;
+        startDrag(g);
+        g.menuTimer = window.setTimeout(() => {
+          if (gesture.current !== g || g.moved) return;
+          dropGesture();
+          latest.current.openMenu(g.row, g.id);
+        }, MENU_MS);
+      }, LIFT_MS);
+    } else {
+      g.timer = window.setTimeout(() => {
+        if (gesture.current !== g || g.mode !== 'pending') return;
+        dropGesture();
+        latest.current.openMenu(g.row, g.id);
+      }, LIFT_MS);
     }
   };
 
@@ -345,6 +388,7 @@ export function TaskList({ tasks, showCourse = true, compact = false, sortable =
   const dropAfter = drag && !drag.dropping && sortable && drag.over >= others.length ? others[others.length - 1] : undefined;
 
   return (
+    <>
     <ul ref={listRef} className={`rem-list ${compact ? 'compact' : ''}`}>
       {sorted.map((task, index) => {
         const done = task.status === 'erledigt';
@@ -378,6 +422,12 @@ export function TaskList({ tasks, showCourse = true, compact = false, sortable =
             className={cls}
             style={{ ...(color ? { ['--c' as string]: color, ['--ring' as string]: color } : {}), ...(dragging ? { transform: `translateY(${drag!.dy}px)` } : {}) }}
             onPointerDown={(e) => onPointerDown(e, task, index)}
+            onContextMenu={(e) => {
+              if ((e.target as HTMLElement).closest('input')) return;
+              e.preventDefault();
+              // Beim Finger entscheidet die Geste oben
+              if (!gesture.current && !suppressClick.current) menu.show(e.currentTarget.getBoundingClientRect(), taskMenu(task));
+            }}
           >
             {dx !== 0 && (
               <div className="rem-swipe-bg" aria-hidden={dx > 0}>
@@ -523,6 +573,8 @@ export function TaskList({ tasks, showCourse = true, compact = false, sortable =
         );
       })}
     </ul>
+    {menu.element}
+    </>
   );
 }
 

@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { transitionTo } from './lib/navigation';
 import { useRingReminder } from './components/rings';
 import { FocusPill } from './components/focus';
 import { openSpotlight, SHORTCUT, Spotlight } from './components/spotlight';
@@ -75,13 +77,31 @@ import { ClaudeConsent } from './components/claude';
 function useRoute(): string[] {
   const read = () => location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const [route, setRoute] = useState(read);
+  const last = useRef(route);
   useEffect(() => {
-    const onChange = () => {
-      setRoute(read());
-      window.scrollTo(0, 0);
+    // Wischt man in Safari am Rand zurück, animiert schon der Browser
+    let swiped = false;
+    const onPop = (e: PopStateEvent) => {
+      swiped = (e as PopStateEvent & { hasUAVisualTransition?: boolean }).hasUAVisualTransition === true;
     };
+    const onChange = () => {
+      const from = last.current;
+      const to = read();
+      last.current = to;
+      const show = () => {
+        flushSync(() => setRoute(read()));
+        window.scrollTo(0, 0);
+      };
+      if (swiped) show();
+      else transitionTo(from.length ? from : [START], to.length ? to : [START], show);
+      swiped = false;
+    };
+    window.addEventListener('popstate', onPop);
     window.addEventListener('hashchange', onChange);
-    return () => window.removeEventListener('hashchange', onChange);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('hashchange', onChange);
+    };
   }, []);
   return route;
 }
@@ -113,7 +133,7 @@ function Page({ route }: { route: string[] }) {
     case 'fokus':
       return <Focus />;
     case 'einstellungen':
-      return <Settings />;
+      return <Settings key={param ?? ''} id={param} />;
     case 'kalender':
       return <Calendar />;
     case 'musik':
@@ -288,7 +308,7 @@ function Shell() {
         {saveFailed && (
           <p className="alert" role="alert">
             Speichern fehlgeschlagen – vermutlich ist der Browser-Speicher voll. Entferne große hochgeladene Bilder oder nutze
-            Bild-Links statt Uploads, und lade ein <a href="#/einstellungen">Backup</a> herunter.
+            Bild-Links statt Uploads, und lade ein <a href="#/einstellungen/daten">Backup</a> herunter.
           </p>
         )}
         <OfflineBanner />

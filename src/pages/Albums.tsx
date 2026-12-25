@@ -6,6 +6,7 @@ import { safeHttpUrl } from '../lib/life';
 import { Cover, ImageInput } from '../components/widgets';
 import { Empty, PageHeader } from '../components/ui';
 import { AddButton, Sheet } from '../components/sheet';
+import { useDelete } from '../components/undo';
 
 /** Album-Kachel wie in Fotos: Titelbild mit Titel und Datum darüber */
 export function AlbumCard({ album, onOpen }: { album: Album; onOpen?: (a: Album) => void }) {
@@ -38,7 +39,8 @@ export function AlbumCard({ album, onOpen }: { album: Album; onOpen?: (a: Album)
 type Draft = Omit<Album, 'id'>;
 
 function AlbumSheet({ initial, id, onClose }: { initial: Draft; id?: string; onClose: () => void }) {
-  const { add, update, remove } = useStore();
+  const { add, update } = useStore();
+  const del = useDelete();
   const [a, setA] = useState<Draft>(initial);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setA((x) => ({ ...x, [k]: v }));
   return (
@@ -61,7 +63,7 @@ function AlbumSheet({ initial, id, onClose }: { initial: Draft; id?: string; onC
       </div>
       <ImageInput value={a.cover} onChange={(cover) => set('cover', cover)} label="Titelbild" />
       <label>Link zum Fotoalbum oder Beschreibung<input value={a.description} placeholder="z. B. Link zu iCloud-Fotos oder Google Fotos" onChange={(e) => set('description', e.target.value)} /></label>
-      {id && <button type="button" className="danger" onClick={() => { if (confirm('Album löschen?')) { remove('albums', id); onClose(); } }}>Album löschen</button>}
+      {id && <button type="button" className="danger" onClick={() => { del('albums', id, `„${initial.title}“`); onClose(); }}>Album löschen</button>}
     </Sheet>
   );
 }

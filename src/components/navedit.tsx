@@ -1,6 +1,7 @@
 import type { NavItem } from '../types';
 import { moveItem } from '../lib/layout';
 import { NavIcon } from './icons';
+import { askConfirm } from './dialog';
 
 /** Sidebar bzw. Bereiche bearbeiten: umbenennen, verschieben, Gruppe wählen, ausblenden */
 export function SidebarEditor({ items, onChange, onDone }: { items: NavItem[]; onChange: (items: NavItem[]) => void; onDone: () => void }) {
@@ -30,7 +31,7 @@ export function SidebarEditor({ items, onChange, onDone }: { items: NavItem[]; o
         </div>
       ))}
       <div className="row between">
-        <button onClick={() => confirm('Sidebar auf den Standard zurücksetzen?') && onChange([])}>Zurücksetzen</button>
+        <button onClick={() => void askConfirm({ title: 'Sidebar auf den Standard zurücksetzen?', action: 'Zurücksetzen', danger: true }).then((ok) => ok && onChange([]))}>Zurücksetzen</button>
         <button className="primary" onClick={onDone}>Fertig</button>
       </div>
     </div>

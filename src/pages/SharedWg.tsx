@@ -13,6 +13,7 @@ import { CheckCircle, Empty, Panel } from '../components/ui';
 import { useToast } from '../components/toast';
 import type { useWg } from '../components/wg';
 import { Avatar } from './Shared';
+import { askConfirm } from '../components/dialog';
 
 type Wg = ReturnType<typeof useWg>;
 
@@ -121,7 +122,7 @@ export function WgChores({ wg, members, me, side }: { wg: Wg; members: SharedMem
                     </span>
                   )}
                   <span className="wg-points">{c.points} P</span>
-                  <button type="button" className="icon sl-delete" aria-label={`${c.title} löschen`} onClick={() => confirm(`„${c.title}“ aus dem Putzplan löschen?`) && void run(wg.removeChore(c))}>
+                  <button type="button" className="icon sl-delete" aria-label={`${c.title} löschen`} onClick={() => void askConfirm({ title: `„${c.title}“ aus dem Putzplan löschen?`, message: 'Gilt für alle in der WG.', action: 'Löschen', danger: true }).then((ok) => ok && run(wg.removeChore(c)))}>
                     <X size={15} />
                   </button>
                 </li>
@@ -183,8 +184,8 @@ export function WgCash({ wg, members, me, side }: { wg: Wg; members: SharedMembe
                     type="button"
                     className="small"
                     onClick={() =>
-                      confirm(`${formatCents(t.cents)} von ${name(t.from)} an ${name(t.to)} als bezahlt eintragen?`) &&
-                      void run(wg.addExpense({ title: 'Ausgleich', amount_cents: t.cents, paid_by: t.from, split: [t.to], settle: true }))
+                      void askConfirm({ title: `${formatCents(t.cents)} von ${name(t.from)} an ${name(t.to)} als bezahlt eintragen?`, action: 'Eintragen' })
+                        .then((ok) => ok && run(wg.addExpense({ title: 'Ausgleich', amount_cents: t.cents, paid_by: t.from, split: [t.to], settle: true })))
                     }
                   >
                     Bezahlt
@@ -260,7 +261,7 @@ export function WgCash({ wg, members, me, side }: { wg: Wg; members: SharedMembe
                   </span>
                 </span>
                 <strong>{formatCents(e.amount_cents)}</strong>
-                <button type="button" className="icon sl-delete" aria-label={`${e.title} löschen`} onClick={() => confirm(`„${e.title}“ (${formatCents(e.amount_cents)}) für alle löschen?`) && void run(wg.removeExpense(e))}>
+                <button type="button" className="icon sl-delete" aria-label={`${e.title} löschen`} onClick={() => void askConfirm({ title: `„${e.title}“ (${formatCents(e.amount_cents)}) für alle löschen?`, action: 'Löschen', danger: true }).then((ok) => ok && run(wg.removeExpense(e)))}>
                   <X size={15} />
                 </button>
               </li>

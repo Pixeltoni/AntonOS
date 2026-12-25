@@ -6,6 +6,7 @@ import { applyFeed, feedError, feedName, feedStale, feedUrl } from '../lib/feeds
 import { EVENT_COLORS } from '../lib/calendar';
 import { isNativeApp } from '../lib/native';
 import { useToast } from './toast';
+import { useUndoable } from './undo';
 
 /** Lädt einen Kalender: in der iPhone-App am Browser vorbei (kein CORS), sonst per fetch. */
 async function download(url: string): Promise<{ status: number | null; text: string }> {
@@ -75,6 +76,7 @@ const ago = (ms: number) => {
 /** Abos verwalten: Link einfügen, Farbe, aktualisieren, entfernen */
 export function FeedsPanel() {
   const { data, mutate } = useStore();
+  const undoable = useUndoable();
   const { show } = useToast();
   const sync = useFeedSync();
   const [url, setUrl] = useState('');
@@ -110,8 +112,7 @@ export function FeedsPanel() {
   };
 
   const remove = (f: CalFeed) => {
-    if (!confirm(`„${f.name}“ abbestellen? Die Termine daraus verschwinden aus dem Kalender.`)) return;
-    mutate((d) => ({ ...d, events: d.events.filter((e) => e.feedId !== f.id), settings: { ...d.settings, feeds: (d.settings.feeds ?? []).filter((x) => x.id !== f.id) } }));
+    undoable(`„${f.name}“ abbestellt`, (d) => ({ ...d, events: d.events.filter((e) => e.feedId !== f.id), settings: { ...d.settings, feeds: (d.settings.feeds ?? []).filter((x) => x.id !== f.id) } }));
   };
 
   return (

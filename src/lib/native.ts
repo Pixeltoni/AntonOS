@@ -1,7 +1,7 @@
 /** Brücke zur iOS-App (Capacitor): System-Mitteilungen, die auch bei geschlossener App kommen. */
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import { alreadyDelivered, noticeId, type PlannedNotice } from './schedule';
+import { alreadyDelivered, noticeId, noticeOptions, type PlannedNotice } from './schedule';
 import type { NativeAlarm } from './alarm';
 import type { CalendarOp, NativeCalendar, NativeEvent, OpResult } from './ioscal';
 import type { DayPhoto } from './journal';
@@ -31,12 +31,18 @@ export async function nativePermission(ask: boolean): Promise<NotificationPermis
   }
 }
 
+/** Stapel, Knöpfe und Ziel im Format von @capacitor/local-notifications */
+function noticeLook(tag: string | undefined, href: string) {
+  const o = noticeOptions(tag, href);
+  return { threadIdentifier: o.thread, ...(o.category ? { actionTypeId: o.category } : {}), extra: { href, ...(o.taskId ? { task: o.taskId } : {}) } };
+}
+
 /** Zeigt sofort eine Mitteilung – außer das System hat dieselbe gerade schon geplant gezeigt. */
-export async function nativeNotice(title: string, body: string, tag?: string, href = './'): Promise<boolean> {
+export async function nativeNotice(title: string, body: string, tag?: string, href = tag?.startsWith('task-') ? '#/aufgaben' : './'): Promise<boolean> {
   if (tag && alreadyDelivered(readLog(), tag, Date.now())) return true;
   if ((await nativePermission(false)) !== 'granted') return false;
   try {
-    await LocalNotifications.schedule({ notifications: [{ id: noticeId(tag ?? `${title}|${Date.now()}`), title, body, extra: { href } }] });
+    await LocalNotifications.schedule({ notifications: [{ id: noticeId(tag ?? `${title}|${Date.now()}`), title, body, ...noticeLook(tag, href) }] });
     return true;
   } catch {
     return false;
@@ -104,18 +110,23 @@ export async function cancelRoutineNotices(onlyNext = false): Promise<void> {
   }
 }
 
-/** Ersetzt alle geplanten Mitteilungen durch `plan`. */
-export async function replacePlanned(plan: PlannedNotice[]): Promise<void> {
+/**
+ * Ersetzt alle geplanten Mitteilungen durch `plan`. `openTasks`: offene Aufgaben – mit „In 1 Std.“
+ * verschobene Mitteilungen zu allen anderen verschwinden.
+ */
+export async function replacePlanned(plan: PlannedNotice[], openTasks: string[]): Promise<void> {
   if (plan.length === 0 && (await nativePermission(false)) !== 'granted') return;
   if ((await nativePermission(plan.length > 0)) !== 'granted') return;
-  // Satzpause und Routine planen ihre Mitteilungen selbst und bleiben stehen
-  const pending = (await LocalNotifications.getPending()).notifications.filter((n) => !isOwnNotice(n.id));
+  // Satzpause und Routine planen ihre Mitteilungen selbst und bleiben stehen; Orte und Verschobenes haben keine Zahl als Kennung (-1)
+  const pending = (await LocalNotifications.getPending()).notifications.filter((n) => n.id > 0 && !isOwnNotice(n.id));
   if (pending.length) await LocalNotifications.cancel({ notifications: pending.map((n) => ({ id: n.id })) });
   if (plan.length) {
     await LocalNotifications.schedule({
-      notifications: plan.map((p) => ({ id: noticeId(`${p.tag}|${p.at}`), title: p.title, body: p.body, schedule: { at: new Date(p.at), allowWhileIdle: true }, extra: { href: p.href } })),
+      notifications: plan.map((p) => ({ id: noticeId(`${p.tag}|${p.at}`), title: p.title, body: p.body, schedule: { at: new Date(p.at), allowWhileIdle: true }, ...noticeLook(p.tag, p.href) })),
     });
   }
+  const urgent = plan.filter((p) => noticeOptions(p.tag, p.href).urgent).map((p) => String(noticeId(`${p.tag}|${p.at}`)));
+  await extras((p) => p.tuneNotices({ urgent, openTasks }), undefined);
   // Merken, was geplant ist: Was davon schon gezeigt wurde, meldet das offene Daywerk nicht noch einmal
   const now = Date.now();
   const kept = readLog().filter((l) => l.at <= now && l.at > now - 2 * 86_400_000);
@@ -271,6 +282,8 @@ interface AntonExtrasPlugin {
   geocode(opts: { address: string }): Promise<{ lat: number; lon: number; name: string }>;
   /** Ersetzt alle Orts-Mitteilungen */
   syncPlaces(opts: { items: NativePlaceNotice[] }): Promise<{ count: number }>;
+  /** Nach dem Planen: diese Kennungen „Dringlich“ machen, verschobene Mitteilungen erledigter Aufgaben entfernen */
+  tuneNotices(opts: { urgent: string[]; openTasks: string[] }): Promise<void>;
   /** iPhone-Kalender (EventKit), Logik in lib/ioscal.ts */
   calendarStatus(opts: { ask: boolean }): Promise<{ state: NativePermission }>;
   calendarList(): Promise<{ calendars: NativeCalendar[] }>;

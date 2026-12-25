@@ -10,6 +10,7 @@ import { weekdayOf } from '../lib/recurrence';
 import { newId, useStore } from '../store';
 import { Sym } from '../components/icons';
 import { LiftFun } from '../components/fun';
+import { useDelete } from '../components/undo';
 
 const TYPES = ['Laufen', 'Krafttraining', 'Radfahren', 'Schwimmen', 'Yoga', 'Dehnen', 'Mannschaftssport', 'Sonstiges'];
 const ICONS: Record<string, string> = { Laufen: '🏃', Krafttraining: '🏋️', Radfahren: '🚴', Schwimmen: '🏊', Yoga: '🧘', Dehnen: '🤸', Mannschaftssport: '⚽' };
@@ -61,7 +62,8 @@ const REPEATS: { id: WorkoutRepeat; label: string }[] = [
 ];
 
 function WorkoutSheet({ initial, id, onClose }: { initial: Draft; id?: string; onClose: () => void }) {
-  const { data, add, update, remove, mutate } = useStore();
+  const { data, add, update, mutate } = useStore();
+  const del = useDelete();
   const [w, setW] = useState<Draft>(initial);
   const [minutes, setMinutes] = useState(initial.minutes ? String(initial.minutes) : '');
   const [repeat, setRepeat] = useState<WorkoutRepeat>('einmal');
@@ -141,7 +143,7 @@ function WorkoutSheet({ initial, id, onClose }: { initial: Draft; id?: string; o
       )}
       {!id && repeat !== 'einmal' && <label>Dauer (Min.)<input type="number" min={1} value={minutes} placeholder={String(DEFAULT_WORKOUT_MINUTES)} onChange={(e) => setMinutes(e.target.value)} /></label>}
       <label>Notiz<input value={w.notes} placeholder="z. B. Gewicht, Zeit, Strecke" onChange={(e) => set('notes', e.target.value)} /></label>
-      {id && <button type="button" className="danger" onClick={() => { if (confirm('Training löschen?')) { remove('workouts', id); onClose(); } }}>Training löschen</button>}
+      {id && <button type="button" className="danger" onClick={() => { del('workouts', id, 'Training'); onClose(); }}>Training löschen</button>}
       {id && <DeleteSeriesButton workout={{ ...initial, id } as Workout} onDone={onClose} />}
     </Sheet>
   );

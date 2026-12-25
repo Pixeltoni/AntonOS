@@ -6,6 +6,7 @@ import { guessSemesterStart, nextOccurrence, slotSeries, WEEKDAY_NAMES } from '.
 import { parseDate, today } from '../lib/dates';
 import { Empty } from './ui';
 import { askNotifications } from '../lib/notify';
+import { useUndoable } from './undo';
 
 export const SLOT_KINDS = ['Vorlesung', 'Übung', 'Tutorium', 'Seminar', 'Praktikum'];
 const SHORT = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
@@ -28,6 +29,7 @@ export function CourseSlots({ course }: { course: Course }) {
   const slots = [...(course.slots ?? [])].sort((a, b) => a.day - b.day || a.start.localeCompare(b.start));
   const [draft, setDraft] = useState<Omit<CourseSlot, 'id'>>({ day: 1, start: '08:15', end: '09:45', room: course.room, kind: 'Vorlesung', every: 1 });
   const [error, setError] = useState('');
+  const undoable = useUndoable();
   const save = (list: CourseSlot[]) => update('courses', course.id, { slots: list });
 
   return (
@@ -58,7 +60,7 @@ export function CourseSlots({ course }: { course: Course }) {
                   Fällt aus
                 </button>
               )}
-              <button className="icon" onClick={() => confirm('Diese Zeit entfernen?') && save(slots.filter((x) => x.id !== s.id))} aria-label="Zeit entfernen" title="Entfernen">×</button>
+              <button className="icon" onClick={() => undoable('Zeit entfernt', (d) => ({ ...d, courses: d.courses.map((c) => (c.id === course.id ? { ...c, slots: (c.slots ?? []).filter((x) => x.id !== s.id) } : c)) }))} aria-label="Zeit entfernen" title="Entfernen">×</button>
             </li>
             );
           })}

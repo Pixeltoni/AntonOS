@@ -7,6 +7,8 @@ import { addDays, formatDate, relativeLabel, today } from '../lib/dates';
 import { formatNumber, parseNumber } from '../lib/training';
 import { Sheet } from './sheet';
 import { Sym } from './icons';
+import { useUndoable } from './undo';
+import { without } from '../lib/undo';
 
 type Tone = 'ok' | 'warn' | 'bad' | '';
 
@@ -119,7 +121,8 @@ function AdmissionBar({ course, sheets }: { course: Course; sheets: ExerciseShee
 }
 
 function SheetEditor({ course, sheet, onClose }: { course: Course; sheet?: ExerciseSheet; onClose: () => void }) {
-  const { data, add, update, remove } = useStore();
+  const { data, add, update } = useStore();
+  const undoable = useUndoable();
   const own = data.sheets.filter((s) => s.courseId === course.id);
   const admission = course.admission ?? defaultAdmission();
   const last = [...own].filter((s) => s.due).sort((a, b) => (b.due ?? '').localeCompare(a.due ?? ''))[0];
@@ -164,9 +167,10 @@ function SheetEditor({ course, sheet, onClose }: { course: Course; sheet?: Exerc
       {!sheet && <p className="muted small">Die Abgabe landet als Aufgabe mit Frist in deiner Liste. Sobald Punkte eingetragen sind, ist sie erledigt.</p>}
       {sheet && (
         <button type="button" className="danger" onClick={() => {
-          if (!confirm(`Blatt ${sheet.number} löschen?${task ? ' Die Aufgabe dazu wird auch gelöscht.' : ''}`)) return;
-          remove('sheets', sheet.id);
-          if (task) remove('tasks', task.id);
+          undoable(`Blatt ${sheet.number}${task ? ' und Aufgabe' : ''} gelöscht`, (d) => {
+            const next = without(d, 'sheets', sheet.id);
+            return task ? without(next, 'tasks', task.id) : next;
+          });
           onClose();
         }}>Blatt löschen</button>
       )}
@@ -176,6 +180,7 @@ function SheetEditor({ course, sheet, onClose }: { course: Course; sheet?: Exerc
 
 function AdmissionEditor({ course, onClose }: { course: Course; onClose: () => void }) {
   const { update } = useStore();
+  const undoable = useUndoable();
   const a = course.admission ?? defaultAdmission();
   const [sheets, setSheets] = useState(String(a.sheets));
   const [maxPer, setMaxPer] = useState(formatNumber(a.maxPerSheet));
@@ -207,7 +212,7 @@ function AdmissionEditor({ course, onClose }: { course: Course; onClose: () => v
         <button type="button" role="radio" aria-checked={unit === 'prozent'} className={unit === 'prozent' ? 'selected' : ''} onClick={() => setUnit('prozent')}>% der Punkte</button>
         <button type="button" role="radio" aria-checked={unit === 'punkte'} className={unit === 'punkte' ? 'selected' : ''} onClick={() => setUnit('punkte')}>Punkte</button>
       </div>
-      <button type="button" className="danger" onClick={() => { if (confirm('Klausurzulassung für diesen Kurs ausschalten? Die Blätter bleiben erhalten.')) { update('courses', course.id, { admission: null }); onClose(); } }}>
+      <button type="button" className="danger" onClick={() => { undoable('Klausurzulassung ausgeschaltet', (d) => ({ ...d, courses: d.courses.map((c) => (c.id === course.id ? { ...c, admission: null } : c)) })); onClose(); }}>
         Zulassung ausschalten
       </button>
     </Sheet>

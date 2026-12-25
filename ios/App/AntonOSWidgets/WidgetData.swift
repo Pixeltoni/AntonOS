@@ -296,6 +296,12 @@ struct WAgenda: Codable {
     var endsAt: Double
 
     var end: Date { Date(timeIntervalSince1970: endsAt / 1000) }
+    /// Beginn; leer bei ganztägigen Terminen
+    var start: Date? {
+        let parts = time.split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2, let base = WidgetStore.date(fromDay: day) else { return nil }
+        return Calendar.current.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: base)
+    }
     var timeText: String {
         if time.isEmpty { return "ganztägig" }
         return endTime.isEmpty ? time : "\(time)–\(endTime)"

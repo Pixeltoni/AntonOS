@@ -8,6 +8,7 @@ import { AddButton, Sheet } from '../components/sheet';
 import { GoalResults } from '../components/goals';
 import { goalProgress } from '../lib/goals';
 import { Sym } from '../components/icons';
+import { useDelete } from '../components/undo';
 
 const AREAS: { area: GoalArea; icon: string }[] = [
   { area: 'Studium', icon: '🎓' },
@@ -40,7 +41,8 @@ export function VisionBoard({ variant = 'standard' }: { variant?: WidgetVariant 
 }
 
 export function Goals() {
-  const { data, add, update, remove } = useStore();
+  const { data, add, update } = useStore();
+  const del = useDelete();
   const [title, setTitle] = useState('');
   const [area, setArea] = useState<GoalArea>('Studium');
   const [why, setWhy] = useState('');
@@ -96,7 +98,7 @@ export function Goals() {
                   {g.image && <Cover src={g.image} seed={g.id} />}
                   <div className="row between">
                     <strong>{g.title}</strong>
-                    <button className="icon" onClick={() => confirm(`Ziel „${g.title}“ löschen?`) && remove('goals', g.id)} aria-label="Löschen" title="Löschen">×</button>
+                    <button className="icon" onClick={() => del('goals', g.id, `Ziel „${g.title}“`)} aria-label="Löschen" title="Löschen">×</button>
                   </div>
                   {g.why && <p className="muted small">{g.why}</p>}
                   {g.deadline && <p className="small" title={formatDate(g.deadline)}>Bis {relativeLabel(g.deadline, t)}</p>}

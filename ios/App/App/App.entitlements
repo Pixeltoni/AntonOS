@@ -6,6 +6,8 @@
 	<array>
 		<string>group.io.github.pixeltoni.antonos</string>
 	</array>
+	<key>com.apple.developer.usernotifications.time-sensitive</key>
+	<true/>
 	<key>com.apple.developer.healthkit</key>
 	<true/>
 	<key>com.apple.developer.healthkit.access</key>

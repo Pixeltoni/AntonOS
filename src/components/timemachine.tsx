@@ -8,6 +8,7 @@ import { compareStates, dayTitle, historySlot, itemTitle, restoreItems, type Col
 import { LOCAL_DAYS, listDays, loadDay, pruneDays, saveDay } from '../lib/vault';
 import { mergeText, useSync } from './sync';
 import { useToast } from './toast';
+import { askConfirm } from './dialog';
 
 /** Hält auf dem Gerät einen Stand je Tag fest (der letzte des Tages bleibt) und räumt alte weg */
 export function useDailySnapshot() {
@@ -152,10 +153,10 @@ export function TimeMachinePanel() {
     show(items.length === 1 ? `„${itemTitle(items[0])}“ ist zurück` : `${items.length} Einträge sind zurück`);
   };
 
-  const resetAll = () => {
+  const resetAll = async () => {
     if (!state || !picked) return;
     const when = picked.day === y ? 'gestern' : dayTitle(picked.day, t, y);
-    if (!confirm(`Ganz Daywerk auf den Stand von ${when} zurücksetzen? Alles, was seitdem dazugekommen ist, ist dann weg.`)) return;
+    if (!(await askConfirm({ title: `Ganz Daywerk auf den Stand von ${when} zurücksetzen?`, message: 'Alles, was seitdem dazugekommen ist, ist dann weg.', action: 'Zurücksetzen', danger: true }))) return;
     const before = data;
     replaceAll(state);
     show(`Stand von ${when} wiederhergestellt`, { label: 'Rückgängig', run: () => replaceAll(before) }, 10_000);
@@ -181,7 +182,7 @@ export function TimeMachinePanel() {
         <div className="tm-result">
           <h3>{picked.day === y ? 'Stand von gestern' : `Stand vom ${dayTitle(picked.day, t, y)}`}</h3>
           {diffs.length === 0 ? <p className="muted small">Seitdem hat sich nichts geändert.</p> : diffs.map((diff) => <DiffGroup key={diff.collection} diff={diff} onRestore={restore} />)}
-          <button type="button" className="danger tm-reset" onClick={resetAll}><RotateCcw size={15} /> Alles auf diesen Stand zurücksetzen</button>
+          <button type="button" className="danger tm-reset" onClick={() => void resetAll()}><RotateCcw size={15} /> Alles auf diesen Stand zurücksetzen</button>
         </div>
       )}
     </div>

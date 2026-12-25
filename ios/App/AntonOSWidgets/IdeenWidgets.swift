@@ -755,7 +755,7 @@ struct WasserView: View {
 
 struct WasserWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "AntonOSWasser", provider: SnapshotProvider()) { entry in
+        StaticConfiguration(kind: "AntonOSWasser", provider: SnapshotProvider(stack: .water)) { entry in
             WasserView(entry: entry).widgetBackground(.haustier).widgetURL(AppLink.page("essen"))
         }
         .configurationDisplayName("Wasser")

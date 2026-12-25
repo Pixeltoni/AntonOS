@@ -8,6 +8,9 @@ import { TaskForm, TaskList } from '../components/TaskList';
 import { Empty, PageHeader, Panel, Progress } from '../components/ui';
 import { CourseSlots, SemesterSettingsForm, Timetable } from '../components/timetable';
 import { CourseGoal, SheetsPanel } from '../components/studium';
+import { useUndoable } from '../components/undo';
+import { withoutCourse } from '../lib/undo';
+import { askConfirm } from '../components/dialog';
 
 const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9', '#a855f7', '#ec4899', '#64748b'];
 
@@ -100,7 +103,8 @@ export function Courses() {
 }
 
 export function CourseDetail({ id }: { id: ID }) {
-  const { data, update, removeCourse } = useStore();
+  const { data, update } = useStore();
+  const undoable = useUndoable();
   const [editing, setEditing] = useState(false);
   const course = data.courses.find((c) => c.id === id);
   if (!course) return <Empty>Kurs nicht gefunden. <a href="#/kurse">Zurück zu den Kursen</a></Empty>;
@@ -126,9 +130,9 @@ export function CourseDetail({ id }: { id: ID }) {
             <button onClick={() => setEditing((e) => !e)}>{editing ? 'Schließen' : 'Bearbeiten'}</button>
             <button
               className="danger"
-              onClick={() => {
-                if (confirm(`„${course.name}“ mit allen Aufgaben, Notizen, Karten, Prüfungen und Noten löschen?`)) {
-                  removeCourse(id);
+              onClick={async () => {
+                if (await askConfirm({ title: `„${course.name}“ löschen?`, message: 'Aufgaben, Notizen, Karten, Prüfungen und Noten dieses Kurses werden mitgelöscht.', action: 'Kurs löschen', danger: true })) {
+                  undoable(`„${course.name}“ gelöscht`, (d) => withoutCourse(d, id));
                   location.hash = '#/kurse';
                 }
               }}

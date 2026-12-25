@@ -8,6 +8,7 @@ import { contractStatus, detectSubscriptions, everyLabel, INTERVALS, isRunning, 
 import { Empty, PageHeader, Panel } from '../components/ui';
 import { AddButton, Sheet } from '../components/sheet';
 import { useToast } from '../components/toast';
+import { useDelete } from '../components/undo';
 
 const CATEGORIES = ['Abos', 'Miete', 'Mobilität', 'Freizeit', 'Studium', 'Gesundheit', 'Sport', 'Versicherung', 'Handy & Internet', 'Sonstiges'];
 const NOTICE_OPTIONS = [
@@ -58,7 +59,8 @@ const blank = (): Draft => ({ type: 'Ausgabe', description: '', amount: 0, categ
 
 /** Abo anlegen oder bearbeiten */
 function AboSheet({ initial, id, onClose }: { initial: Draft; id?: string; onClose: () => void }) {
-  const { add, update, remove } = useStore();
+  const { add, update } = useStore();
+  const del = useDelete();
   const [d, setD] = useState(initial);
   const [amount, setAmount] = useState(initial.amount ? String(initial.amount).replace('.', ',') : '');
   const [contract, setContract] = useState(!!initial.termEnd);
@@ -111,7 +113,7 @@ function AboSheet({ initial, id, onClose }: { initial: Draft; id?: string; onClo
       </div>
       <p className="muted small">Daywerk bucht die Zahlung automatisch in den Finanzen und erinnert dich zwei Wochen vor einer Kündigungsfrist.</p>
       {id && (
-        <button type="button" className="danger" onClick={() => { if (confirm(`„${d.description}“ löschen? Schon gebuchte Einträge bleiben.`)) { remove('recurring', id); onClose(); } }}>Abo löschen</button>
+        <button type="button" className="danger" onClick={() => { del('recurring', id, `„${d.description}“`); onClose(); }}>Abo löschen</button>
       )}
     </Sheet>
   );

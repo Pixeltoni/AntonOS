@@ -9,6 +9,7 @@ import { AddButton, Sheet } from '../components/sheet';
 import { ImageInput } from '../components/widgets';
 import { useToast } from '../components/toast';
 import { Avatar } from './People';
+import { useDelete } from '../components/undo';
 
 const parseAmount = (raw: string) => {
   const v = Number(raw.trim().replace(/\s|€/g, '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'));
@@ -29,7 +30,8 @@ function DirectionPicker({ value, onChange }: { value: LoanDirection; onChange: 
 
 /** Leihe anlegen oder bearbeiten */
 export function LoanSheet({ initial, id, onClose }: { initial: LoanDraft; id?: ID; onClose: () => void }) {
-  const { data, add, update, remove } = useStore();
+  const { data, add, update } = useStore();
+  const del = useDelete();
   const [d, setD] = useState(initial);
   const set = <K extends keyof LoanDraft>(k: K, v: LoanDraft[K]) => setD((x) => ({ ...x, [k]: v }));
   const people = [...data.people].sort((a, b) => a.name.localeCompare(b.name));
@@ -63,7 +65,7 @@ export function LoanSheet({ initial, id, onClose }: { initial: LoanDraft; id?: I
         <label className="full">Notiz<input value={d.note} onChange={(e) => set('note', e.target.value)} placeholder="optional" /></label>
       </div>
       <p className="muted small">Mit „Zurück bis“ erinnert dich Daywerk am Tag selbst.</p>
-      {id && <button type="button" className="danger" onClick={() => { if (confirm(`„${d.title}“ löschen?`)) { remove('loans', id); onClose(); } }}>Löschen</button>}
+      {id && <button type="button" className="danger" onClick={() => { del('loans', id, `„${d.title}“`); onClose(); }}>Löschen</button>}
     </Sheet>
   );
 }
@@ -136,7 +138,8 @@ export const blankWarranty = (patch: Partial<WarrantyDraft> = {}): WarrantyDraft
 
 /** Garantie anlegen oder bearbeiten */
 export function WarrantySheet({ initial, id, onClose }: { initial: WarrantyDraft; id?: ID; onClose: () => void }) {
-  const { add, update, remove } = useStore();
+  const { add, update } = useStore();
+  const del = useDelete();
   const [d, setD] = useState(initial);
   const [price, setPrice] = useState(initial.price ? String(initial.price).replace('.', ',') : '');
   const set = <K extends keyof WarrantyDraft>(k: K, v: WarrantyDraft[K]) => setD((x) => ({ ...x, [k]: v }));
@@ -177,7 +180,7 @@ export function WarrantySheet({ initial, id, onClose }: { initial: WarrantyDraft
         <label className="full">Notiz<input value={d.note} onChange={(e) => set('note', e.target.value)} placeholder="z. B. Seriennummer, Bestellnummer" /></label>
       </div>
       <p className="muted small">Einen Monat vor dem Ende erinnert dich Daywerk, damit du Mängel noch rechtzeitig meldest.</p>
-      {id && <button type="button" className="danger" onClick={() => { if (confirm(`Garantie „${d.title}“ löschen?`)) { remove('warranties', id); onClose(); } }}>Löschen</button>}
+      {id && <button type="button" className="danger" onClick={() => { del('warranties', id, `Garantie „${d.title}“`); onClose(); }}>Löschen</button>}
     </Sheet>
   );
 }

@@ -10,6 +10,7 @@ import { SCHEMA_VERSION } from './lib/version';
 import { today } from './lib/dates';
 import { migrateSidebar, SIDEBAR_LAYOUT, splitLeben } from './lib/layout';
 import { tap } from './lib/haptics';
+import { without } from './lib/undo';
 import { purgeDeleted, syncTaskCheck } from './lib/notes';
 
 const STORAGE_KEY = 'antonos:v1';
@@ -126,7 +127,6 @@ interface Store {
   add<C extends Collection>(collection: C, item: Omit<Item<C>, 'id'>): ID;
   update<C extends Collection>(collection: C, id: ID, patch: Partial<Item<C>>): void;
   remove(collection: Collection, id: ID): void;
-  removeCourse(id: ID): void;
   updateSettings(patch: Partial<Settings>): void;
   replaceAll(data: Data): void;
   /** Mehrere Änderungen auf einmal, immer auf dem neuesten Stand */
@@ -201,43 +201,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const remove = useCallback((collection: Collection, id: ID) => {
-    setData((d) => {
-      const next = { ...d, [collection]: (d[collection] as { id: ID }[]).filter((x) => x.id !== id) };
-      // Abhängige Einträge mitpflegen
-      if (collection === 'habits') next.habitLogs = d.habitLogs.filter((l) => l.habitId !== id);
-      if (collection === 'recipes') next.meals = d.meals.map((m) => (m.recipeId === id ? { ...m, recipeId: null } : m));
-      if (collection === 'trips') next.transactions = d.transactions.map((t) => (t.tripId === id ? { ...t, tripId: undefined } : t));
-      if (collection === 'taskLists') next.tasks = d.tasks.map((t) => (t.listId === id ? { ...t, listId: null } : t));
-      if (collection === 'projects') next.tasks = d.tasks.map((t) => (t.projectId === id ? { ...t, projectId: null } : t));
-      if (collection === 'notes') next.tasks = d.tasks.map((t) => (t.noteId === id ? { ...t, noteId: null, noteLine: undefined } : t));
-      return next;
-    });
+    setData((d) => without(d, collection, id));
   }, []);
 
   const updateSettings = useCallback((patch: Partial<Settings>) => {
     setData((d) => ({ ...d, settings: { ...d.settings, ...patch } }));
   }, []);
 
-  const removeCourse = useCallback((id: ID) => {
-    setData((d) => ({
-      ...d,
-      courses: d.courses.filter((c) => c.id !== id),
-      tasks: d.tasks.filter((x) => x.courseId !== id),
-      notes: d.notes.filter((x) => x.courseId !== id),
-      cards: d.cards.filter((x) => x.courseId !== id),
-      exams: d.exams.filter((x) => x.courseId !== id),
-      grades: d.grades.filter((x) => x.courseId !== id),
-      sheets: d.sheets.filter((x) => x.courseId !== id),
-      sessions: d.sessions.map((x) => (x.courseId === id ? { ...x, courseId: null } : x)),
-    }));
-  }, []);
-
   const replaceAll = useCallback((next: Data) => setData(next), []);
   const mutate = useCallback((fn: (d: Data) => Data) => setData(fn), []);
 
   const value = useMemo(
-    () => ({ data, add, update, remove, removeCourse, updateSettings, replaceAll, mutate, saveFailed }),
-    [data, add, update, remove, removeCourse, updateSettings, replaceAll, mutate, saveFailed],
+    () => ({ data, add, update, remove, updateSettings, replaceAll, mutate, saveFailed }),
+    [data, add, update, remove, updateSettings, replaceAll, mutate, saveFailed],
   );
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Person, Task } from '../types';
 import type { CalendarEntry } from './calendar';
-import { alreadyDelivered, MAX_PLANNED, noticeId, plannedNotices } from './schedule';
+import { alreadyDelivered, MAX_PLANNED, noticeId, noticeOptions, plannedNotices } from './schedule';
 
 const at = (date: string, time: string) => new Date(`${date}T${time}:00`);
 const none = { tasks: [] as Task[], people: [] as Person[], recurring: [], trips: [] };
@@ -53,5 +53,19 @@ describe('geplante Mitteilungen der iOS-App', () => {
     expect(noticeId('lec-1|1')).toBe(noticeId('lec-1|1'));
     expect(noticeId('lec-1|1')).not.toBe(noticeId('lec-1|2'));
     expect(noticeId('')).toBeGreaterThan(0);
+  });
+});
+
+describe('Knöpfe und Stapel', () => {
+  it('gibt Aufgaben „Erledigt“ samt Kennung und macht sie dringlich', () => {
+    expect(noticeOptions('task-abc-1', '#/aufgaben')).toEqual({ thread: 'aufgaben', category: 'daywerk.aufgabe', taskId: 'abc-1', urgent: true });
+  });
+  it('lässt Alltägliches verschieben, Kündigungsfristen sind dringlich', () => {
+    expect(noticeOptions('bday-lea-2026-11-10', '#/menschen/lea')).toEqual({ thread: 'menschen', category: 'daywerk.spaeter', urgent: false });
+    expect(noticeOptions('abo-1', '#/abos').urgent).toBe(true);
+  });
+  it('zeigt bei Terminen keine Knöpfe, fasst sie aber zusammen', () => {
+    expect(noticeOptions('ev-1', '#/kalender/2026-11-02')).toEqual({ thread: 'kalender', urgent: false });
+    expect(noticeOptions(undefined, './')).toEqual({ thread: 'daywerk', urgent: false });
   });
 });

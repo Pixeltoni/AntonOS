@@ -6,6 +6,7 @@ import { decide, loadMeta, saveMeta, supabase, type SyncMeta } from '../lib/clou
 import { isNewerSchema, SCHEMA_VERSION } from '../lib/version';
 import { mergeData, type MergeStats } from '../lib/merge';
 import { loadBase, saveBase } from '../lib/vault';
+import { askConfirm } from './dialog';
 
 export type SyncStatus = 'aus' | 'verbinde' | 'synchron' | 'speichert' | 'offline' | 'konflikt' | 'fehler' | 'veraltet';
 
@@ -396,6 +397,11 @@ const STATUS_TEXT: Record<SyncStatus, [string, string]> = {
   veraltet: ['⬆️', 'Update nötig – bitte neu laden'],
 };
 
+/** Kurzer Stand für die Zeile in den Einstellungen */
+export const SYNC_LABEL: Record<SyncStatus, string> = {
+  aus: 'Aus', verbinde: 'Verbinde …', synchron: 'Ein', speichert: 'Speichert …', offline: 'Offline', konflikt: 'Bitte wählen', fehler: 'Fehler', veraltet: 'Update nötig',
+};
+
 /** „iPhone und PC abgeglichen: 2 Änderungen zusammengeführt, kein Konflikt“ */
 export function mergeText(m: MergeStats): string {
   const n = m.fromRemote;
@@ -408,7 +414,7 @@ export function SyncBadge() {
   const { status } = useSync();
   const [icon, text] = STATUS_TEXT[status];
   return (
-    <a className={`nav-button sync-badge ${status}`} href="#/einstellungen" title={`Synchronisierung: ${text}`}>
+    <a className={`nav-button sync-badge ${status}`} href="#/einstellungen/sync" title={`Synchronisierung: ${text}`}>
       <span className="nav-icon" aria-hidden>{icon}</span>
       <span className="nav-text">{text}</span>
     </a>
@@ -430,7 +436,7 @@ export function ConflictBanner() {
         <button onClick={() => void resolve('cloud')}>
           Cloud-Version übernehmen (Stand {new Date(conflict.at).toLocaleString('de-DE')})
         </button>
-        <button onClick={() => confirm('Die Cloud-Version wird durch den Stand dieses Geräts ersetzt. Fortfahren?') && void resolve('geraet')}>
+        <button onClick={() => void askConfirm({ title: 'Version dieses Geräts behalten?', message: 'Die Cloud-Version wird durch den Stand dieses Geräts ersetzt.', action: 'Cloud-Version ersetzen', danger: true }).then((ok) => { if (ok) void resolve('geraet'); })}>
           Version dieses Geräts behalten
         </button>
       </div>
@@ -501,7 +507,7 @@ export function CloudPanel() {
         <div className="row wrap">
           <button onClick={s.syncNow}>Jetzt abgleichen</button>
           <button onClick={() => void s.signOut(false)}>Abmelden</button>
-          <button className="danger" onClick={() => confirm('Abmelden und alle Daten von DIESEM Gerät entfernen? (In der Cloud bleiben sie erhalten.)') && void s.signOut(true)}>
+          <button className="danger" onClick={() => void askConfirm({ title: 'Abmelden und Gerät leeren?', message: 'Alle Daten verschwinden von diesem Gerät. In der Cloud bleiben sie erhalten.', action: 'Abmelden und leeren', danger: true }).then((ok) => { if (ok) void s.signOut(true); })}>
             Abmelden und Gerät leeren
           </button>
         </div>

@@ -4,6 +4,7 @@ import type { Tool } from '../types';
 import { safeHttpUrl } from '../lib/life';
 import { Empty, PageHeader } from '../components/ui';
 import { AddButton, colorFor, Sheet } from '../components/sheet';
+import { useDelete } from '../components/undo';
 
 const CATEGORIES = ['Studium', 'Produktivität', 'Design', 'KI', 'Finanzen', 'Sonstiges'];
 
@@ -36,7 +37,8 @@ export function ToolLinks({ tools }: { tools: Tool[] }) {
 type Draft = Omit<Tool, 'id'>;
 
 function ToolSheet({ initial, id, onClose }: { initial: Draft; id?: string; onClose: () => void }) {
-  const { add, update, remove } = useStore();
+  const { add, update } = useStore();
+  const del = useDelete();
   const [t, setT] = useState<Draft>(initial);
   const [error, setError] = useState('');
   return (
@@ -64,7 +66,7 @@ function ToolSheet({ initial, id, onClose }: { initial: Draft; id?: string; onCl
         <datalist id="tool-categories">{CATEGORIES.map((c) => <option key={c} value={c} />)}</datalist>
       </label>
       {error && <p className="danger small" role="alert">{error}</p>}
-      {id && <button type="button" className="danger" onClick={() => { if (confirm('Tool löschen?')) { remove('tools', id); onClose(); } }}>Tool löschen</button>}
+      {id && <button type="button" className="danger" onClick={() => { del('tools', id, `„${initial.name}“`); onClose(); }}>Tool löschen</button>}
     </Sheet>
   );
 }

@@ -6,6 +6,7 @@ import { birthdayIn, CONTACT_INTERVALS, contactDue, daysLabel, initials, nextBir
 import { Empty, PageHeader, Panel } from '../components/ui';
 import { AddButton, Sheet } from '../components/sheet';
 import { PersonLoans } from './Belongings';
+import { useDelete } from '../components/undo';
 
 type Draft = Omit<Person, 'id'>;
 const blank = (count: number): Draft => ({ name: '', birthday: '', birthYear: null, group: 'Freunde', note: '', color: PERSON_COLORS[count % PERSON_COLORS.length], gifts: [], contactEvery: 0, lastContact: null, meetings: [] });
@@ -160,7 +161,8 @@ export function People() {
 }
 
 export function PersonDetail({ id }: { id: ID }) {
-  const { data, update, remove } = useStore();
+  const { data, update } = useStore();
+  const del = useDelete();
   const t = today();
   const person = data.people.find((p) => p.id === id);
   const [editing, setEditing] = useState(false);
@@ -188,7 +190,7 @@ export function PersonDetail({ id }: { id: ID }) {
         {next && days !== null && <p className="person-countdown"><strong>{days === 0 ? 'Heute ist der Geburtstag!' : `Geburtstag ${daysLabel(days)}`}</strong>{age ? ` · wird ${age}` : ''}</p>}
         <div className="row">
           <button type="button" onClick={() => setEditing(true)}>Bearbeiten</button>
-          <button type="button" className="danger" onClick={() => { if (confirm(`${person.name} löschen?`)) { remove('people', id); location.hash = '#/menschen'; } }}>Löschen</button>
+          <button type="button" className="danger" onClick={() => { del('people', id, person.name); location.hash = '#/menschen'; }}>Löschen</button>
         </div>
       </div>
       <div className="grid-2">

@@ -6,6 +6,7 @@ import { Empty, PageHeader } from '../components/ui';
 import { Sheet } from '../components/sheet';
 import { CourseGoal, DegreeGoal } from '../components/studium';
 import { Sym } from '../components/icons';
+import { useDelete } from '../components/undo';
 
 /** Prüft eine Note nach deutschem System. Gibt eine Fehlermeldung oder null zurück. */
 export function checkGrade(raw: string, weightRaw: string): string | null {
@@ -20,7 +21,8 @@ export function checkGrade(raw: string, weightRaw: string): string | null {
 const gradeColor = (v: number | null) => (v === null ? '#8E8E93' : v <= 1.5 ? '#34C759' : v <= 2.5 ? '#30B0C7' : v <= 3.5 ? '#FF9500' : v <= PASS_LIMIT ? '#FF9F0A' : '#FF3B30');
 
 function GradeSheet({ course, grade, onClose }: { course: Course; grade?: Grade; onClose: () => void }) {
-  const { add, update, remove } = useStore();
+  const { add, update } = useStore();
+  const del = useDelete();
   const [title, setTitle] = useState(grade?.title ?? '');
   const [value, setValue] = useState(grade ? formatGrade(grade.value, 1) : '');
   const [weight, setWeight] = useState(String(grade?.weight ?? 100));
@@ -54,7 +56,7 @@ function GradeSheet({ course, grade, onClose }: { course: Course; grade?: Grade;
       </div>
       {error && <p className="danger small" role="alert">{error}</p>}
       {grade && (
-        <button type="button" className="danger" onClick={() => { if (confirm('Note löschen?')) { remove('grades', grade.id); onClose(); } }}>Note löschen</button>
+        <button type="button" className="danger" onClick={() => { del('grades', grade.id, 'Note'); onClose(); }}>Note löschen</button>
       )}
     </Sheet>
   );

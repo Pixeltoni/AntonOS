@@ -12,6 +12,9 @@ Knubbel ist ein kleines Tamagotchi: Seine Laune hängt nur daran, wann er gefüt
   AntonTierHunger  – sitzt vor dem leeren Napf und träumt von einem Apfel
   AntonTierKrank   – liegt mit Fieberthermometer, schwitzt und zittert
   AntonTierTot     – Geist schwebt über einem Grabstein
+Dazu je Laune eine Sperrbildschirm-Schrift AntonTierSperr* (fast quadratisch, 1,1 : 1): Knubbel bleibt in der Mitte,
+ist rund 1,5-mal so groß, Augen und Beiwerk sind kräftiger und es gibt keinen Boden-Strich – dort ist das Widget
+nur 72 pt hoch und einfarbig.
 Aufruf: pip install fonttools && python3 scripts/haustier-font.py
 Schreibt ios/App/AntonOSWidgets/AntonTier*.otf
 """
@@ -361,6 +364,139 @@ def tot(t):
     return out
 
 
+# ---------- Sperrbildschirm (klein, einfarbig) ----------
+
+MINI_WIDTH = 1100
+MID = MINI_WIDTH / 2
+
+
+def scaled(contours, cx, k, base=GROUND):
+    """Konturen um den Punkt (cx, Boden) vergrößern"""
+    return [[(cx + (x - cx) * k, base + (y - base) * k) for x, y in c] for c in contours]
+
+
+def big(x, k=1.35, **kw):
+    """Knubbel groß; x ist die Körpermitte im kleinen Bild"""
+    return scaled(knubbel(x, **kw), x, k)
+
+
+def mini_normal(t):
+    sway = [0, 30, 0, -30][t % 4]
+    blink = t % 10 == 7
+    look = [1, 1, 1, 0, -1, -1, -1, 0][(t // 2) % 8]
+    return big(MID + sway, lift=18 if t % 2 else 0, look=look, eyes="closed" if blink else "open",
+               mouth="o" if t % 15 == 6 else "smile", step=1 if t % 2 else -1)
+
+
+def mini_froh(t):
+    air = t % 2 == 1
+    out = big(MID, k=1.25, lift=150 if air else 0, sx=0.94 if air else 1.08, sy=1.08 if air else 0.9,
+              eyes="happy" if t % 6 < 3 else "open", mouth="big", arms=(60, 60) if air else None)
+    if air:
+        out += star(110, 860, 60) + star(990, 820, 44)
+    return out
+
+
+def mini_party(t):
+    phase = t % 4
+    rot = {0: 0.0, 1: 0.18, 2: 0.0, 3: -0.18}[phase]
+    arms = [(70, 20), (40, 70), (20, 80), (70, 40)][phase]
+    out = big(MID + {0: 0, 1: 30, 2: 0, 3: -30}[phase], k=1.1, lift=90 if phase in (0, 2) and t % 8 < 4 else 0,
+              rot=rot, eyes="happy", mouth="big", arms=arms, step=1 if phase % 2 else -1)
+    side = -1 if t % 2 else 1
+    out += note(MID + side * 420 - 50, 560 + (t % 3) * 70, 1.25)
+    for i, (sx_, sy_) in enumerate([(110, 900), (990, 920), (MID, 960)]):
+        if (t + i) % 3 != 0:
+            out += star(sx_, sy_, 64 if (t + i) % 3 == 1 else 42)
+    return out
+
+
+def mini_traurig(t):
+    x = MID - 40 + math.sin(2 * math.pi * t / 20) * 25
+    tear = (t % 6) / 5
+    out = big(x, k=1.15, sx=1.04, sy=0.92, eyes="sad", mouth="frown", tear=tear if t % 6 != 5 else None)
+    cxl, cyl = MID + 20, 880
+    out += [[(cxl + px, cyl + py) for px, py in c] for c in scaled(cloud(0, 0), 0, 0.75, 0)]
+    for k in range(3):
+        fall = ((t * 2 + k * 2) % 4) / 4
+        out.append(ccw(drop(cxl - 110 + k * 110, cyl - 110 - fall * 60, 22)))
+    return out
+
+
+def mini_schlaf(t):
+    x = MID - 80
+    breath = 1.0 if t % 4 < 2 else 1.07
+    out = big(x, k=1.3, sx=1.15, sy=0.72 * breath, eyes="closed", mouth="snore" if t % 4 < 2 else "o", feet="lie")
+    for k in range(2):
+        p = ((t + k * 3) % 6) / 6
+        out += zed(x + 330 + p * 160, 560 + p * 300, 0.9 + p * 0.7)
+    out += moon(150, 860, 110)
+    return out
+
+
+def mini_essen(t):
+    x = MID - 120
+    chew = t % 2 == 0
+    out = big(x, k=1.2, sx=1.04 if chew else 1.0, sy=0.96 if chew else 1.0, look=1,
+              eyes="happy" if t % 4 < 2 else "open", mouth="big" if chew else "smile", step=0)
+    r = 130 * (1 - (t % 30) / 36)
+    out += apple(x + RX * 1.2 + 140, GROUND + r + 10, r)
+    p = (t % 4) / 4
+    out += heart(x - 60 + p * 80, 820 + p * 90, 60 + 20 * p)
+    return out
+
+
+def mini_hunger(t):
+    x = MID - 130
+    out = big(x, k=1.15, sx=1.02, sy=0.94, look=1, eyes="sad" if t % 8 < 5 else "open",
+              mouth="o" if t % 3 else "frown")
+    bx, by = 860, 800
+    br = 175 if t % 2 else 160
+    out.append(ccw(ellipse(bx, by, br * 1.15, br, 28)))
+    out += apple(bx, by - 40, 82 if t % 2 else 72, hole=True)
+    out.append(ccw(circle(700, 560, 40, 14)))
+    return out
+
+
+def mini_krank(t):
+    shiver = 16 if t % 2 else -16
+    x = MID - 70 + shiver
+    k = 1.3
+    out = big(x, k=k, sx=1.12, sy=0.8, eyes="sad", mouth="o", feet="lie")
+    cy = GROUND + (FOOT * 0.6 + RY * 0.8) * k
+    mx, my = x, cy - RY * 0.8 * 0.22 * k
+    tip = (mx + 520, my + 230)
+    out.append(ccw(band([(mx + 30, my + 8), tip], 40)))
+    out.append(ccw(circle(tip[0] + 6, tip[1] + 4, 46, 14)))
+    r = 115 if t % 2 else 90
+    out.append(ccw(cross(170, 840, r, r * 0.65)))
+    p = (t % 3) / 3
+    out.append(ccw(drop(x + 120, cy + RY * 0.8 * k + 60 - p * 120, 28)))
+    return out
+
+
+def mini_tot(t):
+    gx = 330
+    stone = [(gx - 200, 0), (gx + 200, 0)] + arc(gx, 400, 200, 200, 0, 180, 16)
+    out = [ccw(stone), cw(cross(gx, 360, 130, 56))]
+    phase = math.sin(2 * math.pi * t / 8)
+    hx, hy = 800, 520 + phase * 60
+    top = arc(hx, hy, 200, 220, 0, 180, 16)
+    hem = [(hx - 200 + 400 * i / 10, hy - 230 + (55 if (i + t) % 2 else 0)) for i in range(11)]
+    out.append(ccw(top + [(hx - 200, hy - 190)] + hem + [(hx + 200, hy - 190)]))
+    for side in (-1, 1):
+        out.append(cw(ellipse(hx + side * 72, hy + 60, 36, 50, 14)))
+    out.append(cw(ellipse(hx, hy - 70, 38, 44, 12)))
+    out.append(ccw(ellipse(hx, hy + 300, 150, 44, 24)))
+    out.append(cw(ellipse(hx, hy + 300, 108, 20, 24)))
+    return out
+
+
+MINI = {"AntonTierSperrNormal": mini_normal, "AntonTierSperrFroh": mini_froh, "AntonTierSperrParty": mini_party,
+        "AntonTierSperrTraurig": mini_traurig, "AntonTierSperrSchlaf": mini_schlaf,
+        "AntonTierSperrEssen": mini_essen, "AntonTierSperrHunger": mini_hunger,
+        "AntonTierSperrKrank": mini_krank, "AntonTierSperrTot": mini_tot}
+
 MOODS = {"AntonTierNormal": normal, "AntonTierFroh": froh, "AntonTierParty": party,
          "AntonTierTraurig": traurig, "AntonTierSchlaf": schlaf,
          "AntonTierEssen": essen, "AntonTierHunger": hunger,
@@ -369,3 +505,5 @@ MOODS = {"AntonTierNormal": normal, "AntonTierFroh": froh, "AntonTierParty": par
 if __name__ == "__main__":
     for family, fn in MOODS.items():
         build_font(family, fn, os.path.join(OUT_DIR, f"{family}.otf"), WIDTH)
+    for family, fn in MINI.items():
+        build_font(family, fn, os.path.join(OUT_DIR, f"{family}.otf"), MINI_WIDTH)

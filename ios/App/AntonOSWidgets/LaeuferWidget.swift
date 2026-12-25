@@ -32,11 +32,12 @@ struct SekundenBild: View {
     let date: Date
     var color: Color = .primary
     var label: String
+    /// Breite : Höhe eines Bilds (Läufer und Haustier 2,2; Haustier am Sperrbildschirm 1,1)
+    var ratio: CGFloat = 2.2
 
     var body: some View {
         GeometryReader { geo in
-            // Ein Bild ist 2,2-mal so breit wie hoch
-            let size = max(1, min(geo.size.height, geo.size.width / 2.2) * 0.96)
+            let size = max(1, min(geo.size.height, geo.size.width / ratio) * 0.96)
             Text(Calendar.current.startOfDay(for: date), style: .timer)
                 .font(.custom(font, fixedSize: size))
                 .lineLimit(1)

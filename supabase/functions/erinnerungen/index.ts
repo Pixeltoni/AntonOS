@@ -3,12 +3,14 @@
 // schon selbst beim System geplant hat (`push_geraete.geplant`), kommt nicht noch einmal.
 // Angestoßen jede Minute von pg_cron (`erinnerungen_tick`, SQL in supabase/migrations/20261226_push_erinnerungen.sql)
 // mit dem Geheimnis aus dem Vault im Kopf `x-takt` (geprüft per RPC `erinnerungen_takt_pruefen`). Logik in src/lib/pushreminders.ts.
-// Secrets: APNS_KEY_ID, APNS_TEAM_ID, APNS_KEY_P8 (Inhalt der .p8-Datei).
+// Secrets: APNS_TEAM_ID, APNS_KEY_P8 (Inhalt der .p8-Datei), optional APNS_KEY_ID.
 // Neu veröffentlichen: `supabase functions deploy erinnerungen --no-verify-jwt` (src/lib/pushreminders.ts mitschicken).
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { apnsPayload, dueReminders, reminderKey, type PushReminder } from '../../../src/lib/pushreminders.ts';
 
 const TOPIC = 'io.github.pixeltoni.antonos';
+/** Kennung des APNs-Schlüssels „Daywerk Push“ (nicht geheim; Secret APNS_KEY_ID geht vor) */
+const KEY_ID = 'J8K3KBU7JK';
 /** So weit zurück wird noch nachgeschickt (falls ein Takt ausfiel) */
 const WINDOW_MS = 15 * 60_000;
 
@@ -32,10 +34,10 @@ let cached: { iat: number; jwt: string } | null = null;
 async function apnsToken(): Promise<string> {
   const iat = Math.floor(Date.now() / 1_800_000) * 1800;
   if (cached?.iat === iat) return cached.jwt;
-  const keyId = Deno.env.get('APNS_KEY_ID');
+  const keyId = Deno.env.get('APNS_KEY_ID') || KEY_ID;
   const team = Deno.env.get('APNS_TEAM_ID');
   const p8 = Deno.env.get('APNS_KEY_P8');
-  if (!keyId || !team || !p8) throw new Error('APNs-Schlüssel fehlt (APNS_KEY_ID, APNS_TEAM_ID, APNS_KEY_P8)');
+  if (!team || !p8) throw new Error('APNs-Schlüssel fehlt (APNS_TEAM_ID, APNS_KEY_P8)');
   const der = Uint8Array.from(atob(p8.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '')), (c) => c.charCodeAt(0));
   const key = await crypto.subtle.importKey('pkcs8', der, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   const head = `${b64url(JSON.stringify({ alg: 'ES256', kid: keyId.trim() }))}.${b64url(JSON.stringify({ iss: team.trim(), iat }))}`;

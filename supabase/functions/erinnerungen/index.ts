@@ -71,6 +71,25 @@ async function send(token: string, r: PushReminder): Promise<{ ok: boolean; gone
   return { ok: false, gone: true, reason: 'BadDeviceToken' };
 }
 
+/** Sind die Secrets da, lässt sich der Schlüssel lesen und nimmt Apple die Anmeldung an? Gibt keine Werte aus. */
+async function check(): Promise<Response> {
+  const out: Record<string, unknown> = { p8: !!Deno.env.get('APNS_KEY_P8'), team: !!Deno.env.get('APNS_TEAM_ID'), teamLaenge: (Deno.env.get('APNS_TEAM_ID') ?? '').trim().length };
+  try {
+    cached = null;
+    const jwt = await apnsToken();
+    out.schluessel = 'lesbar';
+    const res = await fetch(`https://api.push.apple.com/3/device/${'0'.repeat(64)}`, {
+      method: 'POST',
+      headers: { authorization: `bearer ${jwt}`, 'apns-topic': TOPIC, 'apns-push-type': 'alert', 'content-type': 'application/json' },
+      body: JSON.stringify({ aps: { alert: 'Test' } }),
+    });
+    out.apple = { status: res.status, reason: ((await res.json().catch(() => ({}))) as { reason?: string }).reason };
+  } catch (e) {
+    out.fehler = e instanceof Error ? e.message : String(e);
+  }
+  return new Response(JSON.stringify(out), { headers: { 'Content-Type': 'application/json' } });
+}
+
 type Device = { token: string; user_id: string; zeitzone: string; geplant: string[] };
 
 export async function handler(req: Request): Promise<Response> {
@@ -80,6 +99,8 @@ export async function handler(req: Request): Promise<Response> {
   const { data: allowed } = await db.rpc('erinnerungen_takt_pruefen', { p_takt: takt });
   if (allowed !== true) return new Response('nicht erlaubt', { status: 401 });
   const now = Date.now();
+  // Selbsttest ohne Gerät: Liest Apple unsere Anmeldung? (falsche Kennung → „BadDeviceToken“ heißt: Anmeldung gut)
+  if ((await req.json().catch(() => ({})) as { pruefen?: boolean }).pruefen) return check();
 
   const { data: devices, error } = await db.from('push_geraete').select('token, user_id, zeitzone, geplant');
   if (error) return new Response(error.message, { status: 500 });

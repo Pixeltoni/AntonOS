@@ -112,11 +112,11 @@ export async function cancelRoutineNotices(onlyNext = false): Promise<void> {
 
 /**
  * Ersetzt alle geplanten Mitteilungen durch `plan`. `openTasks`: offene Aufgaben – mit „In 1 Std.“
- * verschobene Mitteilungen zu allen anderen verschwinden.
+ * verschobene Mitteilungen zu allen anderen verschwinden. `true`, wenn mit Erlaubnis geplant wurde.
  */
-export async function replacePlanned(plan: PlannedNotice[], openTasks: string[]): Promise<void> {
-  if (plan.length === 0 && (await nativePermission(false)) !== 'granted') return;
-  if ((await nativePermission(plan.length > 0)) !== 'granted') return;
+export async function replacePlanned(plan: PlannedNotice[], openTasks: string[]): Promise<boolean> {
+  if (plan.length === 0 && (await nativePermission(false)) !== 'granted') return false;
+  if ((await nativePermission(plan.length > 0)) !== 'granted') return false;
   // Satzpause und Routine planen ihre Mitteilungen selbst und bleiben stehen; Orte und Verschobenes haben keine Zahl als Kennung (-1)
   const pending = (await LocalNotifications.getPending()).notifications.filter((n) => n.id > 0 && !isOwnNotice(n.id));
   if (pending.length) await LocalNotifications.cancel({ notifications: pending.map((n) => ({ id: n.id })) });
@@ -135,6 +135,7 @@ export async function replacePlanned(plan: PlannedNotice[], openTasks: string[])
   } catch {
     // dann eben ohne Merken
   }
+  return true;
 }
 
 /** Tippen auf eine Mitteilung öffnet die passende Seite. */
@@ -284,6 +285,8 @@ interface AntonExtrasPlugin {
   syncPlaces(opts: { items: NativePlaceNotice[] }): Promise<{ count: number }>;
   /** Nach dem Planen: diese Kennungen „Dringlich“ machen, verschobene Mitteilungen erledigter Aufgaben entfernen */
   tuneNotices(opts: { urgent: string[]; openTasks: string[] }): Promise<void>;
+  /** Push-Kennung (APNs, hex) für Erinnerungen vom Server; null ohne Erlaubnis oder Netz */
+  pushToken(): Promise<{ token: string | null }>;
   /** iPhone-Kalender (EventKit), Logik in lib/ioscal.ts */
   calendarStatus(opts: { ask: boolean }): Promise<{ state: NativePermission }>;
   calendarList(): Promise<{ calendars: NativeCalendar[] }>;

@@ -35,6 +35,7 @@ public class AntonExtrasPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDe
         CAPPluginMethod(name: "geocode", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncPlaces", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tuneNotices", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "pushToken", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "calendarStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "calendarList", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "calendarEnsure", returnType: CAPPluginReturnPromise),
@@ -413,6 +414,15 @@ public class AntonExtrasPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDe
         let urgent = Set(call.getArray("urgent", String.self) ?? [])
         let openTasks = Set(call.getArray("openTasks", String.self) ?? [])
         DaywerkNotices.tune(urgent: urgent, openTasks: openTasks) { call.resolve() }
+    }
+
+    /// Push-Kennung des Geräts für Erinnerungen vom Server (nur mit erlaubten Mitteilungen); sonst leer
+    @objc func pushToken(_ call: CAPPluginCall) {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+                    || settings.authorizationStatus == .ephemeral else { return call.resolve(["token": NSNull()]) }
+            PushToken.request { token in call.resolve(["token": token ?? NSNull()]) }
+        }
     }
 
     static let placePrefix = "antonos-ort-"
@@ -806,3 +816,37 @@ enum FocusActivityController {
     }
 }
 #endif
+
+/// Kennung fürs Anstupsen per Push (APNs). Kommt über `AppDelegate`, wird hier an die Wartenden verteilt.
+enum PushToken {
+    private static var waiting: [(String?) -> Void] = []
+    private static var current: String?
+
+    static func request(_ done: @escaping (String?) -> Void) {
+        DispatchQueue.main.async {
+            if let current { return done(current) }
+            waiting.append(done)
+            if waiting.count == 1 { UIApplication.shared.registerForRemoteNotifications() }
+            // ohne Netz oder Berechtigung meldet sich das System womöglich nie
+            DispatchQueue.main.asyncAfter(deadline: .now() + 15) { finish(nil) }
+        }
+    }
+
+    static func received(_ token: Data) {
+        let hex = token.map { String(format: "%02x", $0) }.joined()
+        DispatchQueue.main.async {
+            current = hex
+            finish(hex)
+        }
+    }
+
+    static func failed() {
+        DispatchQueue.main.async { finish(nil) }
+    }
+
+    private static func finish(_ token: String?) {
+        let list = waiting
+        waiting = []
+        for done in list { done(token) }
+    }
+}

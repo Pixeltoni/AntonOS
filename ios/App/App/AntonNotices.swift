@@ -42,6 +42,8 @@ final class DaywerkNotices: NSObject, UNUserNotificationCenterDelegate {
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
                                 withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        // Push vom Server: Capacitor hat dafür keinen Empfänger und würde sie bei offener App verschlucken
+        if notification.request.trigger is UNPushNotificationTrigger { return completionHandler([.banner, .list, .sound]) }
         guard let next, next.userNotificationCenter?(center, willPresent: notification, withCompletionHandler: completionHandler) != nil else {
             return completionHandler([.banner, .list, .sound])
         }
@@ -64,6 +66,14 @@ final class DaywerkNotices: NSObject, UNUserNotificationCenterDelegate {
                                                 trigger: UNTimeIntervalNotificationTrigger(timeInterval: 3600, repeats: false))
             center.add(request) { _ in completionHandler() }
         default:
+            // Push vom Server antippen: Seite über die Warteschlange öffnen (Capacitor kennt keine Pushs)
+            if response.notification.request.trigger is UNPushNotificationTrigger {
+                if let href = (response.notification.request.content.userInfo["cap_extra"] as? [String: Any])?["href"] as? String,
+                   href.hasPrefix("#/") {
+                    IntentQueue.push(kind: "seite", text: href)
+                }
+                return completionHandler()
+            }
             guard let next else {
                 waiting.append(response)
                 return completionHandler()

@@ -54,6 +54,8 @@ export function Sheet({
 }) {
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    // Blatt über einem Blatt: Das Ereignis liefe durch das Portal auch ins untere und würde dort sichern
+    e.stopPropagation();
     if (!submitDisabled) onSubmit?.();
   };
   return (

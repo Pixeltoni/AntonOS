@@ -144,9 +144,9 @@ export function RestBar() {
   return (
     <div className="rest" role="timer" aria-label={`Satzpause, noch ${mmss(left)}`}>
       <strong className="rest-time">{mmss(left)}</strong>
-      <span className="grow"><b>{timer.next || 'Satzpause'}</b><small>{timer.goal || (timer.next ? 'kommt danach' : 'gleich geht es weiter')}</small></span>
       <button type="button" className="small-pill" onClick={() => extend(30)} aria-label="30 Sekunden länger">+30</button>
       <button type="button" className="small-pill" onClick={skip}>Weiter</button>
+      <p className="note">{timer.next ? `Danach ${[timer.next, timer.goal].filter(Boolean).join(', ')}` : 'Gleich geht es weiter'}</p>
       <Progress value={restProgress(timer, now) * 100} />
     </div>
   );

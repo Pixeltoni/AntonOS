@@ -1,154 +1,112 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CalendarDays, CheckSquare, ChevronDown, Columns3, Keyboard, List, Moon, Pencil, Search, Sunrise, X } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Archive, CalendarClock, Check, CheckCheck, Columns3, Flag, FolderInput, History, Keyboard, List, ListChecks, Pencil, Sunrise, Trash2, X } from 'lucide-react';
 import { useStore } from '../store';
-import type { Task } from '../types';
-import { addDays, formatDate, parseDate, today } from '../lib/dates';
+import type { ID, Task } from '../types';
+import { addDays, longDate, parseDate, today } from '../lib/dates';
 import { TaskEmpty, TaskForm, TaskList } from '../components/TaskList';
 import { useTaskActions, useTaskUI, visibleTaskIds } from '../components/taskui';
 import { useCalendarEntries } from '../components/calendar';
+import { DayStrip } from '../components/calviews';
 import { PlanDay, StaleBox, TaskBoard } from '../components/taskboard';
 import { inSomeday, inToday, logbook } from '../lib/things';
-import { collectTags, listTasks, doneToday, formatMinutes, freeMinutes, groupUpcoming, matchesQuery, upcomingDate } from '../lib/tasks';
+import { collectTags, listTasks, doneToday, freeMinutes, groupUpcoming, matchesQuery, sortTasks, upcomingDate } from '../lib/tasks';
+import { amount, inline, onDate, stripEmoji, tasksLine, todayLine, type Line } from '../lib/headline';
 import { isTimedOn, onDay, sortEntries, toMin } from '../lib/calendar';
 import { DoneTower } from '../components/fun';
 import { useDelete } from '../components/undo';
+import { askText } from '../components/dialog';
+import { Float } from '../components/float';
+import { MoreButton, type MenuEntry } from '../components/pressmenu';
+import { readLocal, useMedia, useWide, writeLocal } from '../components/nav';
+import { Sheet } from '../components/sheet';
+import { AddRow, Choice, PageHeader, Panel, Row } from '../components/ui';
 
-type ListId = 'heute' | 'geplant' | 'alle' | 'markiert' | 'irgendwann' | 'erledigt' | `kurs:${string}` | 'ohne-kurs' | `liste:${string}`;
+const open = (t: Task) => t.status !== 'erledigt';
 
-interface SmartList {
-  id: ListId;
+/** Eine Liste: Adresse (`#/aufgaben/<id>`), Name und was hineingehört */
+interface ListInfo {
+  id: string;
   label: string;
-  color: string;
-  icon: ReactNode;
-  filter: (t: Task, today: string) => boolean;
+  filter: (t: Task) => boolean;
   /** Ablageziel beim Ziehen */
   drop?: string;
 }
 
-const svg = (d: ReactNode) => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" aria-hidden="true">{d}</svg>
-);
+const TABS = [['heute', 'Heute'], ['bald', 'Bald'], ['alle', 'Alle'], ['listen', 'Listen']] as const;
+type Tab = (typeof TABS)[number][0];
 
-const open = (t: Task) => t.status !== 'erledigt';
-
-export const SMART_LISTS: SmartList[] = [
-  { id: 'heute', label: 'Heute', color: '#007AFF', drop: 'smart:heute', icon: svg(<path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" />), filter: (t, d) => inToday(t, d) },
-  { id: 'geplant', label: 'Anstehend', color: '#FF3B30', icon: svg(<><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>), filter: (t, d) => upcomingDate(t, d) !== null },
-  { id: 'alle', label: 'Alle', color: '#3A3A3C', icon: svg(<path d="M4 6h16M4 12h16M4 18h16" />), filter: (t) => open(t) && !t.someday },
-  { id: 'markiert', label: 'Markiert', color: '#FF9500', drop: 'smart:markiert', icon: svg(<path d="M5 21V4h11l-2 4 2 4H5" />), filter: (t) => open(t) && !!t.flagged },
-  { id: 'irgendwann', label: 'Irgendwann', color: '#34C759', drop: 'smart:irgendwann', icon: svg(<><path d="M12 2l9 5-9 5-9-5z" /><path d="M3 12l9 5 9-5M3 17l9 5 9-5" /></>), filter: (t) => inSomeday(t) },
-  { id: 'erledigt', label: 'Logbuch', color: '#8E8E93', icon: svg(<><rect x="3" y="4" width="18" height="5" rx="1" /><path d="M5 9v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4" /></>), filter: (t) => !open(t) },
-];
+/** Zuletzt gewählter Tab, damit der Weg zurück aus einer Liste wieder dort landet */
+let lastTab: Tab = 'heute';
 
 /** Liste oder Board – gemerkt auf diesem Gerät */
 const VIEW_KEY = 'antonos:aufgaben-ansicht';
-type View = 'liste' | 'board';
 
 const LIST_COLORS = ['#007AFF', '#34C759', '#FF9500', '#FF2D55', '#AF52DE', '#5856D6', '#30B0C7', '#A2845E'];
 
 const dayLabel = (d: string, t: string) =>
   d === t ? 'Heute' : d === addDays(t, 1) ? 'Morgen' : parseDate(d).toLocaleDateString('de-DE', { weekday: 'long' });
 
-/** Fortschrittsring für „Heute“ */
-function ProgressRing({ share, size = 46 }: { share: number; size?: number }) {
-  const r = size / 2 - 5;
-  const c = 2 * Math.PI * r;
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true" className="today-ring">
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--border)" strokeWidth="6" />
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#007AFF" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${c * share} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
-    </svg>
-  );
+function useLists() {
+  const { data } = useStore();
+  const smart: ListInfo[] = [
+    { id: 'markiert', label: 'Markiert', filter: (t) => open(t) && !!t.flagged, drop: 'smart:markiert' },
+    { id: 'irgendwann', label: 'Irgendwann', filter: inSomeday, drop: 'smart:irgendwann' },
+    { id: 'erledigt', label: 'Logbuch', filter: (t) => !open(t) },
+  ];
+  const courses: ListInfo[] = data.courses.map((c) => ({ id: `kurs-${c.id}`, label: c.name, filter: (t) => open(t) && t.courseId === c.id, drop: `course:${c.id}` }));
+  const own: ListInfo[] = data.taskLists.map((l) => ({ id: `liste-${l.id}`, label: l.name, filter: (t) => open(t) && t.listId === l.id, drop: `list:${l.id}` }));
+  const loose: ListInfo = { id: 'ohne-liste', label: 'Ohne Liste', filter: (t) => open(t) && t.courseId === null && !t.listId, drop: 'course:' };
+  return { smart, courses, own: [...own, loose], all: [...smart, ...courses, ...own, loose] };
 }
 
-/** Aufgaben im Stil von Erinnerungen und Things 3 */
-export function Tasks() {
-  const { data, add, update } = useStore();
+/** Aufgaben: Heute, Bald, Alle und die eigenen Listen (`param`, eigene Unterseiten) */
+export function Tasks({ param }: { param: string | null }) {
+  const { data, update } = useStore();
   const del = useDelete();
   const ui = useTaskUI();
   const actions = useTaskActions();
   const entries = useCalendarEntries();
-  const [listId, setListIdState] = useState<ListId>('heute');
-  // Am Handy: erst die Übersicht, nach dem Antippen die Liste (wie in Erinnerungen)
-  const [showList, setShowList] = useState(false);
+  const lists = useLists();
+  const [tab, setTabState] = useState<Tab>(lastTab);
   const [query, setQuery] = useState('');
   const [tag, setTag] = useState<string | null>(null);
-  const [studyOpen, setStudyOpen] = useState(true);
-  const [newList, setNewList] = useState<{ name: string; color: string } | null>(null);
-  const [editList, setEditList] = useState(false);
   const [help, setHelp] = useState(false);
-  const [stuck, setStuck] = useState(false);
   const [planning, setPlanning] = useState(false);
-  const [view, setViewState] = useState<View>(() => {
-    try {
-      return localStorage.getItem(VIEW_KEY) === 'board' ? 'board' : 'liste';
-    } catch {
-      return 'liste';
-    }
-  });
-  const setView = (v: View) => {
-    setViewState(v);
-    try {
-      localStorage.setItem(VIEW_KEY, v);
-    } catch {
-      // egal
-    }
-  };
-  const titleRef = useRef<HTMLHeadingElement>(null);
-  const setListId = (id: ListId) => {
-    setListIdState(id);
-    setShowList(true);
+  const [moving, setMoving] = useState(false);
+  const [board, setBoard] = useState(() => readLocal(VIEW_KEY) === 'board');
+  const wide = useWide();
+  const mouse = useMedia('(hover: hover)');
+  const t = today();
+  const list = param ? lists.all.find((l) => l.id === param) : undefined;
+  // Am großen Bildschirm stehen die Listen immer daneben
+  const at: Tab | 'liste' = list ? 'liste' : wide && tab === 'listen' ? 'alle' : tab;
+  const setTab = (next: Tab) => {
+    lastTab = next;
+    setTabState(next);
     setQuery('');
     setTag(null);
-    setEditList(false);
     ui.setSelectMode(false);
-    window.scrollTo({ top: 0 });
   };
-  const t = today();
 
-  // Kleiner Titel oben, sobald der große aus dem Bild scrollt
-  useEffect(() => {
-    const el = titleRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver(([e]) => setStuck(!e.isIntersecting), { threshold: 0 });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [showList]);
-
-  const courseLists = data.courses.map((c) => ({ id: `kurs:${c.id}` as ListId, label: c.name, color: c.color, filter: (x: Task) => open(x) && x.courseId === c.id, drop: `course:${c.id}` }));
-  const ownLists = data.taskLists.map((l) => ({ id: `liste:${l.id}` as ListId, label: l.name, color: l.color, filter: (x: Task) => open(x) && x.listId === l.id, drop: `list:${l.id}`, list: l }));
-  const looseList = { id: 'ohne-kurs' as ListId, label: 'Ohne Liste', color: '#8E8E93', filter: (x: Task) => open(x) && x.courseId === null && !x.listId, drop: 'course:' };
-  const allLists = [...courseLists, ...ownLists, looseList];
-  const projects = data.projects.filter((p) => p.status !== 'abgeschlossen');
-  const smart = SMART_LISTS.find((l) => l.id === listId);
-  const userList = allLists.find((l) => l.id === listId);
-  const ownList = ownLists.find((l) => l.id === listId)?.list;
-  const title = smart?.label ?? userList?.label ?? 'Aufgaben';
-  const color = smart?.color ?? userList?.color ?? '#007AFF';
   const pool = listTasks(data.tasks);
-  const baseTasks = pool.filter((task) => (smart ? smart.filter(task, t) : userList ? userList.filter(task) : open(task)));
-  const tags = collectTags(baseTasks);
-  const tasks = baseTasks.filter((x) => matchesQuery(x, query) && (!tag || (x.tags ?? []).includes(tag)));
-  const count = (fn: (task: Task) => boolean) => pool.filter(fn).length;
-  const showCourse = !listId.startsWith('kurs:') && !listId.startsWith('liste:');
-  const canBoard = listId !== 'geplant' && listId !== 'erledigt';
-  const board = canBoard && view === 'board';
-  // Für das Board: heute Erledigtes, das (offen) in diese Liste gehören würde
-  const doneHere = board
-    ? pool.filter((x) => {
-        if (x.status !== 'erledigt' || x.completedAt !== t) return false;
-        const asOpen = { ...x, status: 'offen' as const };
-        return (smart ? smart.filter(asOpen, t) : userList ? userList.filter(asOpen) : true) && matchesQuery(x, query) && (!tag || (x.tags ?? []).includes(tag));
-      })
-    : [];
+  const inList = list?.filter ?? (at === 'heute' ? (x: Task) => inToday(x, t) : at === 'bald' ? (x: Task) => upcomingDate(x, t) !== null : (x: Task) => open(x) && !x.someday);
+  const base = pool.filter(inList);
+  const tags = collectTags(base);
+  const matches = (x: Task) => matchesQuery(x, query) && (!tag || (x.tags ?? []).includes(tag));
+  const tasks = base.filter(matches);
+  const filtered = !!query || !!tag;
+  const canBoard = at === 'heute' || at === 'alle' || (!!list && list.id !== 'erledigt');
+  const showBoard = canBoard && board;
+  const courseId = list?.id.startsWith('kurs-') ? list.id.slice(5) : null;
+  const ownList = data.taskLists.find((l) => `liste-${l.id}` === list?.id);
 
   // Tastatur: Pfeile, Leertaste, N, T, E, M, F, Entf, ?
-  const keyState = useRef({ ui, actions, data });
-  keyState.current = { ui, actions, data };
+  const keyState = useRef({ ui, actions });
+  keyState.current = { ui, actions };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const typing = (e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]');
-      if (typing || document.querySelector('.modal-backdrop')) return;
+      if (typing || document.querySelector('.modal-backdrop, .full, .press, .spotlight')) return;
       const { ui: u, actions: act } = keyState.current;
       const ids = visibleTaskIds();
       const targets = u.selected.size ? [...u.selected] : u.cursor && ids.includes(u.cursor) ? [u.cursor] : [];
@@ -160,8 +118,8 @@ export function Tasks() {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const go = (dir: 1 | -1) => {
         if (!ids.length) return;
-        const at = u.cursor ? ids.indexOf(u.cursor) : -1;
-        const next = ids[Math.max(0, Math.min(ids.length - 1, at < 0 ? 0 : at + dir))];
+        const i = u.cursor ? ids.indexOf(u.cursor) : -1;
+        const next = ids[Math.max(0, Math.min(ids.length - 1, i < 0 ? 0 : i + dir))];
         if (e.shiftKey) u.select(next, 'toggle');
         else {
           u.setSelected([next]);
@@ -175,7 +133,7 @@ export function Tasks() {
         case 'ArrowUp': handled(); go(-1); break;
         case ' ': if (targets.length) { handled(); act.complete(targets); } break;
         case 'Enter': if (targets.length === 1) { handled(); u.open(targets[0]); } break;
-        case 'n': case 'N': handled(); document.querySelector<HTMLInputElement>('.rem-content .quick-add input')?.focus(); break;
+        case 'n': case 'N': handled(); document.querySelector<HTMLInputElement>('main .add-row input')?.focus(); break;
         case 't': case 'T': if (targets.length) { handled(); act.when(targets, 'heute'); } break;
         case 'e': case 'E': if (targets.length) { handled(); act.when(targets, 'abends'); } break;
         case 'm': case 'M': if (targets.length) { handled(); act.tomorrow(targets); } break;
@@ -190,381 +148,234 @@ export function Tasks() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const createList = () => {
-    if (!newList?.name.trim()) return;
-    const id = add('taskLists', { name: newList.name.trim(), color: newList.color });
-    setNewList(null);
-    setListId(`liste:${id}`);
+  const count = (fn: (task: Task) => boolean) => pool.filter(fn).length;
+  const names = (all: Task[]) => sortTasks(all).map((x) => x.title);
+  const line = (): Line => {
+    if (at === 'heute') return todayHead(base, pool, entries, t);
+    if (at === 'bald') {
+      const next = groupUpcoming(base, t).find((g) => g.date && g.date >= t && g.tasks.length);
+      return base.length ? [`${amount(base.length, 'Aufgabe', 'Aufgaben')} mit Termin.`, next && `Als Nächstes ${onDate(next.date!, t)}: ${inline(next.tasks[0].title)}.`] : ['Nichts geplant.', 'Aufgaben mit Frist oder Tag stehen hier.'];
+    }
+    if (list?.id === 'erledigt') return base.length ? [`${base.length} erledigt.`, 'Alles, was schon hinter dir liegt.'] : ['Noch nichts erledigt.', 'Hier sammelt sich, was du abhakst.'];
+    if (list) return base.length ? [`${amount(base.length, 'offene Aufgabe', 'offene Aufgaben')}.`, `Oben steht: ${inline(names(base)[0])}.`] : [`Nichts in „${list.label}“.`, list.id === 'markiert' ? 'Halt eine Aufgabe gedrückt, um sie zu markieren.' : undefined];
+    return tasksLine(count((x) => open(x) && !x.someday), names(pool.filter((x) => inToday(x, t))));
   };
 
+  const rename = async () => {
+    const name = await askText({ title: 'Liste umbenennen', label: 'Name', value: ownList!.name, submit: 'Sichern' });
+    if (name?.trim()) update('taskLists', ownList!.id, { name: name.trim() });
+  };
+  const menu: MenuEntry[] = [
+    ...(at === 'heute' ? [{ label: 'Tag planen', icon: <Sunrise size={22} />, run: () => setPlanning(true) }] : []),
+    ...(at !== 'listen' ? [{ label: ui.selectMode ? 'Auswahl beenden' : 'Auswählen', icon: <ListChecks size={22} />, run: () => ui.setSelectMode(!ui.selectMode) }] : []),
+    ...(canBoard ? [{ label: board ? 'Als Liste zeigen' : 'Als Board zeigen', icon: board ? <List size={22} /> : <Columns3 size={22} />, run: () => { setBoard(!board); writeLocal(VIEW_KEY, board ? 'liste' : 'board'); } }] : []),
+    ...(ownList ? [
+      { label: 'Umbenennen', icon: <Pencil size={22} />, section: true, run: () => void rename() },
+      { label: 'Liste löschen', icon: <Trash2 size={22} />, danger: true, run: () => { location.hash = '#/aufgaben'; del('taskLists', ownList.id, `Liste „${ownList.name}“`); } },
+    ] : []),
+    ...(mouse ? [{ label: 'Tastenkürzel', icon: <Keyboard size={22} />, section: true, run: () => setHelp(true) }] : []),
+  ];
+
   const selected = [...ui.selected].filter((id) => data.tasks.some((x) => x.id === id));
+  const doneHere = showBoard ? pool.filter((x) => x.status === 'erledigt' && x.completedAt === t && inList({ ...x, status: 'offen' }) && matches(x)) : [];
 
   return (
-    <div className={`reminders ${showList ? 'show-list' : ''}`}>
-      <aside className="rem-side">
-        <h1 className="rem-overview-title">Aufgaben</h1>
-        <div className="rem-tiles">
-          {SMART_LISTS.map((l) => (
-            <button key={l.id} type="button" className={`rem-tile ${listId === l.id ? 'active' : ''}`} onClick={() => setListId(l.id)} aria-pressed={listId === l.id} {...(l.drop ? { 'data-drop': l.drop } : {})}>
-              <span className="rem-tile-top">
-                <span className="rem-tile-icon" style={{ background: l.color }}>{l.icon}</span>
-                <span className="rem-tile-count">{count((task) => l.filter(task, t))}</span>
-              </span>
-              <span className="rem-tile-label">{l.label}</span>
-            </button>
-          ))}
-        </div>
-        <h2 className="rem-side-title">Meine Listen</h2>
-        <div className="rem-lists">
-          {courseLists.length > 0 && (
-            <>
-              <button type="button" className="rem-list-btn rem-group-btn" onClick={() => setStudyOpen((o) => !o)} aria-expanded={studyOpen}>
-                <ChevronDown size={16} className={`rem-group-chev ${studyOpen ? '' : 'closed'}`} aria-hidden />
-                <span className="grow">Studium</span>
-                <span className="muted">{courseLists.reduce((s, l) => s + count(l.filter), 0)}</span>
-              </button>
-              {studyOpen && courseLists.map((l) => (
-                <button key={l.id} type="button" className={`rem-list-btn nested ${listId === l.id ? 'active' : ''}`} onClick={() => setListId(l.id)} aria-pressed={listId === l.id} data-drop={l.drop}>
-                  <span className="rem-list-dot small" style={{ background: l.color }} aria-hidden />
-                  <span className="grow">{l.label}</span>
-                  <span className="muted">{count(l.filter)}</span>
-                </button>
-              ))}
-            </>
-          )}
-          {[...ownLists, looseList].map((l) => (
-            <button key={l.id} type="button" className={`rem-list-btn ${listId === l.id ? 'active' : ''}`} onClick={() => setListId(l.id)} aria-pressed={listId === l.id} data-drop={l.drop}>
-              <span className="rem-list-dot" style={{ background: l.color }} aria-hidden />
-              <span className="grow">{l.label}</span>
-              <span className="muted">{count(l.filter)}</span>
-            </button>
-          ))}
-          {newList ? (
-            <form className="rem-new-list" onSubmit={(e) => { e.preventDefault(); createList(); }}>
-              <input autoFocus placeholder="Name der Liste" value={newList.name} onChange={(e) => setNewList({ ...newList, name: e.target.value })} aria-label="Name der Liste" />
-              <ColorPicker value={newList.color} onChange={(c) => setNewList({ ...newList, color: c })} />
-              <div className="row">
-                <button type="button" onClick={() => setNewList(null)}>Abbrechen</button>
-                <button type="submit" className="primary" disabled={!newList.name.trim()}>Anlegen</button>
+    <div className={wide ? 'with-aside' : 'stack'}>
+      <div className="stack">
+        <PageHeader
+          title={list?.label ?? 'Aufgaben'} quiet={list ? list.label : longDate(t)} headline={line()} actions={menu.length > 0 && <MoreButton label="Mehr" entries={menu} />}
+          tools={!list && <Choice label="Welche Aufgaben" value={at as Tab} options={wide ? TABS.slice(0, 3) : TABS} onChange={setTab} />}
+        />
+        {at === 'listen' ? <ListsNav /> : (
+          <>
+            {(at === 'alle' || list?.id === 'erledigt') && (
+              <label className="search-field"><input type="search" placeholder="Suchen" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Aufgaben durchsuchen" /></label>
+            )}
+            {tags.length > 0 && at !== 'heute' && (
+              <div className="chips" role="group" aria-label="Nach Tag filtern">
+                {tags.map((x) => <button key={x} type="button" className={tag === x ? 'selected' : ''} onClick={() => setTag(tag === x ? null : x)} aria-pressed={tag === x}>@{x}</button>)}
               </div>
-            </form>
-          ) : (
-            <button type="button" className="rem-list-btn rem-add-list" onClick={() => setNewList({ name: '', color: LIST_COLORS[data.taskLists.length % LIST_COLORS.length] })}>+ Liste hinzufügen</button>
-          )}
-        </div>
-        <DoneTower />
-        <button type="button" className="rem-help-btn muted small" onClick={() => setHelp(true)}><Keyboard size={14} aria-hidden /> Tastenkürzel</button>
-      </aside>
-
-      <section className="rem-content panel">
-        <div className={`rem-sticky ${stuck ? 'on' : ''}`} aria-hidden={!stuck}>
-          <strong style={{ color }}>{title}</strong>
-        </div>
-        <div className="rem-head">
-          <button type="button" className="rem-back" onClick={() => setShowList(false)}>‹ Listen</button>
-          <button type="button" className={`rem-select-btn ${ui.selectMode ? 'on' : ''}`} onClick={() => ui.setSelectMode(!ui.selectMode)}>
-            <CheckSquare size={15} aria-hidden /> {ui.selectMode ? 'Fertig' : 'Auswählen'}
-          </button>
-        </div>
-        <div className="rem-title-row">
-          <h1 ref={titleRef} className="rem-list-title" style={{ color }}>{title}</h1>
-          {ownList && (
-            <button type="button" className="icon" onClick={() => setEditList((x) => !x)} aria-label="Liste bearbeiten" title="Liste bearbeiten"><Pencil size={16} /></button>
-          )}
-          <span className="rem-title-tools">
-            {listId === 'heute' && (
-              <button type="button" className="rem-plan-btn" onClick={() => setPlanning(true)} title="Aufgaben durchgehen und für heute einplanen">
-                <Sunrise size={15} aria-hidden /> Tag planen
-              </button>
             )}
-            {canBoard && (
-              <span className="segmented small rem-view" role="radiogroup" aria-label="Ansicht">
-                <button type="button" role="radio" aria-checked={!board} className={!board ? 'selected' : ''} onClick={() => setView('liste')} title="Liste" aria-label="Liste"><List size={15} aria-hidden /></button>
-                <button type="button" role="radio" aria-checked={board} className={board ? 'selected' : ''} onClick={() => setView('board')} title="Board" aria-label="Board"><Columns3 size={15} aria-hidden /></button>
-              </span>
+            {at === 'heute' && !filtered && <StaleBox />}
+            {list?.id !== 'erledigt' && (
+              <TaskForm
+                courseId={courseId}
+                defaults={{ flagged: list?.id === 'markiert', plannedFor: at === 'heute' ? t : undefined, someday: list?.id === 'irgendwann', listId: ownList?.id }}
+              />
             )}
-          </span>
-        </div>
-        {ownList && editList && (
-          <div className="rem-edit-list">
-            <input value={ownList.name} onChange={(e) => update('taskLists', ownList.id, { name: e.target.value })} aria-label="Name der Liste" />
-            <ColorPicker value={ownList.color} onChange={(c) => update('taskLists', ownList.id, { color: c })} />
-            <button
-              type="button"
-              className="danger"
-              onClick={() => {
-                del('taskLists', ownList.id, `Liste „${ownList.name}“`);
-                setListId('heute');
-              }}
-            >
-              Liste löschen
-            </button>
-          </div>
+            {showBoard ? (
+              <TaskBoard tasks={tasks} done={doneHere} />
+            ) : at === 'heute' ? (
+              <TodayView tasks={tasks} />
+            ) : at === 'bald' ? (
+              <UpcomingView tasks={tasks} entries={entries} />
+            ) : list?.id === 'erledigt' ? (
+              <>
+                {!filtered && <DoneTower />}
+                {logbook(tasks, t).map((g) => <Panel key={g.date || 'frueher'} title={g.label}><TaskList tasks={g.tasks} sortable={false} /></Panel>)}
+              </>
+            ) : (
+              <TaskList tasks={tasks} showCourse={!courseId && !ownList} hide={list?.id === 'irgendwann' ? 'irgendwann' : undefined} emptyText={filtered ? 'Nichts gefunden.' : 'Tipp oben, was zu tun ist.'} />
+            )}
+          </>
         )}
-
-        <div className="rem-filter">
-          <label className="rem-search">
-            <Search size={15} aria-hidden />
-            <input type="search" placeholder={`In „${title}“ suchen`} value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Aufgaben durchsuchen" />
-          </label>
-          {tags.length > 0 && (
-            <div className="rem-tags" role="group" aria-label="Nach Tag filtern">
-              <button type="button" className={`tchip ${tag === null ? 'on dark' : ''}`} onClick={() => setTag(null)} aria-pressed={tag === null}>Alle</button>
-              {tags.map((x) => (
-                <button key={x} type="button" className={`tchip ${tag === x ? 'on dark' : ''}`} onClick={() => setTag(tag === x ? null : x)} aria-pressed={tag === x}>@{x}</button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {listId !== 'erledigt' && (
-          <TaskForm
-            courseId={listId.startsWith('kurs:') ? listId.slice(5) : null}
-            defaults={{
-              flagged: listId === 'markiert',
-              plannedFor: listId === 'heute' ? t : undefined,
-              someday: listId === 'irgendwann',
-              listId: ownList?.id,
-            }}
-          />
-        )}
-
-        {listId === 'heute' && !query && !tag && <StaleBox />}
-
-        {board ? (
-          <TaskBoard tasks={tasks} done={doneHere} />
-        ) : listId === 'heute' ? (
-          <TodayView tasks={tasks} filtered={!!query || !!tag} entries={entries} />
-        ) : listId === 'geplant' ? (
-          <UpcomingView tasks={tasks} entries={entries} />
-        ) : listId === 'erledigt' ? (
-          tasks.length === 0 ? <TaskEmpty text="Noch nichts erledigt." /> : logbook(tasks, t).map((g) => (
-            <div key={g.date || 'frueher'} className="rem-group">
-              <h3>{g.label}</h3>
-              <TaskList tasks={g.tasks} sortable={false} />
-            </div>
-          ))
-        ) : (
-          <TaskList tasks={tasks} showCourse={showCourse} emptyText={query || tag ? 'Nichts gefunden.' : undefined} />
-        )}
-      </section>
+      </div>
+      {wide && <aside><ListsNav current={list?.id} /></aside>}
 
       {(selected.length > 0 || ui.selectMode) && (
-        <div className="bulk-bar" role="toolbar" aria-label="Ausgewählte Aufgaben">
-          <strong className="bulk-count">{selected.length} ausgewählt</strong>
-          <label className="bulk-btn">
-            <CalendarDays size={15} aria-hidden /> Frist
-            <input type="date" disabled={!selected.length} onChange={(e) => actions.due(selected, e.target.value || null)} aria-label="Frist setzen" />
-          </label>
-          <select className="bulk-btn" disabled={!selected.length} value="" onChange={(e) => {
-            const v = e.target.value;
-            if (v === 'morgen') actions.tomorrow(selected);
-            else if (v) actions.when(selected, v === 'ohne' ? '' : (v as 'heute' | 'abends' | 'irgendwann'));
-            e.target.value = '';
-          }} aria-label="Wann">
-            <option value="">Wann …</option>
-            <option value="heute">Heute</option>
-            <option value="abends">Heute Abend</option>
-            <option value="morgen">Morgen</option>
-            <option value="irgendwann">Irgendwann</option>
-            <option value="ohne">Ohne Datum</option>
-          </select>
-          <select className="bulk-btn" disabled={!selected.length} value="" onChange={(e) => e.target.value && actions.move(selected, e.target.value)} aria-label="In Liste verschieben">
-            <option value="">Liste …</option>
-            <option value="course:">Ohne Liste</option>
-            {data.courses.map((c) => <option key={c.id} value={`course:${c.id}`}>{c.name}</option>)}
-            {data.taskLists.map((l) => <option key={l.id} value={`list:${l.id}`}>{l.name}</option>)}
-            {projects.map((p) => <option key={p.id} value={`project:${p.id}`}>Projekt: {p.title}</option>)}
-          </select>
-          <button type="button" className="bulk-btn" disabled={!selected.length} onClick={() => actions.flag(selected)}>Markieren</button>
-          <button type="button" className="bulk-btn" disabled={!selected.length} onClick={() => { actions.complete(selected); ui.clearSelection(); }}>Erledigt</button>
-          <button type="button" className="bulk-btn danger" disabled={!selected.length} onClick={() => { actions.remove(selected); ui.clearSelection(); }}>Löschen</button>
-          <button type="button" className="icon bulk-close" onClick={() => ui.setSelectMode(false)} aria-label="Auswahl beenden"><X size={16} /></button>
-        </div>
+        <Float label="Ausgewählte Aufgaben">
+          <strong className="grow">{selected.length || 'Keine'} gewählt</strong>
+          <button type="button" className="icon" disabled={!selected.length} onClick={() => { actions.complete(selected); ui.clearSelection(); }} aria-label="Erledigt" title="Erledigt"><Check size={21} /></button>
+          <button type="button" className="icon" disabled={!selected.length} onClick={() => ui.later(selected)} aria-label="Wann" title="Wann"><CalendarClock size={20} /></button>
+          <button type="button" className="icon" disabled={!selected.length} onClick={() => setMoving(true)} aria-label="In eine Liste" title="In eine Liste"><FolderInput size={20} /></button>
+          <button type="button" className="icon" disabled={!selected.length} onClick={() => actions.flag(selected)} aria-label="Markieren" title="Markieren"><Flag size={19} /></button>
+          <button type="button" className="icon" disabled={!selected.length} onClick={() => { actions.remove(selected); ui.clearSelection(); }} aria-label="Löschen" title="Löschen"><Trash2 size={20} /></button>
+          <button type="button" className="icon" onClick={() => { ui.setSelectMode(false); ui.clearSelection(); }} aria-label="Auswahl beenden" title="Auswahl beenden"><X size={21} /></button>
+        </Float>
       )}
-
+      {moving && <MoveSheet ids={selected} onClose={() => setMoving(false)} />}
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       {planning && <PlanDay onClose={() => setPlanning(false)} />}
     </div>
   );
 }
 
-function ColorPicker({ value, onChange }: { value: string; onChange: (c: string) => void }) {
+/** Alle Listen mit der Zahl offener Aufgaben. Am Computer stehen sie immer daneben und nehmen gezogene Aufgaben an. */
+function ListsNav({ current }: { current?: string }) {
+  const { data, add } = useStore();
+  const lists = useLists();
+  const [name, setName] = useState('');
+  const pool = listTasks(data.tasks);
+  const icons = { markiert: <Flag size={21} />, irgendwann: <Archive size={21} />, erledigt: <History size={21} /> } as Record<string, React.ReactNode>;
+  const row = (l: ListInfo) => (
+    <Row
+      key={l.id} href={`#/aufgaben/${l.id}`} title={stripEmoji(l.label)} icon={icons[l.id]} aria-current={l.id === current ? 'page' : undefined} data-drop={l.drop}
+      value={l.id === 'erledigt' ? undefined : pool.filter(l.filter).length || undefined}
+    />
+  );
   return (
-    <div className="color-dots" role="radiogroup" aria-label="Farbe">
-      {LIST_COLORS.map((c) => (
-        <button key={c} type="button" role="radio" aria-checked={value === c} aria-label={c} className={value === c ? 'on' : ''} style={{ background: c }} onClick={() => onChange(c)} />
-      ))}
+    <div className="stack">
+      <ul className="list" style={{ ['--inset']: '38px' } as CSSProperties}>{lists.smart.map(row)}</ul>
+      {lists.courses.length > 0 && <Panel title="Studium"><ul className="list">{lists.courses.map(row)}</ul></Panel>}
+      <Panel title="Meine Listen">
+        <ul className="list">{lists.own.map(row)}</ul>
+        <AddRow
+          value={name} onChange={setName} placeholder="Neue Liste" label="Liste anlegen"
+          onAdd={() => {
+            const id = add('taskLists', { name: name.trim(), color: LIST_COLORS[data.taskLists.length % LIST_COLORS.length] });
+            setName('');
+            location.hash = `#/aufgaben/liste-${id}`;
+          }}
+        />
+      </Panel>
     </div>
   );
 }
 
 type Entries = ReturnType<typeof useCalendarEntries>;
 
-/** „Heute“ mit Fortschritt, Überfälligem, Abends und dem heute Erledigten */
-function TodayView({ tasks, filtered, entries }: { tasks: Task[]; filtered: boolean; entries: Entries }) {
+function todayHead(tasks: Task[], pool: Task[], entries: Entries, t: string): Line {
+  const now = new Date();
+  const busy = entries
+    .filter((e) => e.kind !== 'task' && e.kind !== 'project' && isTimedOn(e, t))
+    .map((e) => [toMin(e.time), e.endTime ? toMin(e.endTime) : toMin(e.time) + 60] as [number, number]);
+  return todayLine({
+    open: tasks.length,
+    done: doneToday(pool, t).length,
+    planned: tasks.reduce((s, x) => s + (x.estimate ?? 0), 0),
+    free: freeMinutes(busy, Math.max(now.getHours() * 60 + now.getMinutes(), 8 * 60), 22 * 60),
+  });
+}
+
+/** „Heute“: Überfälliges, der Tag, der Abend und zuletzt, was schon erledigt ist */
+function TodayView({ tasks }: { tasks: Task[] }) {
   const { data } = useStore();
   const actions = useTaskActions();
   const t = today();
   const overdue = tasks.filter((x) => x.due !== null && x.due < t);
   const rest = tasks.filter((x) => !overdue.includes(x));
-  const done = doneToday(listTasks(data.tasks), t).filter((x) => !filtered || tasks.includes(x));
-  const total = tasks.length + done.length;
-  const planned = tasks.reduce((s, x) => s + (x.estimate ?? 0), 0);
-  const now = new Date();
-  const busy = entries
-    .filter((e) => e.kind !== 'task' && e.kind !== 'project' && isTimedOn(e, t))
-    .map((e) => [toMin(e.time), e.endTime ? toMin(e.endTime) : toMin(e.time) + 60] as [number, number]);
-  const free = freeMinutes(busy, Math.max(now.getHours() * 60 + now.getMinutes(), 8 * 60), 22 * 60);
-
+  const day = rest.filter((x) => !x.evening);
+  const evening = rest.filter((x) => x.evening);
+  const done = doneToday(listTasks(data.tasks), t);
   return (
     <>
-      {total > 0 && (
-        <div className="today-head">
-          <ProgressRing share={total ? done.length / total : 0} />
-          <div className="col tight">
-            <strong>{done.length} von {total} erledigt</strong>
-            {planned > 0 && (
-              <span className={`muted small ${free > 0 && planned > free ? 'warn' : ''}`}>
-                {formatMinutes(planned)} geplant{free > 0 && <> · {formatMinutes(free)} frei zwischen Terminen</>}
-              </span>
-            )}
-          </div>
-        </div>
-      )}
-      {planned > 0 && free > 0 && (
-        <div className={`today-bar ${planned > free ? 'over' : ''}`} role="img" aria-label={`${formatMinutes(planned)} von ${formatMinutes(free)} freier Zeit verplant`}>
-          <span style={{ width: `${Math.min(100, (planned / free) * 100)}%` }} />
-        </div>
-      )}
+      {day.length > 0 && <TaskList tasks={day} day={t} />}
+      {evening.length > 0 && <Panel title="Heute Abend"><TaskList tasks={evening} day={t} hide="abends" /></Panel>}
       {overdue.length > 0 && (
-        <div className="rem-overdue-box">
-          <div className="rem-overdue-head">
-            <strong>Überfällig · {overdue.length}</strong>
-            <span className="row">
-              <button type="button" onClick={() => actions.tomorrow(overdue.map((x) => x.id))}>Auf morgen</button>
-              <button type="button" className="primary" onClick={() => actions.due(overdue.map((x) => x.id), t)}>Alles auf heute</button>
-            </span>
-          </div>
+        <Panel title="Überfällig" actions={<button type="button" className="more" onClick={() => actions.due(overdue.map((x) => x.id), t)}>alles auf heute</button>}>
           <TaskList tasks={overdue} />
-        </div>
-      )}
-      {rest.length === 0 && overdue.length === 0 ? (
-        done.length > 0 ? (
-          <div className="today-done" role="status">
-            <span className="today-burst" aria-hidden><i /><i /><i /><i /><i /><i /></span>
-            <strong>Alles erledigt für heute!</strong>
-            <span className="muted small">{done.length} {done.length === 1 ? 'Aufgabe' : 'Aufgaben'} geschafft.</span>
-          </div>
-        ) : (
-          <TaskEmpty text={filtered ? 'Nichts gefunden.' : 'Für heute ist nichts geplant.'} />
-        )
-      ) : (
-        <>
-          {rest.some((x) => !x.evening) && <TaskList tasks={rest.filter((x) => !x.evening)} />}
-          {rest.some((x) => x.evening) && (
-            <div className="rem-group rem-evening">
-              <h3><Moon size={16} aria-hidden /> Heute Abend</h3>
-              <TaskList tasks={rest.filter((x) => x.evening)} />
-            </div>
-          )}
-        </>
+        </Panel>
       )}
       {done.length > 0 && (
-        <div className="rem-group rem-done-today">
-          <h3>Erledigt · {done.length}</h3>
-          <TaskList tasks={done} sortable={false} />
-        </div>
+        <details className="panel">
+          <summary><CheckCheck size={20} aria-hidden="true" />Erledigt<span className="value">{done.length}</span></summary>
+          <TaskList tasks={done} sortable={false} day={t} />
+        </details>
       )}
     </>
   );
 }
 
-/** „Anstehend“: Wochenleiste, Termine und Aufgaben nach Tagen */
+/** „Bald“: die nächsten sieben Tage als Leiste, darunter Termine und Aufgaben nach Tagen */
 function UpcomingView({ tasks, entries }: { tasks: Task[]; entries: Entries }) {
   const t = today();
   const week = Array.from({ length: 7 }, (_, i) => addDays(t, i));
   const eventsOn = (d: string) => sortEntries(entries.filter((e) => e.kind !== 'task' && e.kind !== 'project' && onDay(e, d)));
   const groups = groupUpcoming(tasks, t, week.filter((d) => eventsOn(d).length > 0));
-  const scrollTo = (d: string) => document.getElementById(`up-${d}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-
+  // Eine Aufgabe zählt für den Strich wie eine Stunde
+  const load = week.map((d) => 60 * (tasks.filter((x) => upcomingDate(x, t) === d).length + eventsOn(d).length));
   return (
     <>
-      <div className="week-strip" role="group" aria-label="Nächste 7 Tage">
-        {week.map((d) => {
-          const deadline = tasks.some((x) => x.due === d);
-          const planned = tasks.some((x) => upcomingDate(x, t) === d) || eventsOn(d).length > 0;
-          return (
-            <button key={d} type="button" className={`week-day ${d === t ? 'today' : ''}`} onClick={() => scrollTo(d)} data-drop={`day:${d}`} aria-label={`${dayLabel(d, t)}, ${formatDate(d)}`}>
-              <span className="wd">{parseDate(d).toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '')}</span>
-              <strong>{Number(d.slice(8))}</strong>
-              <i className={deadline ? 'dot red' : planned ? 'dot' : 'dot none'} aria-hidden />
-            </button>
-          );
-        })}
-      </div>
-      {groups.length === 0 ? (
-        <TaskEmpty text="Nichts geplant." />
-      ) : (
-        groups.map((g) => {
-          const events = g.date ? eventsOn(g.date) : [];
-          return (
-            <div key={g.key} id={g.date ? `up-${g.date}` : undefined} className="rem-group up-group">
-              <h3 className={g.key === 'ueberfaellig' ? 'danger' : ''}>
-                {g.date ? <>{dayLabel(g.date, t)} <span className="muted">{parseDate(g.date).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}</span></> : 'Überfällig'}
-              </h3>
-              {events.map((e) => (
-                <a key={e.key} className="up-event" href={e.href ?? '#/kalender'}>
-                  <CalendarDays size={13} aria-hidden />
-                  {e.time && <span className="muted">{e.time}</span>}
-                  <span className="grow">{e.label}</span>
-                </a>
-              ))}
-              {g.tasks.length > 0 && <TaskList tasks={g.tasks} />}
-            </div>
-          );
-        })
-      )}
+      <DayStrip days={week} load={load} onPick={(d) => document.getElementById(`tag-${d}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })} drop={(d) => `day:${d}`} />
+      {groups.length === 0 && <TaskEmpty text="Nichts geplant." />}
+      {groups.map((g) => (
+        <section key={g.key} id={g.date ? `tag-${g.date}` : undefined} className="panel day-group">
+          <div className="panel-head">
+            <h2>{g.date ? dayLabel(g.date, t) : 'Überfällig'}</h2>
+            {g.date && <span className="value">{parseDate(g.date).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}</span>}
+          </div>
+          {g.date && eventsOn(g.date).length > 0 && (
+            <ul className="list day-list">
+              {eventsOn(g.date).map((e) => <li key={e.key}><a className="grow" href={e.href ?? '#/kalender'}><time>{e.time || 'Tag'}</time><span className="grow"><strong>{stripEmoji(e.label)}</strong>{e.location && <small>{e.location}</small>}</span></a></li>)}
+            </ul>
+          )}
+          {g.tasks.length > 0 && <TaskList tasks={g.tasks} day={g.date ?? undefined} />}
+        </section>
+      ))}
     </>
   );
 }
 
-/** Übersicht der Tastenkürzel (Taste ?) */
-function ShortcutHelp({ onClose }: { onClose: () => void }) {
-  const keys: [string, string][] = [
-    ['N', 'Neue Aufgabe'],
-    ['↑ ↓', 'Aufgabe wählen (mit Shift: mehrere)'],
-    ['Leertaste', 'Abhaken'],
-    ['Enter', 'Details öffnen'],
-    ['T', 'Auf heute'],
-    ['E', 'Heute Abend'],
-    ['M', 'Auf morgen'],
-    ['I', 'Irgendwann'],
-    ['F', 'Markieren'],
-    ['Entf', 'Löschen'],
-    ['⌘/Strg + A', 'Alle auswählen'],
-    ['⌘/Strg + Klick', 'Mehrere auswählen'],
-    ['Esc', 'Auswahl aufheben'],
-  ];
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+/** Mehrere Aufgaben auf einmal in eine Liste, einen Kurs oder ein Projekt */
+function MoveSheet({ ids, onClose }: { ids: ID[]; onClose: () => void }) {
+  const { data } = useStore();
+  const actions = useTaskActions();
+  const lists = useLists();
+  const go = (target: string) => {
+    actions.move(ids, target);
+    onClose();
+  };
+  const projects = data.projects.filter((p) => p.status !== 'abgeschlossen');
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal shortcut-help" role="dialog" aria-modal="true" aria-label="Tastenkürzel">
-        <div className="row between">
-          <h2>Tastenkürzel</h2>
-          <button type="button" className="icon" onClick={onClose} aria-label="Schließen"><X size={18} /></button>
-        </div>
-        <dl>
-          {keys.map(([k, label]) => (
-            <div key={k}><dt>{label}</dt><dd><kbd>{k}</kbd></dd></div>
-          ))}
-        </dl>
-      </div>
-    </div>
+    <Sheet title="In welche Liste?" onClose={onClose}>
+      <ul className="list">
+        {[...lists.own, ...lists.courses].map((l) => <Row key={l.id} title={stripEmoji(l.label)} onClick={() => go(l.drop!)} />)}
+        {projects.map((p) => <Row key={p.id} title={stripEmoji(p.title)} value="Projekt" onClick={() => go(`project:${p.id}`)} />)}
+      </ul>
+    </Sheet>
   );
 }
 
+const KEYS: [string, string][] = [
+  ['Neue Aufgabe', 'N'], ['Aufgabe wählen', '↑ ↓'], ['Mehrere wählen', 'Shift + ↑ ↓'], ['Abhaken', 'Leertaste'], ['Öffnen', 'Enter'], ['Auf heute', 'T'], ['Heute Abend', 'E'],
+  ['Auf morgen', 'M'], ['Irgendwann', 'I'], ['Markieren', 'F'], ['Löschen', 'Entf'], ['Alle auswählen', 'Strg + A'], ['Auswahl aufheben', 'Esc'],
+];
+
+/** Übersicht der Tastenkürzel (Taste ?) */
+function ShortcutHelp({ onClose }: { onClose: () => void }) {
+  return (
+    <Sheet title="Tastenkürzel" onClose={onClose}>
+      <ul className="list">{KEYS.map(([label, key]) => <li key={key}><span className="grow">{label}</span><kbd className="value">{key}</kbd></li>)}</ul>
+    </Sheet>
+  );
+}

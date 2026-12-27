@@ -1,6 +1,5 @@
 import type { CalEvent, DateStr, EventColor, EventPriority, Recurrence, Task } from '../types';
 import { addDays, daysBetween, parseDate, toDateStr } from './dates';
-import { monthLabel, monthKey } from './life';
 import { occursOn } from './recurrence';
 
 export type CalendarMode = 'tag' | 'woche' | 'monat';
@@ -90,27 +89,7 @@ export function shiftAnchor(mode: CalendarMode, anchor: DateStr, dir: -1 | 1): D
   return toDateStr(new Date(d.getFullYear(), d.getMonth() + dir, 1));
 }
 
-export function rangeLabel(mode: CalendarMode, anchor: DateStr, isoWeek: (d: Date) => number): string {
-  if (mode === 'monat') return monthLabel(monthKey(anchor));
-  if (mode === 'tag') {
-    return parseDate(anchor).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  }
-  const days = weekDays(anchor);
-  const fmt = (s: DateStr, year: boolean) => parseDate(s).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', ...(year ? { year: 'numeric' } : {}) });
-  return `KW ${isoWeek(parseDate(anchor))} · ${fmt(days[0], false)}–${fmt(days[6], true)}`;
-}
-
 /** Prüft die Eingaben eines Termins. Gibt eine Fehlermeldung oder null zurück. */
-/** Kurzer Titel für die Handy-Kopfleiste: Monatsname, Jahr nur außerhalb des aktuellen Jahres („November“, „Jan. 2027“), Woche als „Nov. · KW 45“. */
-const MONTHS_LONG = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-const MONTHS_SHORT = ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.'];
-export function compactTitle(mode: CalendarMode, anchor: DateStr, isoWeek: (d: Date) => number, ref: DateStr): string {
-  const d = parseDate(anchor);
-  if (mode === 'woche') return `${MONTHS_SHORT[d.getMonth()]} · KW ${isoWeek(d)}`;
-  if (d.getFullYear() === parseDate(ref).getFullYear()) return MONTHS_LONG[d.getMonth()];
-  return `${MONTHS_SHORT[d.getMonth()]} ${d.getFullYear()}`;
-}
-
 export function validateEvent(e: { title: string; start: DateStr; end: DateStr | null; startTime: string; endTime: string; repeat?: Recurrence | null }): string | null {
   if (!e.title.trim()) return 'Bitte gib einen Namen ein.';
   if (!e.start) return 'Bitte wähle ein Datum.';
@@ -123,7 +102,7 @@ export function validateEvent(e: { title: string; start: DateStr; end: DateStr |
 
 export function timeRange(e: Pick<CalendarEntry, 'time' | 'endTime'>): string {
   if (!e.time) return 'ganztägig';
-  return e.endTime ? `${e.time}–${e.endTime}` : e.time;
+  return e.endTime ? `${e.time} bis ${e.endTime}` : e.time;
 }
 
 export interface TimedBlock {

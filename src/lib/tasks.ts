@@ -1,5 +1,5 @@
 import type { DateStr, ID, Task, TaskRepeat } from '../types';
-import { addDays, addMonths, parseDate } from './dates';
+import { addDays, addMonths, parseDate, shortDay } from './dates';
 import { inToday, setWhen } from './things';
 
 const open = (t: Task) => t.status !== 'erledigt';
@@ -228,13 +228,46 @@ export function parseTags(text: string): string[] {
 
 /* ---------- Aufwand ---------- */
 
-/** 45 → „45 min“, 90 → „1 h 30 min“, 120 → „2 h“ */
+/** 45 → „45 Min.“, 90 → „1:30 Std.“, 120 → „2 Std.“ */
 export function formatMinutes(min: number): string {
   const m = Math.round(min);
-  if (m < 60) return `${m} min`;
+  if (m < 60) return `${m} Min.`;
   const h = Math.floor(m / 60);
   const rest = m % 60;
-  return rest ? `${h} h ${rest} min` : `${h} h`;
+  return rest ? `${h}:${String(rest).padStart(2, '0')} Std.` : `${h} Std.`;
+}
+
+/** Leise Zeile unter dem Titel: „Haushalt, 1 von 3, 30 Min.“ `place` ist die Liste, der Kurs oder das Projekt. */
+export function taskHint(t: Task, place?: string): string {
+  const subs = t.subtasks ?? [];
+  const repeat = t.repeat ? describeTaskRepeat(t.repeat, t.due ?? t.plannedFor ?? null).replace(/^./, (c) => c.toLowerCase()) : '';
+  const parts = [
+    t.priority === 'hoch' ? 'wichtig' : '',
+    place ?? '',
+    t.kind !== 'Aufgabe' ? t.kind : '',
+    t.status === 'in Arbeit' ? 'in Arbeit' : '',
+    subs.length ? `${subs.filter((s) => s.done).length} von ${subs.length}` : '',
+    t.estimate ? formatMinutes(t.estimate) : '',
+    repeat,
+    (t.tags ?? []).map((x) => `@${x}`).join(' '),
+  ].filter(Boolean);
+  // Eigene Namen bleiben, wie sie sind, alles andere fängt groß an
+  if (parts[0] && parts[0] !== place) parts[0] = parts[0].replace(/^./, (c) => c.toUpperCase());
+  return parts.join(', ');
+}
+
+/** Rechts in der Zeile: die Frist, sonst der eingeplante Tag. „14:00“, „heute“, „Sa, 10:00“, „abends“ */
+export function taskWhen(t: Task, day: DateStr): { text: string; late: boolean } {
+  if (t.due) {
+    const label = shortDay(t.due, day);
+    const text = !t.dueTime ? label : t.due === day ? t.dueTime : `${label}, ${t.dueTime}`;
+    return { text, late: t.status !== 'erledigt' && t.due < day };
+  }
+  if (t.status === 'erledigt') return { text: '', late: false };
+  if (t.someday) return { text: 'irgendwann', late: false };
+  if (t.plannedFor && t.plannedFor > day) return { text: shortDay(t.plannedFor, day), late: false };
+  if (t.evening && t.plannedFor) return { text: 'abends', late: false };
+  return { text: '', late: false };
 }
 
 /**

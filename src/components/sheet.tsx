@@ -37,10 +37,13 @@ export function Sheet({
   submitLabel = 'Hinzufügen',
   submitDisabled,
   foot,
+  head,
   className = '',
   children,
 }: {
   title: string;
+  /** Steht statt des Titels oben, z. B. der Name zum Bearbeiten */
+  head?: ReactNode;
   onClose: () => void;
   onSubmit?: () => void;
   submitLabel?: string;
@@ -57,7 +60,7 @@ export function Sheet({
     <Backdrop onClose={onClose}>
       <form className={`modal sheet ${className}`} role="dialog" aria-modal="true" aria-label={title} onSubmit={submit}>
         <div className="sheet-head">
-          <h2>{title}</h2>
+          {head ?? <h2>{title}</h2>}
           <button type="button" className="sheet-close" onClick={onClose} aria-label="Schließen"><X size={20} aria-hidden="true" /></button>
         </div>
         <div className="sheet-body">{children}</div>

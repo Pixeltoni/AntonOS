@@ -84,9 +84,9 @@ describe('Zigaretten-Zähler', () => {
   });
 
   it('beschriftet Zeitspannen', () => {
-    expect(durationLabel(42 * 60_000)).toBe('42 min');
-    expect(durationLabel((2 * 60 + 14) * 60_000)).toBe('2 h 14 min');
-    expect(durationLabel((24 + 5) * 3600_000)).toBe('1 Tag 5 h');
+    expect(durationLabel(42 * 60_000)).toBe('42 Min.');
+    expect(durationLabel((2 * 60 + 14) * 60_000)).toBe('2:14 Std.');
+    expect(durationLabel((24 + 5) * 3600_000)).toBe('1 Tag 5 Std.');
   });
 
   it('verteilt auf Stunden und Wochentage', () => {

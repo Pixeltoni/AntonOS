@@ -16,6 +16,7 @@ import { useCalendarEntries } from '../components/calendar';
 import { dayColor } from '../components/lifting';
 import { useToast } from '../components/toast';
 import { PageHeader, Panel } from '../components/ui';
+import { useWide } from '../components/nav';
 import { MealWeek } from './Meals';
 import { Sym } from '../components/icons';
 
@@ -46,19 +47,6 @@ const entryColor = (e: CalendarEntry) => e.color ?? KIND_COLOR[e.kind];
 /** Was gerade gezogen wird (HTML-Drag-and-Drop gibt die Daten erst beim Loslassen heraus) */
 type Dragged = { kind: 'task' | 'workout' | 'meal'; id: ID };
 let dragged: Dragged | null = null;
-
-/** Breiter Bildschirm: Wochen-Board mit sieben Spalten statt Listen */
-function useWide(): boolean {
-  const query = '(min-width: 1100px)';
-  const [wide, setWide] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches);
-  useEffect(() => {
-    const m = window.matchMedia(query);
-    const on = () => setWide(m.matches);
-    m.addEventListener('change', on);
-    return () => m.removeEventListener('change', on);
-  }, []);
-  return wide;
-}
 
 /** Ziehen und Ablegen auf einen Tag – für Aufgaben, Trainings und Essen gleich */
 function useDropOnDay() {

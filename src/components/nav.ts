@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useStore } from '../store';
 import type { NavItem } from '../types';
 import { DEFAULT_SIDEBAR, mergeWithDefaults } from '../lib/layout';
@@ -17,6 +18,21 @@ export function useTabs(): string[] {
 }
 
 /* ---------- Nur auf diesem Gerät ---------- */
+
+/** Trifft eine Medienabfrage gerade zu? Rechnet beim Drehen und Ziehen am Fenster mit. */
+export function useMedia(query: string): boolean {
+  const [on, setOn] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const m = window.matchMedia(query);
+    const update = () => setOn(m.matches);
+    m.addEventListener('change', update);
+    return () => m.removeEventListener('change', update);
+  }, [query]);
+  return on;
+}
+
+/** Platz für eine Spalte neben dem Inhalt (großer Bildschirm) */
+export const useWide = () => useMedia('(min-width: 1100px)');
 
 export const readLocal = (key: string): string | null => {
   try {

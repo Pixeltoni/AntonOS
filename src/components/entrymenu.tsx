@@ -3,7 +3,7 @@ import { useStore } from '../store';
 import type { DateStr, Task } from '../types';
 import { deleteEvent, feedIdFor } from '../lib/ioscal';
 import { moveEvent, timeRange, type CalendarEntry } from '../lib/calendar';
-import { parseDate, relativeLabel, today } from '../lib/dates';
+import { longDate, relativeLabel, today } from '../lib/dates';
 import { entryShareText, taskShareText } from '../lib/share';
 import { stripEmoji } from './icons';
 import { askConfirm } from './dialog';
@@ -16,7 +16,7 @@ const cap = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 /** Rückfrage, bevor ein Termin auch aus dem iPhone-Kalender verschwindet (lässt sich dort nicht widerrufen) */
 export const askPhoneDelete = (cal?: { name: string; writable?: boolean }) =>
   cal?.writable === false
-    ? askConfirm({ title: 'Termin ausblenden?', message: `„${cal.name}“ ist schreibgeschützt – Daywerk zeigt ihn dann nicht mehr.`, action: 'Ausblenden', danger: true })
+    ? askConfirm({ title: 'Termin ausblenden?', message: `„${cal.name}“ ist schreibgeschützt. Daywerk zeigt den Termin dann nicht mehr.`, action: 'Ausblenden', danger: true })
     : askConfirm({ title: 'Termin löschen?', message: 'Er verschwindet auch aus deinem iPhone-Kalender.', action: 'Löschen', danger: true });
 
 /** Menü einer Aufgabe */
@@ -95,8 +95,8 @@ export function useEntryMenu(edit?: (e: CalendarEntry, day: DateStr) => void) {
     }
     return {
       title: stripEmoji(e.label),
-      hint: `${parseDate(day).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' })} · ${timeRange(e)}`,
-      detail: [e.location, e.note].filter(Boolean).join(' · ') || undefined,
+      hint: `${longDate(day)}, ${timeRange(e)}`,
+      detail: [e.location, e.note].filter(Boolean).join(', ') || undefined,
       entries,
     };
   };

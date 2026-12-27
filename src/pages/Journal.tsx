@@ -2,22 +2,38 @@ import { useMemo, useState } from 'react';
 import { Settings2 } from 'lucide-react';
 import { useStore } from '../store';
 import type { JournalSettings } from '../types';
-import { addDays, parseDate, today } from '../lib/dates';
+import { addDays, longDate, parseDate, today } from '../lib/dates';
 import { dayFacts, defaultJournal, hasStory, storyDays, yearAgo } from '../lib/journal';
 import { amount } from '../lib/headline';
 import { extras, isNativeApp } from '../lib/native';
 import { login } from '../lib/spotify';
 import { captureNow, DayCard, useJournalState } from '../components/journal';
 import { Sheet } from '../components/sheet';
-import { Empty, PageHeader } from '../components/ui';
+import { Empty, PageHeader, Pair } from '../components/ui';
 import { useToast } from '../components/toast';
 
 const PAGE = 20;
 
 const monthOf = (day: string) => parseDate(day).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
 
-/** Tagebuch: heute zum Ergänzen, „Vor einem Jahr“ und alle Tage mit Geschichte zum Durchblättern */
-export function Journal() {
+/** Tagebuch, mit `day` nur dieser eine Tag (`#/tagebuch/2027-01-14`, z. B. aus dem Kalender) */
+export function Journal({ day }: { day?: string }) {
+  return day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? <OneDay day={day} /> : <AllDays />;
+}
+
+function OneDay({ day }: { day: string }) {
+  const t = today();
+  const go = (days: number) => location.replace(`#/tagebuch/${addDays(day, days)}`);
+  return (
+    <>
+      <PageHeader title="Tagebuch" quiet={monthOf(day)} headline={[`${longDate(day)}.`]} actions={<Pair prev="Tag davor" next="Tag danach" onPrev={() => go(-1)} onNext={() => go(1)} canNext={day < t} />} />
+      <DayCard date={day} editable />
+    </>
+  );
+}
+
+/** Heute zum Ergänzen, „Vor einem Jahr“ und alle Tage mit Geschichte zum Durchblättern */
+function AllDays() {
   const { data } = useStore();
   const t = today();
   const [limit, setLimit] = useState(PAGE);

@@ -125,7 +125,7 @@ function Page({ route }: { route: string[] }) {
     case 'kurse':
       return param ? <CourseDetail id={param} /> : <Courses />;
     case 'aufgaben':
-      return <Tasks />;
+      return <Tasks key={param ?? ''} param={param} />;
     case 'notizen':
       return <Notes selected={param} />;
     case 'lernen':
@@ -141,7 +141,7 @@ function Page({ route }: { route: string[] }) {
     case 'einstellungen':
       return <Settings key={param ?? ''} id={param} />;
     case 'kalender':
-      return <Calendar />;
+      return <Calendar key={param ?? ''} param={param ?? undefined} />;
     case 'musik':
       return <Music />;
     case 'projekte':
@@ -163,7 +163,7 @@ function Page({ route }: { route: string[] }) {
     case 'abend':
       return <>{START === 'heute' ? <Today /> : <Dashboard editing={false} />}<Evening /></>;
     case 'tagebuch':
-      return <Journal />;
+      return <Journal key={param ?? ''} day={param ?? undefined} />;
     case 'geteilt':
       return <SharedLists route={route} />;
     case 'baukasten':

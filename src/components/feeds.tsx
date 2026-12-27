@@ -5,7 +5,10 @@ import type { CalFeed, EventColor } from '../types';
 import { applyFeed, feedError, feedName, feedStale, feedUrl } from '../lib/feeds';
 import { EVENT_COLORS } from '../lib/calendar';
 import { isNativeApp } from '../lib/native';
+import { ColorDots } from './calendar';
+import { Sheet } from './sheet';
 import { useToast } from './toast';
+import { AddRow, Field, Row } from './ui';
 import { useUndoable } from './undo';
 
 /** Lädt einen Kalender: in der iPhone-App am Browser vorbei (kein CORS), sonst per fetch. */
@@ -83,7 +86,14 @@ export function FeedsPanel() {
   const [busy, setBusy] = useState<string | null>(null);
   const feeds = data.settings.feeds ?? [];
 
-  const setFeeds = (fn: (f: CalFeed[]) => CalFeed[]) => mutate((d) => ({ ...d, settings: { ...d.settings, feeds: fn(d.settings.feeds ?? []) } }));
+  const [open, setOpen] = useState<string | null>(null);
+  const feed = feeds.find((f) => f.id === open);
+
+  const change = (id: string, patch: Partial<CalFeed>) => mutate((d) => ({ ...d, settings: { ...d.settings, feeds: (d.settings.feeds ?? []).map((x) => (x.id === id ? { ...x, ...patch } : x)) } }));
+  const setColor = (id: string, color: EventColor) => {
+    change(id, { color });
+    mutate((d) => ({ ...d, events: d.events.map((ev) => (ev.feedId === id ? { ...ev, color } : ev)) }));
+  };
 
   const subscribe = async () => {
     const clean = feedUrl(url);
@@ -116,52 +126,25 @@ export function FeedsPanel() {
   };
 
   return (
-    <div className="feeds">
-      {feeds.length > 0 && (
-        <ul className="ios-list">
-          {feeds.map((f) => (
-            <li key={f.id}>
-              <span className="exam-dot" style={{ background: EVENT_COLORS[f.color]?.hex }} aria-hidden />
-              <div className="grow">
-                <input className="feed-name" value={f.name} aria-label="Name des Kalenders" onChange={(e) => setFeeds((all) => all.map((x) => (x.id === f.id ? { ...x, name: e.target.value } : x)))} />
-                <div className={`small ${f.error ? 'danger' : 'muted'}`}>
-                  {f.error ?? (f.lastSync ? `${ago(f.lastSync)} aktualisiert · ${f.count ?? 0} Termine` : 'noch nicht geladen')}
-                </div>
-              </div>
-              <select
-                aria-label="Farbe"
-                value={f.color}
-                onChange={(e) => {
-                  const color = e.target.value as EventColor;
-                  mutate((d) => ({
-                    ...d,
-                    events: d.events.map((ev) => (ev.feedId === f.id ? { ...ev, color } : ev)),
-                    settings: { ...d.settings, feeds: (d.settings.feeds ?? []).map((x) => (x.id === f.id ? { ...x, color } : x)) },
-                  }));
-                }}
-              >
-                {(Object.keys(EVENT_COLORS) as EventColor[]).map((c) => <option key={c} value={c}>{EVENT_COLORS[c].label}</option>)}
-              </select>
-              <button type="button" className="icon" onClick={() => void refresh(f)} disabled={busy === f.id} aria-label={`${f.name} aktualisieren`} title="Aktualisieren">↻</button>
-              <button type="button" className="icon" onClick={() => remove(f)} aria-label={`${f.name} abbestellen`} title="Abbestellen">✕</button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form
-        className="row wrap"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void subscribe();
-        }}
-      >
-        <input className="grow" type="url" inputMode="url" placeholder="webcal://… oder https://….ics" value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Link zum Kalender" />
-        <button type="submit" className="primary" disabled={!url.trim() || busy === 'neu'}>{busy === 'neu' ? 'Lädt …' : 'Abonnieren'}</button>
-      </form>
-      <p className="muted small">
-        Den Link findest du meist im Campus-Portal oder in Moodle unter „Kalender exportieren“ bzw. „Abonnieren“. Daywerk lädt ihn alle drei Stunden neu – Änderungen an Räumen oder Zeiten kommen so von selbst.
-        {!isNativeApp() && ' Im Browser blockieren manche Server den Abruf; in der iPhone-App klappt es immer.'}
+    <>
+      {feeds.length > 0 && <ul className="list">{feeds.map((f) => <Row key={f.id} title={f.name} dot={!!f.error} sub={f.error ?? (f.lastSync ? `${ago(f.lastSync)} aktualisiert` : 'Noch nicht geladen')} value={f.count || undefined} onClick={() => setOpen(f.id)} />)}</ul>}
+      <AddRow
+        value={url} onChange={setUrl} onAdd={() => void subscribe()} disabled={!url.trim() || busy === 'neu'} placeholder="Link zum Kalender" label="Kalender abonnieren"
+        hint={busy === 'neu' ? 'Lädt …' : undefined}
+      />
+      <p className="note">
+        Den Link findest du im Campus-Portal oder in Moodle unter „Kalender exportieren“. Daywerk lädt ihn alle drei Stunden neu, geänderte Räume und Zeiten kommen so von selbst.
+        {!isNativeApp() && ' Im Browser blockieren manche Server den Abruf, in der iPhone-App klappt es immer.'}
       </p>
-    </div>
+      {feed && (
+        <Sheet title={feed.name} onClose={() => setOpen(null)}>
+          {feed.error && <p className="alert" role="alert">{feed.error}</p>}
+          <label className="name-field"><span>Name</span><input value={feed.name} onChange={(e) => change(feed.id, { name: e.target.value })} /></label>
+          <Field title="Farbe" text="Als kleiner Punkt im Kalender" wrap><ColorDots value={feed.color} onChange={(color) => color && setColor(feed.id, color)} none={false} /></Field>
+          <button type="button" className="row-button ruled" onClick={() => void refresh(feed)} disabled={busy === feed.id}>{busy === feed.id ? 'Lädt …' : 'Jetzt aktualisieren'}</button>
+          <button type="button" className="row-button ruled danger" onClick={() => { setOpen(null); remove(feed); }}>Abbestellen</button>
+        </Sheet>
+      )}
+    </>
   );
 }

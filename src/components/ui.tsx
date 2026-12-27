@@ -327,6 +327,24 @@ export function CheckCircle({ on, onClick, label }: { on: boolean; onClick: () =
   );
 }
 
+/** Neuer Eintrag direkt in der Liste: Plus an der Stelle des Hakens, was erkannt wurde, steht leise darunter */
+export function AddRow({ value, onChange, onAdd, placeholder, label, disabled = !value.trim(), hint, children }: {
+  value: string; onChange: (value: string) => void; onAdd: () => void; placeholder: string;
+  /** Beschriftung des Knopfs, z. B. „Aufgabe hinzufügen“ */
+  label: string; disabled?: boolean; hint?: ReactNode; children?: ReactNode;
+}) {
+  return (
+    <form className="add-row" onSubmit={(e) => { e.preventDefault(); if (!disabled) onAdd(); }}>
+      <button type="submit" className={`check-circle ${disabled ? '' : 'on'}`} aria-label={label} disabled={disabled}>
+        <svg viewBox="0 0 28 28" className="check-mark" aria-hidden="true"><circle cx="14" cy="14" r="12" /><path pathLength={100} d="M14 8.600v10.800M8.600 14h10.800" /></svg>
+      </button>
+      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} enterKeyHint="done" />
+      {children}
+      {hint && <p className="note" aria-live="polite">{hint}</p>}
+    </form>
+  );
+}
+
 /** Ring, der sich füllt: angefangen als Bogen, geschafft als voller Kreis mit Haken */
 export function Ring({ share, icon, size }: { share: number; icon?: ReactNode; size?: number }) {
   const p = Math.min(1, Math.max(0, share));

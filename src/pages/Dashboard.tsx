@@ -9,7 +9,7 @@ import { DEFAULT_DASHBOARD, HEIGHTS, mergeWithDefaults, moveItem, moveTo, normal
 import { isDue } from '../lib/srs';
 import { TaskForm, TaskList } from '../components/TaskList';
 import { Agenda, Clock, Cover, ImageInput, PeriodBars } from '../components/widgets';
-import { CalendarView } from '../components/calendar';
+import { CalendarCard } from '../components/calviews';
 import { SpotifyPlayer } from '../components/spotify';
 import { AppearanceEditor } from '../components/appearance';
 import { RingsWidget } from '../components/rings';
@@ -236,7 +236,7 @@ function useWidgets(): Record<WidgetId, WidgetDef> {
       link: ['#/aufgaben', 'Alle →'],
       render: (v) => v === 'kompakt' ? <TaskList tasks={upNext.slice(0, 6)} compact /> : (
         <>
-          <TaskForm compact />
+          <TaskForm />
           <TaskList tasks={v === 'detail' ? open : upNext} />
         </>
       ),
@@ -328,7 +328,7 @@ function useWidgets(): Record<WidgetId, WidgetDef> {
       link: ['#/kalender', 'Groß anzeigen →'],
       render: (v) => v === 'kompakt' ? <Agenda days={7} /> : (
         <>
-          <CalendarView />
+          <CalendarCard />
           {v === 'detail' && <Agenda days={14} />}
         </>
       ),

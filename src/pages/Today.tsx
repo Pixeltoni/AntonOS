@@ -5,7 +5,7 @@ import { longDate } from '../lib/dates';
 import { nextAlarm } from '../lib/alarm';
 import { areaHints, dayPhase, todaySections, todayTiles, type TodaySection } from '../lib/areas';
 import { defaultDayClose } from '../lib/dayclose';
-import { dayLine, duration } from '../lib/headline';
+import { dayLine, duration, roughly } from '../lib/headline';
 import { entryOf, weatherOf } from '../lib/journal';
 import { formatMoney } from '../lib/life';
 import { staggerDelay } from '../lib/motion';
@@ -39,7 +39,7 @@ function PlanPage() {
     <>
       <PageHeader
         title="Tag planen"
-        headline={[`${duration(free)} frei.`, open ? `${open === 1 ? 'Eine Sache hat' : `${open} Sachen haben`} noch keine Uhrzeit. Antippen legt sie in die nächste Lücke, nach unten ziehen dorthin, wo du willst.` : 'Tipp auf eine freie Stelle, um etwas hineinzulegen.']}
+        headline={[`${roughly(free).replace(/^./, (c) => c.toUpperCase())} frei.`, open ? `${open === 1 ? 'Eine Sache hat' : `${open} Sachen haben`} noch keine Uhrzeit. Antippen legt sie in die nächste Lücke, nach unten ziehen dorthin, wo du willst.` : 'Tipp auf eine freie Stelle, um etwas hineinzulegen.']}
       />
       <DayPlanView />
     </>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { RefreshCw, Smartphone } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { newId, useStore } from '../store';
 import type { Data, EventColor, IosCalendarSettings, IosMirrorKind } from '../types';
 import { AntonExtras, isNativeApp } from '../lib/native';
@@ -8,9 +8,11 @@ import {
   type NativeEvent, type OpResult,
 } from '../lib/ioscal';
 import { EVENT_COLORS } from '../lib/calendar';
-import { baseEntries } from './calendar';
-import { useToast } from './toast';
+import { baseEntries, ColorDots } from './calendar';
 import { askConfirm } from './dialog';
+import { Sheet } from './sheet';
+import { useToast } from './toast';
+import { Field, Toggle } from './ui';
 
 /**
  * iPhone-Kalender: gleicht in der App regelmäßig mit EventKit ab (Logik in lib/ioscal.ts).
@@ -218,6 +220,7 @@ export function IosCalendarPanel() {
   const { show } = useToast();
   const state = useIosCalState();
   const [asking, setAsking] = useState(false);
+  const [open, setOpen] = useState<string | null>(null);
   const ios = data.settings.iosCal;
   const native = isNativeApp();
 
@@ -227,10 +230,10 @@ export function IosCalendarPanel() {
   if (!native) {
     const count = ios?.enabled ? ios.calendars.filter((c) => c.on).length : 0;
     return (
-      <p className="small muted">
+      <p className="empty">
         {ios?.enabled
-          ? `In der iPhone-App verbunden: Termine aus ${count} iPhone-Kalendern erscheinen hier mit. Welche, wählst du in der App.`
-          : 'In der iPhone-App kannst du deine iPhone-Kalender (iCloud, Google, Exchange, Uni) direkt verbinden – Termine laufen dann in beide Richtungen.'}
+          ? `In der iPhone-App verbunden. Termine aus ${count === 1 ? 'einem iPhone-Kalender' : `${count} iPhone-Kalendern`} erscheinen hier mit.`
+          : 'In der iPhone-App kannst du deine iPhone-Kalender (iCloud, Google, Exchange, Uni) verbinden. Termine laufen dann in beide Richtungen.'}
       </p>
     );
   }
@@ -251,14 +254,10 @@ export function IosCalendarPanel() {
 
   if (!ios?.enabled) {
     return (
-      <div className="ioscal">
-        <p className="small muted">
-          Deine Kalender aus iCloud, Google, Exchange oder der Uni direkt in Daywerk – und deine Daywerk-Termine im iPhone-Kalender, auf der Watch und in Siri. Änderungen laufen in beide Richtungen.
-        </p>
-        <div className="row">
-          <button type="button" className="primary" onClick={() => void connect()} disabled={asking}><Smartphone size={16} /> {asking ? 'Fragt …' : 'iPhone-Kalender verbinden'}</button>
-        </div>
-      </div>
+      <>
+        <p className="empty">Hol dir deine Kalender aus iCloud, Google, Exchange oder der Uni nach Daywerk. Deine Termine stehen dafür auch im iPhone-Kalender, auf der Watch und in Siri.</p>
+        <button type="button" onClick={() => void connect()} disabled={asking}>{asking ? 'Fragt …' : 'iPhone-Kalender verbinden'}</button>
+      </>
     );
   }
 
@@ -285,65 +284,53 @@ export function IosCalendarPanel() {
     show('iPhone-Kalender getrennt');
   };
 
+  const picked = calendars.find((c) => c.id === open);
   return (
-    <div className="ioscal">
+    <>
       <div className="row between">
-        <div className={`small ${state.error ? 'danger' : 'muted'}`} role={state.error ? 'alert' : undefined}>
-          {state.error || (state.at ? `${ago(state.at)} abgeglichen · ${state.imported} ${state.imported === 1 ? 'Termin' : 'Termine'} vom iPhone${ios.mirror ? ` · ${state.mirrored} im Kalender „${MIRROR_TITLE}“` : ''}` : 'Wird gleich abgeglichen …')}
-        </div>
+        <p className={`note ${state.error ? 'late' : ''}`} role={state.error ? 'alert' : undefined}>
+          {state.error || (state.at ? `${ago(state.at)} abgeglichen, ${state.imported} ${state.imported === 1 ? 'Termin' : 'Termine'} vom iPhone${ios.mirror ? ` und ${state.mirrored} im Kalender „${MIRROR_TITLE}“` : ''}.`.replace(/^./, (c) => c.toUpperCase()) : 'Wird gleich abgeglichen …')}
+        </p>
         <button type="button" className="icon" onClick={() => window.dispatchEvent(new Event(NOW))} disabled={state.busy} aria-label="Jetzt abgleichen" title="Jetzt abgleichen">
-          <RefreshCw size={16} className={state.busy ? 'spin' : undefined} />
+          <RefreshCw size={20} className={state.busy ? 'spin' : undefined} />
         </button>
       </div>
 
       {calendars.length > 0 && (
-        <ul className="ios-list">
+        <ul className="list">
           {calendars.map((c) => (
             <li key={c.id}>
               {/* Der Punkt ist zugleich die Farbauswahl */}
-              <span className="ioscal-color" style={{ background: EVENT_COLORS[c.color]?.hex }}>
-                <select aria-label={`Farbe für ${c.name}`} value={c.color} onChange={(e) => setColor(c.id, e.target.value as EventColor)}>
-                  {(Object.keys(EVENT_COLORS) as EventColor[]).map((k) => <option key={k} value={k}>{EVENT_COLORS[k].label}</option>)}
-                </select>
-              </span>
-              <span className="grow ioscal-name">
-                <span>{c.name}</span>
-                <span className="small muted">
-                  {c.source || 'iPhone'}{!c.writable ? ' · nur lesen' : ''}{c.on && counts.get(c.id) ? ` · ${counts.get(c.id)} ${counts.get(c.id) === 1 ? 'Termin' : 'Termine'}` : ''}
-                </span>
+              <button type="button" className="icon" onClick={() => setOpen(c.id)} aria-label={`Farbe für ${c.name}`}><i className="dot" style={{ ['--c' as string]: EVENT_COLORS[c.color]?.hex }} /></button>
+              <span className="grow">
+                <strong>{c.name}</strong>
+                <small>{[c.source || 'iPhone', !c.writable && 'nur lesen', c.on && counts.get(c.id) && `${counts.get(c.id)} ${counts.get(c.id) === 1 ? 'Termin' : 'Termine'}`].filter(Boolean).join(', ')}</small>
               </span>
               <input
-                type="checkbox"
-                className="switch"
-                checked={c.on}
-                aria-label={`${c.name} übernehmen`}
+                type="checkbox" className="switch" checked={c.on} aria-label={`${c.name} übernehmen`}
                 onChange={(e) => set({ calendars: ios.calendars.map((x) => (x.id === c.id ? { ...x, on: e.target.checked } : x)) })}
               />
             </li>
           ))}
         </ul>
       )}
+      {picked && (
+        <Sheet title={picked.name} onClose={() => setOpen(null)}>
+          <Field title="Farbe" text="Als kleiner Punkt im Kalender" wrap><ColorDots value={picked.color} onChange={(color) => color && setColor(picked.id, color)} none={false} /></Field>
+        </Sheet>
+      )}
 
-      <label className="sunrise-row">
-        <span className="grow">
-          Daywerk-Termine aufs iPhone
-          <span className="small muted sunrise-hint">Im iPhone-Kalender „{MIRROR_TITLE}“ – so siehst du sie auch auf der Watch, im Sperrbildschirm und in Siri. Neue Termine dort landen in Daywerk.</span>
-        </span>
-        <input type="checkbox" className="switch" checked={ios.mirror} onChange={(e) => set({ mirror: e.target.checked })} />
-      </label>
+      <Toggle
+        title="Daywerk-Termine aufs iPhone" on={ios.mirror} onChange={(mirror) => set({ mirror })}
+        text={`Sie stehen dann im iPhone-Kalender „${MIRROR_TITLE}“, auf der Watch, im Sperrbildschirm und in Siri. Neue Termine dort landen in Daywerk.`}
+      />
       {ios.mirror && (
-        <div className="sunrise-targets">
-          {MIRROR_KINDS.map((k) => (
-            <button key={k.id} type="button" className={`sunrise-chip${kinds.includes(k.id) ? ' selected' : ''}`} aria-pressed={kinds.includes(k.id)} onClick={() => toggleKind(k.id)}>{k.label}</button>
-          ))}
+        <div className="chips" role="group" aria-label="Was aufs iPhone kommt">
+          {MIRROR_KINDS.map((k) => <button key={k.id} type="button" className={kinds.includes(k.id) ? 'selected' : ''} aria-pressed={kinds.includes(k.id)} onClick={() => toggleKind(k.id)}>{k.label}</button>)}
         </div>
       )}
-      <p className="small muted">
-        Änderungen an übernommenen Terminen landen auch auf dem iPhone, gelöschte verschwinden dort ebenfalls. Aus schreibgeschützten Kalendern blendet Daywerk gelöschte Termine nur aus.
-      </p>
-      <div className="row">
-        <button type="button" className="danger" onClick={() => void disconnect()}>Trennen</button>
-      </div>
-    </div>
+      <p className="note">Änderungen an übernommenen Terminen landen auch auf dem iPhone, gelöschte verschwinden dort ebenfalls. Aus schreibgeschützten Kalendern blendet Daywerk gelöschte Termine nur aus.</p>
+      <button type="button" className="row-button ruled danger" onClick={() => void disconnect()}>Trennen</button>
+    </>
   );
 }

@@ -180,14 +180,14 @@ export function lastCigarette(logs: Cigarette[]): Date | null {
   return best;
 }
 
-/** „2 h 14 min“, „3 Tage 4 h“ */
+/** „2:14 Std.“, „3 Tage 4 Std.“ */
 export function durationLabel(ms: number): string {
   const min = Math.max(0, Math.floor(ms / 60_000));
-  if (min < 60) return `${min} min`;
+  if (min < 60) return `${min} Min.`;
   const h = Math.floor(min / 60);
-  if (h < 24) return min % 60 ? `${h} h ${min % 60} min` : `${h} h`;
+  if (h < 24) return min % 60 ? `${h}:${String(min % 60).padStart(2, '0')} Std.` : `${h} Std.`;
   const d = Math.floor(h / 24);
-  return `${d} ${d === 1 ? 'Tag' : 'Tage'} ${h % 24} h`;
+  return `${d} ${d === 1 ? 'Tag' : 'Tage'}${h % 24 ? ` ${h % 24} Std.` : ''}`;
 }
 
 /** Längste Pause zwischen zwei Zigaretten (in ms) seit `from` – Nächte zählen mit */

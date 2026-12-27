@@ -35,6 +35,16 @@ export function relativeLabel(s: DateStr, ref: DateStr = today()): string {
   return `in ${diff} Tagen`;
 }
 
+/** So kurz, wie man es sagt: „gestern“, „heute“, „morgen“, „Sa“, „23. Jan“ */
+export function shortDay(s: DateStr, ref: DateStr = today()): string {
+  const diff = daysBetween(ref, s);
+  if (Math.abs(diff) <= 1) return relativeLabel(s, ref);
+  const d = parseDate(s);
+  if (diff > 0 && diff < 7) return d.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
+  const other = d.getFullYear() !== parseDate(ref).getFullYear();
+  return d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short', ...(other ? { year: 'numeric' } : {}) }).replace(/\.(?=( \d+)?$)/, '');
+}
+
 /** „Donnerstag, 14. Januar“ */
 export const longDate = (s: DateStr): string => parseDate(s).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 

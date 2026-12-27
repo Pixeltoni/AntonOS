@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Share } from 'lucide-react';
+import { Ellipsis, Share } from 'lucide-react';
 import type { PeekRow } from '../lib/areas';
 import { bump, tap } from '../lib/haptics';
 import { shareText } from '../lib/share';
@@ -118,9 +118,11 @@ export function ContextMenu({ rect, lifted, title, hint, detail, peek = [], entr
 
   const screen = window.innerWidth;
   const right = !!lifted && rect.left + MENU_WIDTH > screen - EDGE;
+  // Bei kleinen Dingen (ein Tag im Kalender) ist die Karte breiter als das Gehaltene und rückt vom Rand weg
+  const width = Math.min(Math.max(rect.width + 36, MENU_WIDTH), 480, screen - 2 * EDGE);
   const side: CSSProperties = lifted
     ? right ? { right: screen - rect.right } : { left: rect.left }
-    : { left: Math.max(EDGE, rect.left - 18), width: Math.min(rect.width + 36, 480, screen - Math.max(EDGE, rect.left - 18) - EDGE) };
+    : { left: Math.max(EDGE, Math.min(rect.left - 18, screen - EDGE - width)), width };
   const card = (!lifted || hint || peek.length > 0) && (
     <div className="press-card">
       <strong>{title}</strong>
@@ -148,7 +150,7 @@ export function ContextMenu({ rect, lifted, title, hint, detail, peek = [], entr
         {card}
         <div className="press-menu">
           {entries.map((e, i) => (
-            <MenuButton key={e.label} entry={e} index={i} tile={quick && !!e.quick} on={at === i} onPick={() => pick(e)} />
+            <MenuItem key={e.label} entry={e} index={i} tile={quick && !!e.quick} on={at === i} onPick={() => pick(e)} />
           ))}
         </div>
       </div>
@@ -157,13 +159,25 @@ export function ContextMenu({ rect, lifted, title, hint, detail, peek = [], entr
   );
 }
 
-function MenuButton({ entry, index, tile, on, onPick }: { entry: MenuEntry; index: number; tile: boolean; on: boolean; onPick: () => void }) {
+function MenuItem({ entry, index, tile, on, onPick }: { entry: MenuEntry; index: number; tile: boolean; on: boolean; onPick: () => void }) {
   return (
     <>
       {entry.section && index > 0 && <hr />}
       <button type="button" data-entry={index} className={`${tile ? 'tile' : ''} ${on ? 'at' : ''} ${entry.danger ? 'danger' : ''}`} onClick={onPick}>
         {entry.icon}<span>{entry.label}</span>
       </button>
+    </>
+  );
+}
+
+/** Runder Knopf mit drei Punkten in der Kopfzeile: was man selten braucht, im selben Menü wie beim Gedrückthalten */
+export function MoreButton({ label, entries }: { label: string; entries: MenuEntry[] }) {
+  const [rect, setRect] = useState<DOMRect | null>(null);
+  const icon = <Ellipsis size={22} aria-hidden="true" />;
+  return (
+    <>
+      <button type="button" className="round" aria-label={label} title={label} aria-haspopup="menu" onClick={(e) => setRect(e.currentTarget.getBoundingClientRect())}>{icon}</button>
+      {rect && <ContextMenu rect={rect} lifted={<span className="round">{icon}</span>} title={label} entries={entries} onClose={() => setRect(null)} />}
     </>
   );
 }

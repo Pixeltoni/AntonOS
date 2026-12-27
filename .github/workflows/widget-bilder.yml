@@ -20,18 +20,19 @@ jobs:
           cat ios/bilder/fokus.txt >> $W/src/FocusLiveActivity.swift
           sed -i '' 's/^@main$//' $W/src/AntonOSWidgets.swift
           cp ios/App/AntonOSWidgets/*.otf $W/App.app/
-          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys;d=json.load(sys.stdin)['devices'];l=[(k,x) for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')];l.sort(key=lambda a:([int(p) for p in a[0].split('iOS-')[1].split('-')],'Pro' in a[1]['name'] and 'Max' not in a[1]['name']));print(l[-1][0],l[-1][1]['name'],file=sys.stderr);print(l[-1][1]['udid'])")
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,re,sys;d=json.load(sys.stdin)['devices'];l=[(k,x) for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')];l.sort(key=lambda a:([int(p) for p in re.search(r'iOS-(\d+-\d+)',a[0])[1].split('-')],'Pro' in a[1]['name'] and 'Max' not in a[1]['name']));print(l[-1][0],l[-1][1]['name'],file=sys.stderr);print(l[-1][1]['udid'])")
+          xcrun simctl boot $UDID &
           xcrun swiftc -swift-version 5 -parse-as-library -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios26.0-simulator $W/src/*.swift -o $W/App.app/App 2>&1 | grep -E "error|^.*Swift Compiler" | head -60 || true
           test -f $W/App.app/App
           cat > $W/App.app/Info.plist <<'P'
           <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>de.vorschau.bilder</string><key>CFBundleExecutable</key><string>App</string><key>CFBundleName</key><string>App</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>1</string><key>CFBundleShortVersionString</key><string>1</string><key>UILaunchScreen</key><dict/><key>LSRequiresIPhoneOS</key><true/><key>MinimumOSVersion</key><string>26.0</string><key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict><key>CFBundleSupportedPlatforms</key><array><string>iPhoneSimulator</string></array></dict></plist>
           P
           codesign -s - --force $W/App.app
-          xcrun simctl boot $UDID; xcrun simctl bootstatus $UDID -b >/dev/null
+          xcrun simctl bootstatus $UDID -b >/dev/null
           xcrun simctl install $UDID $W/App.app
           for m in hell dunkel klar; do for s in 0 1 2 3 4 5 6 7 8 9 10; do
             SIMCTL_CHILD_MODUS=$m SIMCTL_CHILD_SEITE=$s xcrun simctl launch --terminate-running-process $UDID de.vorschau.bilder >/dev/null
-            sleep 2.5
+            sleep 1.5
             xcrun simctl io $UDID screenshot $W/$m-$s.png >/dev/null 2>&1
             sips -Z 1300 -s format jpeg -s formatOptions 60 $W/$m-$s.png --out $W/$m-$s.jpg >/dev/null
           done; done

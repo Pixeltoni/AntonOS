@@ -80,7 +80,11 @@ export function agendaLine(entries: CalendarEntry[], day: DateStr, t: DateStr, a
       const lead = next.length === dates.length ? count : `Noch ${small(count)}`;
       return [name, `${lead}${next.length === 1 ? '' : ', der nächste'} um ${next[0].time}.`];
     }
-    if (dates.some((e) => e.time)) return [name, due ? `Keine Termine mehr, ${small(amount(due, 'Frist', 'Fristen'))}.` : 'Keine Termine mehr.'];
+    if (dates.some((e) => isTimedOn(e, day))) {
+      const whole = dates.filter((e) => !isTimedOn(e, day)).length;
+      const left = [whole ? small(amount(whole, 'ganztägiger Termin', 'ganztägige Termine', '')) : '', due ? small(amount(due, 'Frist', 'Fristen')) : ''].filter(Boolean);
+      return [name, whole ? `Nur noch ${listing(left)}.` : `${['Keine Termine mehr', ...left].join(', ')}.`];
+    }
   }
   if (items.length === 0) return [name, 'Noch ist nichts eingetragen.'];
   const parts = [

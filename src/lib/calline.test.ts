@@ -57,6 +57,12 @@ describe('Satz über dem Tag', () => {
     expect(agendaLine(list, T, T, 7 * 60)).toEqual(['Heute.', 'Drei Termine, der nächste um 08:15.']);
     expect(agendaLine(list, T, T, 20 * 60)).toEqual(['Heute.', 'Keine Termine mehr.']);
   });
+  it('vergisst abends weder ganztägige Termine noch Fristen', () => {
+    const past = entry(T, { time: '08:15' });
+    expect(agendaLine([past, entry(T)], T, T, 20 * 60)[1]).toBe('Nur noch ein ganztägiger Termin.');
+    expect(agendaLine([past, entry(T), entry(T, { kind: 'task' })], T, T, 20 * 60)[1]).toBe('Nur noch ein ganztägiger Termin und eine Frist.');
+    expect(agendaLine([past, entry(T, { kind: 'task' })], T, T, 20 * 60)[1]).toBe('Keine Termine mehr, eine Frist.');
+  });
   it('fasst andere Tage zusammen', () => {
     const day = '2027-01-16';
     expect(agendaLine([], day, T, 0)).toEqual(['Samstag, der 16.', 'Noch ist nichts eingetragen.']);

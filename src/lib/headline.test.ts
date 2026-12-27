@@ -5,7 +5,7 @@ import type { PlanBlock } from './dayplan';
 const block = (title: string, start: number, end: number, rest: Partial<PlanBlock> = {}): PlanBlock => ({
   key: title, kind: 'event', title, start, end, color: '#000', lane: 0, lanes: 1, ...rest,
 });
-const moment = (patch: Partial<DayMoment>): DayMoment => ({ at: 700, wake: 420, sleep: 1380, blocks: [], alarmIn: null, open: 0, closed: false, ...patch });
+const moment = (patch: Partial<DayMoment>): DayMoment => ({ at: 700, wake: 420, sleep: 1380, blocks: [], alarmIn: null, open: 0, whole: [], closed: false, ...patch });
 
 describe('Bausteine', () => {
   it('schreibt kleine Zahlen aus', () => {
@@ -56,6 +56,10 @@ describe('Satz auf Heute', () => {
     expect(dayLine(moment({}))).toEqual(['Der Tag ist frei.', 'Heute steht nichts mehr an.']);
     expect(dayLine(moment({ open: 2 }))).toEqual(['Der Tag ist frei.', 'Zwei Aufgaben warten noch.']);
     expect(dayLine(moment({ at: 850, blocks: [block('Zahnarzt', 600, 660)], open: 1 }))).toEqual(['Ab jetzt ist frei.', 'Eine Aufgabe wartet noch.']);
+  });
+  it('ein ganztägiger Termin macht den Tag nicht frei', () => {
+    expect(dayLine(moment({ whole: ['Exkursion Wien'] }))).toEqual(['Keine festen Zeiten.', 'Ganztägig steht Exkursion Wien an.']);
+    expect(dayLine(moment({ at: 850, blocks: [block('Zahnarzt', 600, 660)], whole: ['Umzug', 'Flohmarkt'], open: 1 }))).toEqual(['Keine festen Zeiten mehr.', 'Ganztägig stehen Umzug und Flohmarkt an.']);
   });
 });
 

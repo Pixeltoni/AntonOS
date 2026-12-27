@@ -89,12 +89,14 @@ export interface DayMoment {
   alarmIn: number | null;
   /** Offene Aufgaben für heute */
   open: number;
+  /** Titel der ganztägigen Termine von heute (haben keinen Block) */
+  whole: string[];
   /** Tag schon abgeschlossen */
   closed: boolean;
 }
 
 /** Der Satz auf „Heute“: was gerade ist und was als Nächstes kommt */
-export function dayLine({ at, wake, sleep, blocks, alarmIn, open, closed }: DayMoment): Line {
+export function dayLine({ at, wake, sleep, blocks, alarmIn, open, whole, closed }: DayMoment): Line {
   const alarm = alarmIn === null ? null : `Dein Wecker klingelt in ${roughly(alarmIn)}.`;
   if (at < 4 * 60 || at >= sleep) return ['Gute Nacht.', alarm ?? 'Für morgen ist kein Wecker gestellt.'];
   const { current, next, minutes } = planStatus(blocks, at);
@@ -103,6 +105,7 @@ export function dayLine({ at, wake, sleep, blocks, alarmIn, open, closed }: DayM
   if (next) return [`Noch ${roughly(next.start - at)}.`, `Um ${toHHMM(next.start)} ${comes(next)}.`];
   if (closed) return ['Der Tag ist abgeschlossen.', alarm ?? 'Morgen geht es weiter.'];
   if (at >= 18 * 60) return ['Geschafft.', 'Schließ den Tag noch kurz ab.'];
+  if (whole.length) return [blocks.length ? 'Keine festen Zeiten mehr.' : 'Keine festen Zeiten.', `Ganztägig ${whole.length === 1 ? 'steht' : 'stehen'} ${listing(whole.map((s) => inline(s)))} an.`];
   const rest = open ? `${amount(open, 'Aufgabe wartet', 'Aufgaben warten')} noch.` : 'Heute steht nichts mehr an.';
   return [blocks.length ? 'Ab jetzt ist frei.' : 'Der Tag ist frei.', rest];
 }

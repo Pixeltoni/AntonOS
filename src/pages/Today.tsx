@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Settings, Star } from 'lucide-react';
 import { useStore } from '../store';
 import { longDate } from '../lib/dates';
+import { onDay } from '../lib/calendar';
 import { nextAlarm } from '../lib/alarm';
 import { areaHints, dayPhase, todaySections, todayTiles, type TodaySection } from '../lib/areas';
 import { defaultDayClose } from '../lib/dayclose';
@@ -67,7 +68,8 @@ function Now() {
   moment.setHours(0, min, 0, 0);
   const ring = nextAlarm(data.alarms, moment);
   const alarmIn = ring ? Math.round((ring.at.getTime() - moment.getTime()) / 60_000) : null;
-  const line = dayLine({ at: min, wake: plan.wake, sleep: plan.sleep, blocks: plan.blocks, alarmIn, open: tasks.length, closed });
+  const whole = entries.filter((e) => e.kind === 'event' && !e.time && !e.done && onDay(e, t)).map((e) => e.label);
+  const line = dayLine({ at: min, wake: plan.wake, sleep: plan.sleep, blocks: plan.blocks, alarmIn, open: tasks.length, whole, closed });
 
   const routine = running ?? suggestedRoutine(data.routines, phase, t);
   const label = (path: string) => items.find((i) => i.path === path)?.label ?? path;

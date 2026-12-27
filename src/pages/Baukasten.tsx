@@ -49,13 +49,14 @@ function CountdownValue({ text }: { text: string }) {
 function PreviewBlock({ b, lines, compact }: { b: WidgetCustomBlock; lines: number; compact: boolean }) {
   if (b.kind === 'knopf') return <div className="bk-cell bk-button"><span>{b.text}</span></div>;
   return (
-    <div className={`bk-cell bk-${b.kind}`}>
+    <div className="bk-cell">
       {b.kind === 'ring' && <PreviewRing b={b} compact={compact} />}
       {b.kind === 'zahl' && (
         <>
           <span className="bk-cap">{b.label}</span>
-          <strong className="bk-num">{b.text}</strong>
-          {b.sub && <small>{b.sub}</small>}
+          {/* Mit Balken ist es für drei Zeilen zu eng, dann steht die Einheit daneben */}
+          <strong className="bk-num">{b.text}{b.sub && b.share >= 0 && compact && <span className="bk-unit"> {b.sub}</span>}</strong>
+          {b.sub && !(b.share >= 0 && compact) && <small>{b.sub}</small>}
           {b.share >= 0 && <span className="bk-bar"><i style={{ left: `${Math.min(1, b.share) * 100}%` }} /></span>}
         </>
       )}

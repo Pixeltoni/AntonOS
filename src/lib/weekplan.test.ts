@@ -34,8 +34,8 @@ describe('Woche planen: welche Woche', () => {
   });
 
   it('beschreibt die Woche kurz', () => {
-    expect(weekRange(MON)).toBe('9.–15. Nov.');
-    expect(weekRange('2026-11-30')).toBe('30. Nov. – 6. Dez.');
+    expect(weekRange(MON)).toBe('9. bis 15. November');
+    expect(weekRange('2026-11-30')).toBe('30. November bis 6. Dezember');
   });
 });
 

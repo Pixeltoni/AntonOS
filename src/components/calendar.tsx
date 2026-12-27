@@ -13,7 +13,7 @@ import { deleteEvent, feedIdFor, ownCopy } from '../lib/ioscal';
 import { useDelete, useUndoable } from './undo';
 import { askPhoneDelete } from './entrymenu';
 import { Sheet } from './sheet';
-import { Choice, Field, Toggle } from './ui';
+import { Choice, Field, GrowArea, Toggle } from './ui';
 
 /** Alle Einträge für den Kalender: eigene Termine plus Fristen aus anderen Bereichen. */
 export function useCalendarEntries(): (CalendarEntry & { remind?: number | null })[] {
@@ -228,8 +228,8 @@ export function EventSheet({ initial, eventId, occurrence, onClose }: { initial:
         </div>
       )}
       head={(
-        <textarea
-          className="sheet-name" rows={1} autoFocus={!eventId} value={e.title} placeholder="Neuer Termin" aria-label="Name"
+        <GrowArea
+          className="sheet-name" autoFocus={!eventId} value={e.title} placeholder="Neuer Termin" aria-label="Name"
           onChange={(x) => set('title', x.target.value.replace(/\n/g, ' '))}
           onKeyDown={(x) => x.key === 'Enter' && (x.preventDefault(), x.currentTarget.blur())}
         />

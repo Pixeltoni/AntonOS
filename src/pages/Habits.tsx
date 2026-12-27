@@ -8,7 +8,7 @@ import { completionRate, formatAmounts, habitAmount, habitSteps, isHabitDone, pa
 import { awards, DEFAULT_SLOT_GOAL, defaultRingGoals, ringSlots, SOURCE_LABELS, sourceHasGoal } from '../lib/rings';
 import { habitsLine } from '../lib/headline';
 import { RingsRow, useRingDay, useRingIcon, WeekStrip } from '../components/rings';
-import { Bars, Empty, More, PageHeader, Panel, Ring, Stepper } from '../components/ui';
+import { Bars, Empty, More, NameField, PageHeader, Panel, Ring, Stepper } from '../components/ui';
 import { useToast } from '../components/toast';
 import { askNotifications } from '../lib/notify';
 import { success, tap } from '../lib/haptics';
@@ -259,7 +259,7 @@ function HabitSheet({ habit, onClose }: { habit?: Habit; onClose: () => void }) 
 
   return (
     <Sheet title={habit ? 'Gewohnheit' : 'Neue Gewohnheit'} onClose={onClose} submitLabel={habit ? 'Sichern' : 'Hinzufügen'} submitDisabled={!name.trim()} onSubmit={save}>
-      <label className="name-field"><span>Name</span><input autoFocus={!habit} placeholder="Was willst du jeden Tag tun?" value={name} onChange={(e) => setName(e.target.value)} /></label>
+      <NameField label="Name" autoFocus={!habit} placeholder="Was willst du jeden Tag tun?" value={name} onChange={setName} />
       <p className="muted">{text}</p>
       <IconPicker value={icon} options={HABIT_ICONS} onChange={setIcon} />
       <label>Menge am Tag<input inputMode="decimal" placeholder="ohne" value={target} onChange={(e) => setTarget(e.target.value)} /></label>

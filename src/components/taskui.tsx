@@ -6,7 +6,7 @@ import { addDays, formatDate, parseDate, today } from '../lib/dates';
 import { describeTaskRepeat, dropPatch, formatMinutes, laterDate, parseTags, postponePatch, taskHint, WEEKDAY_SHORT } from '../lib/tasks';
 import { liveNotes, noteTitle } from '../lib/notes';
 import { Sheet } from './sheet';
-import { AddRow, CheckCircle, Choice, Field, Toggle } from './ui';
+import { AddRow, CheckCircle, Choice, Field, GrowArea, Toggle } from './ui';
 import { setWhen, whenOf, type When } from '../lib/things';
 import { useFocus } from './focus';
 import { useToast } from './toast';
@@ -299,9 +299,8 @@ function TaskInspector({ task, onClose }: { task: Task; onClose: () => void }) {
         </div>
       )}
       head={(
-        <textarea
+        <GrowArea
           className="sheet-name"
-          rows={1}
           value={title}
           onChange={(e) => {
             const next = e.target.value.replace(/\n/g, ' ');
@@ -315,7 +314,7 @@ function TaskInspector({ task, onClose }: { task: Task; onClose: () => void }) {
       )}
     >
       {summary && <p className="note">{summary}</p>}
-      <textarea className="sheet-note" rows={1} value={task.note ?? ''} onChange={(e) => set({ note: e.target.value })} placeholder="Notiz" aria-label="Notiz" />
+      <GrowArea className="sheet-note" value={task.note ?? ''} onChange={(e) => set({ note: e.target.value })} placeholder="Notiz" aria-label="Notiz" />
 
       <ul className="list" style={{ ['--inset']: '42px' } as CSSProperties}>
         {subs.map((s) => (

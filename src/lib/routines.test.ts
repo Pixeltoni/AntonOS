@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Habit, Routine } from '../types';
-import {
-  extendStep, fromTemplate, habitCheck, isFinished, matchHabit, nextStep, pauseRun, resumeRun, ROUTINE_TEMPLATES, routineActivityState,
-  routineMinutes, routineStreak, runSummary, startRun, stepLeft, stepShare, suggestedRoutine, syncRun, upcoming,
-} from './routines';
+import { ROUTINE_TEMPLATES, extendStep, fromTemplate, habitCheck, isFinished, matchHabit, moveStep, nextStep, parseStep, pauseRun, resumeRun, routineActivityState, routineMinutes, routineStreak, runSummary, startRun, stepLeft, stepShare, suggestedRoutine, syncRun, upcoming } from './routines';
 
 const T0 = new Date(2026, 10, 9, 7, 0).getTime(); // Montag 07:00
 const MIN = 60_000;
@@ -124,5 +121,18 @@ describe('Routinen: Serie und Vorschlag', () => {
     expect(suggestedRoutine([routine], 'morgen', '2026-11-09')?.id).toBe('r');
     expect(suggestedRoutine([routine], 'abend', '2026-11-09')).toBeNull();
     expect(suggestedRoutine([{ ...routine, runs: [{ date: '2026-11-09', minutes: 1, done: 1, skipped: 0 }] }], 'morgen', '2026-11-09')).toBeNull();
+  });
+
+  it('liest Schritte mit Minuten', () => {
+    expect(parseStep('Duschen 10')).toEqual({ title: 'Duschen', minutes: 10 });
+    expect(parseStep(' Wasser trinken 1,5 Min. ')).toEqual({ title: 'Wasser trinken', minutes: 1.5 });
+    expect(parseStep('Handy weglegen 0')).toEqual({ title: 'Handy weglegen', minutes: 0 });
+    expect(parseStep('Lesen')).toEqual({ title: 'Lesen', minutes: 5 });
+  });
+
+  it('tauscht Schritte mit dem Nachbarn', () => {
+    const list = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    expect(moveStep(list, 'b', -1).map((x) => x.id)).toEqual(['b', 'a', 'c']);
+    expect(moveStep(list, 'c', 1)).toBe(list);
   });
 });

@@ -39,7 +39,7 @@ describe('Ziele, die sich selbst messen', () => {
     expect(m.text).toBe('1.200 € von 3.000 €');
     // 100 + 50 (alte Buchung ohne Verknüpfung, am Namen erkannt) − 30
     expect(m.week).toBe('+120 € gespart');
-    expect(m.label).toBe('✈️ Auslandssemester');
+    expect(m.label).toBe('Auslandssemester');
   });
 
   it('Lernkarten: zählen anteilig nach Abstand', () => {
@@ -54,14 +54,14 @@ describe('Ziele, die sich selbst messen', () => {
     const m = measureResult(kr({ kind: 'training', target: 3 }), src, DAY);
     // 8.10.–4.11.: 12.10., 14.10., 20.10., 27.10., 2.11., 3.11. = 6
     expect(m.share).toBeCloseTo(6 / 12);
-    expect(m.text).toBe('Ø 1,5 pro Woche (4 Wochen) · Ziel 3');
+    expect(m.text).toBe('zuletzt 1,5');
     expect(m.week).toBe('2 Trainings');
   });
 
   it('Kursnote: benoteter Anteil, gewichtet mit der Note', () => {
     const m = measureResult(kr({ kind: 'note', refId: 'ana', target: 2 }), src, DAY);
     expect(m.share).toBeCloseTo(0.4);
-    expect(m.text).toBe('Kursnote 1,7 · Ziel 2,0 · 60 % offen');
+    expect(m.text).toBe('1,7, 60 % offen');
     const worse = measureResult(kr({ kind: 'note', refId: 'ana', target: 1.3 }), src, DAY);
     expect(worse.share).toBeCloseTo(0.4 * ((4 - 1.7) / (4 - 1.3)));
   });

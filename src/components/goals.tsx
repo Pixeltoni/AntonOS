@@ -102,8 +102,8 @@ function ResultSheet({ goal, result, onClose }: { goal: Goal; result?: KeyResult
   );
 }
 
-/** Messgrößen eines Ziels mit Stand und dem, was diese Woche dazukam */
-export function GoalResults({ goal }: { goal: Goal }) {
+/** Messgrößen eines Ziels mit Stand und dem, was diese Woche dazukam; `edit` zeigt auch den Knopf für weitere */
+export function GoalResults({ goal, edit = false }: { goal: Goal; edit?: boolean }) {
   const { data, update } = useStore();
   const [sheet, setSheet] = useState<{ result?: KeyResult } | null>(null);
   const t = today();
@@ -130,7 +130,7 @@ export function GoalResults({ goal }: { goal: Goal }) {
           })}
         </ul>
       )}
-      <button type="button" className="link" onClick={() => setSheet({})}>{results.length ? 'Weitere Messgröße' : 'Messbar machen'}</button>
+      {edit && <button type="button" className="row-button ruled" onClick={() => setSheet({})}>{results.length ? 'Weitere Messgröße' : 'Messbar machen'}</button>}
       {sheet && <ResultSheet goal={goal} result={sheet.result} onClose={() => setSheet(null)} />}
     </>
   );

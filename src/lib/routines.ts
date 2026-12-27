@@ -247,3 +247,20 @@ export function habitCheck(habit: Habit, logs: HabitLog[], day: DateStr): { add?
   const amount = Math.round(((log?.amount ?? 0) + portion) * 1000) / 1000;
   return log ? { update: { id: log.id, amount } } : { add: { habitId: habit.id, date: day, amount } };
 }
+
+/** „Duschen 10“, „Wasser trinken 1,5 Min.“ → Titel und Minuten; ohne Zahl fünf Minuten */
+export function parseStep(text: string): { title: string; minutes: number } {
+  const m = text.trim().match(/^(.*\S)\s+(\d{1,3}(?:[.,]\d)?)\s*(?:min\.?|minuten?|m)?$/i);
+  if (!m) return { title: text.trim(), minutes: 5 };
+  return { title: m[1], minutes: Math.min(240, Math.round(Number(m[2].replace(',', '.')) * 2) / 2) };
+}
+
+/** Tauscht einen Schritt mit seinem Nachbarn */
+export function moveStep<T extends { id: ID }>(steps: T[], id: ID, by: -1 | 1): T[] {
+  const i = steps.findIndex((s) => s.id === id);
+  const j = i + by;
+  if (i < 0 || j < 0 || j >= steps.length) return steps;
+  const next = [...steps];
+  [next[i], next[j]] = [next[j], next[i]];
+  return next;
+}

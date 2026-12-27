@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLeave } from './leave';
 import { Sheet } from './sheet';
-import { HoldButton } from './ui';
+import { HoldButton, NameField } from './ui';
 
 /**
  * Rückfragen statt `confirm`, `prompt` und `alert` des Browsers.
@@ -127,10 +127,7 @@ function TextSheet({ request, onDone }: { request: Extract<Request, { kind: 'tex
   const [text, setText] = useState(request.value ?? '');
   return (
     <Sheet title={request.title} submitLabel={request.submit ?? 'Sichern'} submitDisabled={!text.trim()} onClose={() => onDone(null)} onSubmit={() => onDone(text.trim())}>
-      <label className="name-field">
-        <span>{request.label}</span>
-        <input autoFocus value={text} placeholder={request.placeholder ?? request.label} onChange={(e) => setText(e.target.value)} onFocus={(e) => e.target.select()} enterKeyHint="done" />
-      </label>
+      <NameField label={request.label} autoFocus select value={text} placeholder={request.placeholder ?? request.label} onChange={setText} />
     </Sheet>
   );
 }

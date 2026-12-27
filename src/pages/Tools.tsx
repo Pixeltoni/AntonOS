@@ -6,7 +6,7 @@ import { safeHttpUrl } from '../lib/life';
 import { amount } from '../lib/headline';
 import { usePressMenu } from '../components/pressmenu';
 import { AddButton, Sheet } from '../components/sheet';
-import { Empty, PageHeader, Panel } from '../components/ui';
+import { Empty, NameField, PageHeader, Panel } from '../components/ui';
 import { useDelete } from '../components/undo';
 
 const CATEGORIES = ['Studium', 'Produktivität', 'Design', 'KI', 'Finanzen', 'Sonstiges'];
@@ -73,7 +73,7 @@ function ToolSheet({ tool, onClose }: { tool?: Tool; onClose: () => void }) {
         onClose();
       }}
     >
-      <label className="name-field"><span>Name</span><input autoFocus={!tool} value={t.name} placeholder="z. B. Moodle" onChange={(e) => setT({ ...t, name: e.target.value })} /></label>
+      <NameField label="Name" autoFocus={!tool} value={t.name} placeholder="Moodle" onChange={(name) => setT({ ...t, name })} />
       <label>Webadresse<input value={t.url} placeholder="https://…" inputMode="url" onChange={(e) => setT({ ...t, url: e.target.value })} />{error && <small className="danger" role="alert">{error}</small>}</label>
       <label>
         Kategorie

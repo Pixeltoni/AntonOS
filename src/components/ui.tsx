@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type InputHTMLAttributes, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type InputHTMLAttributes, type PointerEvent as ReactPointerEvent, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Minus, Plus, type LucideIcon } from 'lucide-react';
 import { useStore } from '../store';
 import type { Course, ID } from '../types';
@@ -206,6 +206,38 @@ export function Choice<T extends string | number>({ label, value, options, onCha
   );
 }
 
+/** Mehrzeiliges Feld, das mit dem Text wächst (ältere iPhones können `field-sizing` nicht, dort setzt es die Höhe selbst) */
+export function GrowArea({ value, ...rest }: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value'> & { value: string }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || CSS.supports('field-sizing', 'content')) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return <textarea rows={1} {...rest} ref={ref} value={value} />;
+}
+
+/** Name eines Eintrags, groß oben im Blatt: lange Namen brechen um, Enter sichert */
+export function NameField({ label, value, onChange, placeholder, autoFocus, select }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; autoFocus?: boolean; select?: boolean }) {
+  return (
+    <label className="name-field">
+      <span>{label}</span>
+      <GrowArea
+        value={value} placeholder={placeholder} autoFocus={autoFocus} enterKeyHint="done"
+        onFocus={select ? (e) => e.target.select() : undefined}
+        onChange={(e) => onChange(e.target.value.replace(/\n/g, ' '))}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          if (e.currentTarget.form) e.currentTarget.form.requestSubmit();
+          else e.currentTarget.blur();
+        }}
+      />
+    </label>
+  );
+}
+
 /** Zeile in Blättern und Einstellungen: links Name und Erklärung, rechts Stepper, Knopf … */
 export function Field({ title, text, wrap, children }: { title: ReactNode; text?: ReactNode; wrap?: boolean; children?: ReactNode }) {
   return <div className={`field ${wrap ? 'wrap' : ''}`}><div><strong>{title}</strong>{text && <span>{text}</span>}</div>{children}</div>;
@@ -309,11 +341,11 @@ export function Countdown({ to, className }: { to: Date; className?: string }) {
 }
 
 /** Der Kreis, der sich füllt, und der Haken, der sich zeichnet */
-export function CheckMark({ on, className = '' }: { on?: boolean; className?: string }) {
+export function CheckMark({ on, plus, className = '' }: { on?: boolean; /** Plus statt Haken: hier kommt etwas dazu */ plus?: boolean; className?: string }) {
   return (
-    <svg viewBox="0 0 28 28" className={`check-mark ${on ? 'on' : ''} ${className}`} aria-hidden="true">
+    <svg viewBox="0 0 28 28" className={`check-mark ${on ? 'on' : ''} ${plus ? 'plus' : ''} ${className}`} aria-hidden="true">
       <circle cx="14" cy="14" r="12" />
-      <path pathLength={100} d="M8.5 14.5l3.8 3.8 7.4-8" />
+      <path pathLength={100} d={plus ? 'M14 8.600v10.800M8.600 14h10.800' : 'M8.5 14.5l3.8 3.8 7.4-8'} />
     </svg>
   );
 }
@@ -336,7 +368,7 @@ export function AddRow({ value, onChange, onAdd, placeholder, label, disabled = 
   return (
     <form className="add-row" onSubmit={(e) => { e.preventDefault(); if (!disabled) onAdd(); }}>
       <button type="submit" className={`check-circle ${disabled ? '' : 'on'}`} aria-label={label} disabled={disabled}>
-        <svg viewBox="0 0 28 28" className="check-mark" aria-hidden="true"><circle cx="14" cy="14" r="12" /><path pathLength={100} d="M14 8.600v10.800M8.600 14h10.800" /></svg>
+        <CheckMark plus />
       </button>
       <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder} enterKeyHint="done" />
       {children}

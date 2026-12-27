@@ -8,7 +8,7 @@ import { isNativeApp } from '../lib/native';
 import { ColorDots } from './calendar';
 import { Sheet } from './sheet';
 import { useToast } from './toast';
-import { AddRow, Field, Row } from './ui';
+import { AddRow, Field, NameField, Row } from './ui';
 import { useUndoable } from './undo';
 
 /** Lädt einen Kalender: in der iPhone-App am Browser vorbei (kein CORS), sonst per fetch. */
@@ -139,7 +139,7 @@ export function FeedsPanel() {
       {feed && (
         <Sheet title={feed.name} onClose={() => setOpen(null)}>
           {feed.error && <p className="alert" role="alert">{feed.error}</p>}
-          <label className="name-field"><span>Name</span><input value={feed.name} onChange={(e) => change(feed.id, { name: e.target.value })} /></label>
+          <NameField label="Name" value={feed.name} onChange={(name) => change(feed.id, { name })} />
           <Field title="Farbe" text="Als kleiner Punkt im Kalender" wrap><ColorDots value={feed.color} onChange={(color) => color && setColor(feed.id, color)} none={false} /></Field>
           <button type="button" className="row-button ruled" onClick={() => void refresh(feed)} disabled={busy === feed.id}>{busy === feed.id ? 'Lädt …' : 'Jetzt aktualisieren'}</button>
           <button type="button" className="row-button ruled danger" onClick={() => { setOpen(null); remove(feed); }}>Abbestellen</button>

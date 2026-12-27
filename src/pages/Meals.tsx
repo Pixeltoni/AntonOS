@@ -14,7 +14,7 @@ import { usePressMenu } from '../components/pressmenu';
 import { RecipeImport } from '../components/recipeimport';
 import { AddButton, Sheet } from '../components/sheet';
 import { useToast } from '../components/toast';
-import { CheckCircle, Choice, Empty, Field, PageHeader, Pair, Panel, Stepper } from '../components/ui';
+import { CheckCircle, Choice, Empty, Field, NameField, PageHeader, Pair, Panel, Stepper } from '../components/ui';
 import { useDelete } from '../components/undo';
 import { Cover, ImageInput } from '../components/widgets';
 import { DayProtein, NutritionDay, NutritionLine, RecipeNutritionPanel, useFoodLine } from './Nutrition';
@@ -46,7 +46,7 @@ function RecipeSheet({ recipe, onSave, onClose }: { recipe?: Recipe; onSave: (r:
   return (
     <Sheet title={recipe ? 'Rezept' : 'Neues Rezept'} submitLabel="Sichern" submitDisabled={!r.title.trim()} onClose={onClose} onSubmit={() => onSave({ ...r, title: r.title.trim() })}>
       {!recipe && <RecipeImport onImport={(x) => setR((old) => ({ ...old, ...x }))} />}
-      <label className="name-field"><span>Name</span><input value={r.title} onChange={(e) => set('title', e.target.value)} placeholder="Name des Gerichts" required /></label>
+      <NameField label="Name" value={r.title} onChange={(v) => set('title', v)} placeholder="Name des Gerichts" />
       <label>Minuten<input type="number" min={0} value={r.minutes || ''} onChange={(e) => set('minutes', Math.max(0, Number(e.target.value)))} /></label>
       <Field title="Portionen"><Stepper label="Portionen" value={r.servings} canDown={r.servings > 1} onStep={(d) => set('servings', Math.max(1, r.servings + d))} /></Field>
       <label>Zutaten<textarea rows={5} value={r.ingredients} onChange={(e) => set('ingredients', e.target.value)} placeholder={'Eine pro Zeile, z. B.\n2 Paprika\n200 g Feta'} /></label>
@@ -78,7 +78,7 @@ function PlanSheet({ date, slot, recipeId, onClose }: { date: DateStr; slot: Mea
         onClose();
       }}
     >
-      <label className="name-field"><span>Gericht</span><input value={text} onChange={(e) => { setText(e.target.value); setPick(''); }} placeholder="Was gibt es?" /></label>
+      <NameField label="Gericht" value={text} onChange={(v) => { setText(v); setPick(''); }} placeholder="Was gibt es?" />
       <Choice label="Mahlzeit" value={when} options={MEAL_SLOTS.map((s) => [s.id, s.label] as const)} onChange={setWhen} />
       <label>Tag<input type="date" value={day} onChange={(e) => e.target.value && setDay(e.target.value)} /></label>
       {recipe && <Field title="Portionen"><Stepper label="Portionen" value={servings} canDown={servings > 1} onStep={(d) => setServings((n) => Math.max(1, n + d))} /></Field>}

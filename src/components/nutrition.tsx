@@ -10,7 +10,7 @@ import {
 import { Sheet } from './sheet';
 import { useToast } from './toast';
 import { toBase64 } from './receipt';
-import { Choice, Empty, Field, Stat, Stepper } from './ui';
+import { Choice, Empty, Field, NameField, Stat, Stepper } from './ui';
 
 type OffFood = Omit<Food, 'id'>;
 
@@ -373,7 +373,7 @@ function CustomFoodSheet({ barcode, name, onClose, onBack, onSaved }: { barcode:
         onSaved({ ...food, id });
       }}
     >
-      <label className="name-field"><span>Name</span><input value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="z. B. Proteinriegel" required autoFocus /></label>
+      <NameField label="Name" value={f.name} onChange={(v) => set('name', v)} placeholder="Proteinriegel" autoFocus />
       <p className="muted">Die Werte stehen auf der Packung unter „Nährwerte je 100 {f.unit}“.{barcode ? ` Daywerk merkt sich den Barcode ${barcode}.` : ''}</p>
       <label>Marke<input value={f.brand} onChange={(e) => set('brand', e.target.value)} placeholder="optional" /></label>
       <label>Einheit

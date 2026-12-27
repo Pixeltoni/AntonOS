@@ -28,16 +28,16 @@ export const PET_LIMITS = {
 } as const;
 
 /** Schriftname (CSS) und Text je Laune */
-export const PET_MOODS: Record<PetMood, { font: string; text: string; color: string }> = {
-  essen: { font: 'AntonTierEssen', text: 'Mampf, mampf!', color: '#FF3B30' },
-  party: { font: 'AntonTierParty', text: 'Danke! Knubbel ist satt', color: '#FF2D55' },
-  froh: { font: 'AntonTierFroh', text: 'Knubbel ist gut gelaunt', color: '#FF9500' },
-  normal: { font: 'AntonTierNormal', text: 'Knubbel bummelt herum', color: '#30B0C7' },
-  hunger: { font: 'AntonTierHunger', text: 'Knubbel hat Hunger', color: '#A2845E' },
-  traurig: { font: 'AntonTierTraurig', text: 'Knubbel ist sehr hungrig', color: '#5856D6' },
-  krank: { font: 'AntonTierKrank', text: 'Knubbel ist krank! Füttern hilft', color: '#34C759' },
-  tot: { font: 'AntonTierTot', text: 'Knubbel ist gestorben', color: '#8E8E93' },
-  schlaf: { font: 'AntonTierSchlaf', text: 'Knubbel schläft', color: '#AF52DE' },
+export const PET_MOODS: Record<PetMood, { font: string; text: string }> = {
+  essen: { font: 'AntonTierEssen', text: 'Mampf, mampf!' },
+  party: { font: 'AntonTierParty', text: 'Danke! Knubbel ist satt' },
+  froh: { font: 'AntonTierFroh', text: 'Knubbel ist gut gelaunt' },
+  normal: { font: 'AntonTierNormal', text: 'Knubbel bummelt herum' },
+  hunger: { font: 'AntonTierHunger', text: 'Knubbel hat Hunger' },
+  traurig: { font: 'AntonTierTraurig', text: 'Knubbel ist sehr hungrig' },
+  krank: { font: 'AntonTierKrank', text: 'Knubbel ist krank! Füttern hilft' },
+  tot: { font: 'AntonTierTot', text: 'Knubbel ist gestorben' },
+  schlaf: { font: 'AntonTierSchlaf', text: 'Knubbel schläft' },
 };
 
 /** Neues Ei; wie im Widget gilt Knubbel anfangs als vor einer Stunde gefüttert */
@@ -84,6 +84,17 @@ export function countdown(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   const two = (n: number) => String(n).padStart(2, '0');
   return `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
+}
+
+/** Satz über Knubbel: Laune, dann wie lange das Essen noch reicht */
+export function petLine(state: PetState, now: Date): [string, string] {
+  const t = now.getTime();
+  const mood = petMood(state, now);
+  const text = `${PET_MOODS[mood].text.replace(/! Füttern hilft$/, '').replace(/[!.]$/, '')}.`;
+  if (mood === 'tot') return [text, `Knubbel wurde ${petAge(state, t).replace('Std.', 'Stunden')} alt.`];
+  if (mood === 'krank') return [text, `Füttern hilft. Noch ${countdown(petDeathAt(state) - t)}, dann ist es zu spät.`];
+  const hours = Math.floor((t - state.fed) / HOUR);
+  return [text, hours < 1 ? 'Gerade erst gefüttert.' : `Zuletzt vor ${hours === 1 ? 'einer Stunde' : `${hours} Stunden`} gefüttert.`];
 }
 
 /** Bild der Sekunden-Schrift: die Sekunden als zwei Ziffern („00“–„59“) */

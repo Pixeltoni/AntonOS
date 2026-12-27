@@ -83,3 +83,17 @@ export function addMonths(s: DateStr, months: number): DateStr {
   const last = new Date(y, m - 1 + months + 1, 0).getDate();
   return toDateStr(new Date(y, m - 1 + months, Math.min(d, last)));
 }
+
+/** Tage auf einer Linie von `day` bis zum letzten: Lage in Prozent, Beschriftung nur mit genug Abstand */
+export function aheadMarks<T extends { date: DateStr }>(items: T[], day: DateStr): (T & { at: number; label: string })[] {
+  const list = items.filter((e) => e.date >= day).sort((a, b) => a.date.localeCompare(b.date));
+  if (list.length === 0) return [];
+  const span = Math.max(1, daysBetween(day, list[list.length - 1].date));
+  let last = -100;
+  return list.map((item, i) => {
+    const at = (daysBetween(day, item.date) / span) * 100;
+    const free = at - last >= 17 && (i === list.length - 1 || at >= 8);
+    if (free) last = at;
+    return { ...item, at, label: free ? parseDate(item.date).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' }).replace(/\.$/, '') : '' };
+  });
+}

@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react';
+import { useMemo, useState } from 'react';
 import { Pencil, Play, Trash2 } from 'lucide-react';
 import { useStore } from '../store';
 import type { Exam, ID } from '../types';
@@ -8,7 +8,7 @@ import { isDue } from '../lib/srs';
 import { admissionShort } from '../lib/sheets';
 import { examMarks, examsLine } from '../lib/studium';
 import { defaultStudy, planStudy, statusLabel, type StudyBlock, type StudyStatus } from '../lib/studyplan';
-import { CourseSelect, Meter, NameField, PageHeader, Row } from '../components/ui';
+import { AheadLine, CourseSelect, Meter, NameField, PageHeader, Row } from '../components/ui';
 import { AddButton, Sheet } from '../components/sheet';
 import { useCalendarEntries } from '../components/calendar';
 import { useFocus } from '../components/focus';
@@ -118,19 +118,6 @@ function UpcomingExam({ exam, blocks, status, onEdit }: { exam: Exam; blocks: St
   );
 }
 
-/** Von heute bis zur letzten Prüfung: der Punkt ist heute, jeder Strich eine Prüfung */
-function ExamLine({ exams }: { exams: Exam[] }) {
-  const marks = examMarks(exams, today());
-  if (marks.length < 2) return null;
-  return (
-    <div className="scale ahead" role="img" aria-label={`${marks.length} Prüfungen bis ${dayMonth(marks[marks.length - 1].exam.date)}`}>
-      <b style={{ left: 0 } as CSSProperties} />
-      {marks.map((m) => <i key={m.exam.id} style={{ left: `${m.at}%` }} />)}
-      {marks.filter((m) => m.label).map((m) => <span key={m.exam.id} style={{ left: `${m.at}%` }}>{m.label}</span>)}
-    </div>
-  );
-}
-
 export function Exams() {
   const { data } = useStore();
   const entries = useCalendarEntries();
@@ -148,7 +135,7 @@ export function Exams() {
   return (
     <>
       <PageHeader title="Prüfungen" headline={examsLine(data.exams, t)} actions={<AddButton label="Neue Prüfung" onClick={() => setSheet({ initial: { title: '', courseId: null, date: '', time: '', location: '' } })} />} />
-      <ExamLine exams={upcoming} />
+      <AheadLine marks={examMarks(upcoming, today())} label={`${upcoming.length} Prüfungen auf einer Linie`} />
       {upcoming.map((e) => <UpcomingExam key={e.id} exam={e} blocks={plan.blocks} status={plan.status.find((s) => s.examId === e.id)} onEdit={() => open(e)} />)}
       {past.length > 0 && (
         <details className="panel">

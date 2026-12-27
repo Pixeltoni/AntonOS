@@ -178,14 +178,6 @@ export function memberName(members: SharedMember[], userId: string | null, me: s
   return name || 'Jemand';
 }
 
-/** Ein oder zwei Buchstaben für den kleinen Kreis */
-export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return '?';
-  if (words.length === 1) return words[0].charAt(0).toUpperCase();
-  return (words[0].charAt(0) + words[words.length - 1].charAt(0)).toUpperCase();
-}
-
 /** „gerade eben“, „vor 5 Min.“, „vor 2 Std.“, „gestern“, „am 3. November“ */
 export function relativeTime(iso: string, now: Date): string {
   const t = new Date(iso);

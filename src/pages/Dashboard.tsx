@@ -1,27 +1,32 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { ArrowLeft, ArrowRight, Check, EyeOff, GripVertical, Pencil, Plus, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { useStore } from '../store';
 import type { WidgetConfig, WidgetId, WidgetSize, WidgetVariant } from '../types';
-import { addDays, formatDate, hours, relativeLabel, today } from '../lib/dates';
+import { addDays, dayMonth, hours, relativeLabel, today } from '../lib/dates';
 import { listTasks } from '../lib/tasks';
 import { courseGrade, formatGrade, summary } from '../lib/grades';
-import { formatMoney, isHabitDone, monthTotals, safeHttpUrl, safeImageSrc } from '../lib/life';
+import { formatMoney, isHabitDone, monthTotals, safeImageSrc } from '../lib/life';
 import { DEFAULT_DASHBOARD, HEIGHTS, mergeWithDefaults, moveItem, moveTo, normalizeWidgets, SIZES, VARIANT_LABELS, WIDGET_LABELS } from '../lib/layout';
 import { isDue } from '../lib/srs';
-import { TaskForm, TaskList } from '../components/TaskList';
-import { Agenda, Clock, Cover, ImageInput, PeriodBars } from '../components/widgets';
-import { CalendarCard } from '../components/calviews';
-import { SpotifyPlayer } from '../components/spotify';
-import { AppearanceEditor } from '../components/appearance';
-import { RingsWidget } from '../components/rings';
-import { Icon, PAGE_ICONS, stripEmoji, Sym, WIDGET_ICONS } from '../components/icons';
-import { FocusWidget, useFocus } from '../components/focus';
+import { amount, listing, type Line } from '../lib/headline';
 import { focusMode } from '../lib/focus';
 import { staggerDelay } from '../lib/motion';
 import { liveNotes, noteTitle } from '../lib/notes';
+import { onDay } from '../lib/calendar';
+import { TaskForm, TaskList } from '../components/TaskList';
+import { Agenda, Clock, Cover, ImageInput, PeriodBars } from '../components/widgets';
+import { CalendarCard } from '../components/calviews';
+import { useCalendarEntries } from '../components/calendar';
+import { SpotifyPlayer } from '../components/spotify';
+import { RingsWidget } from '../components/rings';
+import { FocusWidget, useFocus } from '../components/focus';
 import { CountdownWidget, SmartStack, TodayWidget, useDragReorder, WidgetGallery } from '../components/homescreen';
-import { CourseBadge, Empty, Panel, Progress, Stat } from '../components/ui';
+import { Choice, Empty, Field, Meter, PageHeader, Panel, Row, Stat } from '../components/ui';
+import { AddButton, Sheet } from '../components/sheet';
+import { MoreButton } from '../components/pressmenu';
+import { askConfirm } from '../components/dialog';
 import { HabitsToday } from './Habits';
-import { ProjectCard, useProjectProgress } from './Projects';
+import { ProjectRow } from './Projects';
 import { BudgetWidget, sortTx, TransactionList } from './Finance';
 import { ShoppingWidget } from './Shopping';
 import { MealsWidget } from './Meals';
@@ -33,85 +38,48 @@ import { WorkoutList } from './Training';
 import { AlbumCard } from './Albums';
 import { ToolLinks } from './Tools';
 import { VisionBoard } from './Goals';
-import { askConfirm } from '../components/dialog';
 
 function greeting(): string {
   const h = new Date().getHours();
-  if (h < 11) return 'Guten Morgen';
-  if (h < 18) return 'Hallo';
-  return 'Guten Abend';
+  return h < 11 ? 'Guten Morgen' : h < 18 ? 'Hallo' : 'Guten Abend';
 }
 
-const QUICK_ACTIONS = [
-  { label: 'Neue Notiz', icon: '📝', href: '#/notizen' },
-  { label: 'Neue Aufgabe', icon: '✅', href: '#/aufgaben' },
-  { label: 'Neue Ausgabe', icon: '💸', href: '#/finanzen' },
-  { label: 'Neues Projekt', icon: '🚀', href: '#/projekte' },
-  { label: 'Neue Lernkarte', icon: '🧠', href: '#/lernen' },
-  { label: 'Neues Training', icon: '🏋️', href: '#/training' },
-  { label: 'Neues Buch / Serie', icon: '📚', href: '#/lesen' },
-  { label: 'Neues Album', icon: '📸', href: '#/alben' },
+const QUICK_ACTIONS: [string, string][] = [
+  ['Notiz', 'notizen'], ['Aufgabe', 'aufgaben'], ['Ausgabe', 'finanzen'], ['Projekt', 'projekte'],
+  ['Lernkarte', 'lernen'], ['Training', 'training'], ['Buch', 'lesen'], ['Album', 'alben'],
 ];
 
-const TOP_NAV = [
-  { label: 'Kalender', path: 'kalender' },
-  { label: 'Aufgaben', path: 'aufgaben' },
-  { label: 'Gewohnheiten', path: 'gewohnheiten' },
-  { label: 'Finanzen', path: 'finanzen' },
-  { label: 'Ziele', path: 'ziele' },
-  { label: 'Training', path: 'training' },
-  { label: 'Studium', path: 'kurse' },
-  { label: 'Musik', path: 'musik' },
+const TOP_NAV: [string, string][] = [
+  ['Kalender', 'kalender'], ['Aufgaben', 'aufgaben'], ['Gewohnheiten', 'gewohnheiten'], ['Finanzen', 'finanzen'],
+  ['Ziele', 'ziele'], ['Training', 'training'], ['Studium', 'kurse'], ['Musik', 'musik'],
 ];
 
 /** Wie viele Einträge eine Liste je nach Ansicht zeigt. */
 const pick = (v: WidgetVariant, kompakt: number, standard: number, detail: number) =>
   v === 'kompakt' ? kompakt : v === 'detail' ? detail : standard;
 
-function Banner({ editing }: { editing: boolean }) {
+/** „Hallo, Anton. Heute stehen drei Termine und fünf Aufgaben an.“ */
+function useOverviewLine(): Line {
   const { data } = useStore();
-  const cover = safeImageSrc(data.settings.cover);
-  return (
-    <div className="banner-wrap glow-edge">
-      {cover ? <img className="banner" src={cover} alt="" /> : <div className="banner placeholder-banner" />}
-      <div className="banner-title">
-        <h1>{greeting()}, {data.settings.name || 'du'}</h1>
-        <p>{formatDate(today())}</p>
-      </div>
-      {!editing && <a className="button banner-edit" href="#/dashboard/bearbeiten"><Icon icon={PAGE_ICONS.bearbeiten} size={15} /> Bearbeiten</a>}
-    </div>
-  );
-}
-
-/** Lichtfleck folgt dem Zeiger über die Kacheln (nur mit Maus/Trackpad sichtbar) */
-function followPointer(e: React.PointerEvent<HTMLDivElement>) {
-  if (e.pointerType !== 'mouse') return;
-  const card = (e.target as HTMLElement).closest<HTMLElement>('.panel, .stat');
-  if (!card) return;
-  const r = card.getBoundingClientRect();
-  card.style.setProperty('--mx', `${e.clientX - r.left}px`);
-  card.style.setProperty('--my', `${e.clientY - r.top}px`);
-}
-
-function ProjectRow({ id, title }: { id: string; title: string }) {
-  const progress = useProjectProgress(id);
-  return (
-    <li className="col">
-      <a href={`#/projekte/${id}`}>{title}</a>
-      {progress !== null && <Progress value={progress} />}
-    </li>
-  );
+  const entries = useCalendarEntries();
+  const t = today();
+  const dates = entries.filter((e) => e.kind !== 'task' && onDay(e, t)).length;
+  const tasks = listTasks(data.tasks).filter((x) => x.status !== 'erledigt' && x.due !== null && x.due <= t).length;
+  const low = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+  const parts = [dates > 0 && low(amount(dates, 'Termin', 'Termine', '')), tasks > 0 && low(amount(tasks, 'Aufgabe', 'Aufgaben'))].filter((x): x is string => !!x);
+  const name = data.settings.name.trim();
+  return [`${greeting()}${name ? `, ${name}` : ''}.`, parts.length ? `Heute ${dates + tasks === 1 ? 'steht' : 'stehen'} ${listing(parts)} an.` : 'Heute steht nichts an.'];
 }
 
 interface WidgetDef {
   title: string | null;
-  link?: [string, string];
+  link?: string;
   /** Welche Ansichten sinnvoll sind (Standard: alle drei) */
   variants?: WidgetVariant[];
   render: (v: WidgetVariant) => ReactNode;
 }
 
-/** Inhalt aller Widgets. Titel `null` = ohne eigenen Rahmen. */
+/** Inhalt aller Kästen. Titel `null` = ohne Überschrift. */
 function useWidgets(): Record<WidgetId, WidgetDef> {
   const { data } = useStore();
   const t = today();
@@ -138,27 +106,14 @@ function useWidgets(): Record<WidgetId, WidgetDef> {
 
   const media = (items: typeof watching, empty: string) => (v: WidgetVariant) =>
     items.length === 0 ? <Empty>{empty}</Empty> : v === 'kompakt' ? (
-      <ul className="list dense">
-        {items.map((m) => <li key={m.id}><span className="grow">{m.title}</span><span className="muted small">{m.progress}</span></li>)}
-      </ul>
-    ) : (
-      <div className="gallery small-cards">{items.map((m) => <MediaCard key={m.id} item={m} compact={v === 'standard'} />)}</div>
-    );
+      <ul className="list">{items.map((m) => <li key={m.id}><span className="grow">{m.title}</span><span className="value">{m.progress}</span></li>)}</ul>
+    ) : <div className="gallery posters">{items.map((m) => <MediaCard key={m.id} item={m} />)}</div>;
 
   return {
     topnav: {
       title: null,
-      variants: ['kompakt', 'standard'],
-      render: (v) => (
-        <nav className={`top-nav ${v}`} aria-label="Bereiche">
-          {TOP_NAV.map((n) => (
-            <a key={n.path} href={`#/${n.path}`} title={n.label}>
-              <Icon icon={PAGE_ICONS[n.path]} size={16} />
-              {v !== 'kompakt' && <span>{n.label}</span>}
-            </a>
-          ))}
-        </nav>
-      ),
+      variants: ['standard'],
+      render: () => <nav className="chips" aria-label="Bereiche">{TOP_NAV.map(([label, path]) => <a key={path} href={`#/${path}`}>{label}</a>)}</nav>,
     },
     stats: {
       title: null,
@@ -166,17 +121,17 @@ function useWidgets(): Record<WidgetId, WidgetDef> {
         <div className="stats">
           <Stat label="Offene Aufgaben" value={open.length} hint={v === 'kompakt' ? undefined : `${thisWeek.length} diese Woche`} href="#/aufgaben" />
           <Stat label="Karten fällig" value={dueCards} hint={v === 'kompakt' ? undefined : 'heute wiederholen'} href="#/lernen" />
-          <Stat label="Nächste Prüfung" value={exams[0] ? relativeLabel(exams[0].date, t) : '–'} hint={v === 'kompakt' ? undefined : exams[0]?.title} href="#/pruefungen" />
+          <Stat label="Nächste Prüfung" value={exams[0] ? relativeLabel(exams[0].date, t) : 'keine'} hint={v === 'kompakt' ? undefined : exams[0]?.title} href="#/pruefungen" />
           {v !== 'kompakt' && (
             <>
-              <Stat label="Notenschnitt" value={formatGrade(grades.truncated, 1)} hint={`${hours(focusMinutes)} h Fokus (7 Tage)`} href="#/noten" />
+              <Stat label="Notenschnitt" value={formatGrade(grades.truncated, 1)} hint={`${hours(focusMinutes)} Std. Fokus in 7 Tagen`} href="#/noten" />
               <Stat label="Ausgaben im Monat" value={formatMoney(month.expenses)} href="#/finanzen" />
             </>
           )}
           {v === 'detail' && (
             <>
-              <Stat label="Gewohnheiten heute" value={`${habitsDone}/${data.habits.length}`} href="#/gewohnheiten" />
-              <Stat label="Saldo im Monat" value={formatMoney(month.balance)} href="#/finanzen" />
+              <Stat label="Gewohnheiten heute" value={`${habitsDone} von ${data.habits.length}`} href="#/gewohnheiten" />
+              <Stat label="Übrig im Monat" value={formatMoney(month.balance)} href="#/finanzen" />
               <Stat label="ECTS" value={grades.earnedEcts} hint={`von ${grades.plannedEcts}`} href="#/noten" />
             </>
           )}
@@ -185,55 +140,22 @@ function useWidgets(): Record<WidgetId, WidgetDef> {
     },
     clock: { title: '', render: (v) => <Clock variant={v} /> },
     quick: {
-      title: '⚡ Schnellaktionen',
-      render: (v) => (
-        <div className={`quick ${v}`}>
-          {QUICK_ACTIONS.map((a) => (
-            <a key={a.label} href={a.href} title={a.label}>
-              <span aria-hidden><Sym emoji={a.icon} size={16} /></span>
-              {v !== 'kompakt' && ` ${a.label}`}
-            </a>
-          ))}
-        </div>
-      ),
+      title: 'Neu anlegen',
+      variants: ['standard'],
+      render: () => <div className="chips">{QUICK_ACTIONS.map(([label, path]) => <a key={label} href={`#/${path}`}><Plus size={16} aria-hidden />{label}</a>)}</div>,
     },
     notes: {
-      title: '📝 Letzte Notizen',
-      link: ['#/notizen', 'Alle →'],
-      render: (v) => notes.length === 0 ? <Empty>Keine Notizen.</Empty> : (
-        <ul className="list">
-          {notes.slice(0, pick(v, 3, 6, 8)).map((n) => (
-            <li key={n.id} className={v === 'detail' ? 'col' : ''}>
-              <a href={`#/notizen/${n.id}`}>{noteTitle(n)}</a>
-              {v === 'detail' && (
-                <>
-                  <div className="meta"><CourseBadge id={n.courseId} /><span>{new Date(n.updated).toLocaleDateString('de-DE')}</span></div>
-                  {n.content && <p className="muted small clamp">{n.content}</p>}
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
+      title: 'Notizen',
+      link: '#/notizen',
+      render: (v) => notes.length === 0 ? <Empty>Noch keine Notiz.</Empty> : (
+        <ul className="list">{notes.slice(0, pick(v, 3, 6, 8)).map((n) => <Row key={n.id} href={`#/notizen/${n.id}`} title={noteTitle(n)} sub={v === 'detail' ? dayMonth(n.updated.slice(0, 10), t) : undefined} />)}</ul>
       ),
     },
     music: { title: null, render: (v) => <SpotifyPlayer compact variant={v} /> },
-    tools: {
-      title: '🧰 Nützliche Tools',
-      link: ['#/tools', 'Verwalten →'],
-      render: (v) => v === 'kompakt' ? (
-        <div className="row wrap">
-          {data.tools.map((tool) => {
-            const url = safeHttpUrl(tool.url);
-            return url ? <a key={tool.id} className="chip" href={url} target="_blank" rel="noopener noreferrer">{tool.name}</a> : null;
-          })}
-        </div>
-      ) : (
-        <ToolLinks tools={v === 'standard' ? data.tools.slice(0, 8) : data.tools} />
-      ),
-    },
+    tools: { title: 'Links', link: '#/tools', render: (v) => <ToolLinks tools={v === 'detail' ? data.tools : data.tools.slice(0, pick(v, 4, 8, 8))} /> },
     tasks: {
-      title: '✅ Aufgaben',
-      link: ['#/aufgaben', 'Alle →'],
+      title: 'Aufgaben',
+      link: '#/aufgaben',
       render: (v) => v === 'kompakt' ? <TaskList tasks={upNext.slice(0, 6)} compact /> : (
         <>
           <TaskForm />
@@ -242,90 +164,65 @@ function useWidgets(): Record<WidgetId, WidgetDef> {
       ),
     },
     projects: {
-      title: '🚀 Aktive Projekte',
-      link: ['#/projekte', 'Alle →'],
-      render: (v) => activeProjects.length === 0 ? <Empty>Keine aktiven Projekte.</Empty> : v === 'kompakt' ? (
-        <ul className="list">{activeProjects.map((p) => <ProjectRow key={p.id} id={p.id} title={p.title} />)}</ul>
-      ) : (
-        <div className="gallery small-cards">
-          {activeProjects.map((p) => (
-            <div key={p.id} className="col">
-              <ProjectCard project={p} />
-              {v === 'detail' && p.description && <p className="muted small">{p.description}</p>}
-            </div>
-          ))}
-        </div>
-      ),
+      title: 'Projekte',
+      link: '#/projekte',
+      render: () => activeProjects.length === 0 ? <Empty>Gerade läuft kein Projekt.</Empty> : <ul className="meters">{activeProjects.map((p) => <ProjectRow key={p.id} project={p} />)}</ul>,
     },
     transactions: {
-      title: '💸 Letzte Buchungen',
-      link: ['#/finanzen', 'Finanzen →'],
+      title: 'Buchungen',
+      link: '#/finanzen',
       render: (v) => (
         <>
           {v === 'detail' && (
-            <div className="row wrap small">
-              <span>Einnahmen <strong className="positive">{formatMoney(month.income)}</strong></span>
-              <span>Ausgaben <strong>{formatMoney(month.expenses)}</strong></span>
-              <span>Saldo <strong>{formatMoney(month.balance)}</strong></span>
+            <div className="stats three">
+              <Stat label="Einnahmen" value={formatMoney(month.income)} />
+              <Stat label="Ausgaben" value={formatMoney(month.expenses)} />
+              <Stat label="Übrig" value={formatMoney(month.balance)} />
             </div>
           )}
           <TransactionList txs={sortTx(data.transactions).slice(0, pick(v, 3, 5, 10))} />
         </>
       ),
     },
-    watching: { title: '📺 Gerade am Schauen', link: ['#/schauen', 'Alle →'], render: media(watching, 'Nichts am Laufen.') },
-    reading: { title: '📖 Gerade am Lesen', link: ['#/lesen', 'Alle →'], render: media(reading, 'Kein Buch offen.') },
-    habits: { title: '✨ Gewohnheiten heute', link: ['#/gewohnheiten', 'Alle →'], render: (v) => <HabitsToday variant={v} /> },
-    review: { title: '🌟 Wie geht\'s dir?', link: ['#/rueckblick', 'Rückblick →'], render: (v) => <ReviewWidget variant={v} /> },
-    shopping: { title: '🛒 Einkaufsliste', link: ['#/einkauf', 'Öffnen →'], render: (v) => <ShoppingWidget variant={v} /> },
-    meals: { title: '🍽️ Essen', link: ['#/essen', 'Plan →'], render: (v) => <MealsWidget variant={v} /> },
-    birthdays: { title: '🎂 Geburtstage', link: ['#/menschen', 'Alle →'], render: (v) => <BirthdaysWidget variant={v} /> },
-    trip: { title: '✈️ Nächste Reise', link: ['#/reisen', 'Reisen →'], variants: ['standard'], render: () => <TripWidget /> },
+    watching: { title: 'Gerade am Schauen', link: '#/schauen', render: media(watching, 'Gerade läuft nichts.') },
+    reading: { title: 'Gerade am Lesen', link: '#/lesen', render: media(reading, 'Gerade ist kein Buch offen.') },
+    habits: { title: 'Gewohnheiten', link: '#/gewohnheiten', render: (v) => <HabitsToday variant={v} /> },
+    review: { title: 'Wie geht’s dir?', link: '#/rueckblick', render: (v) => <ReviewWidget variant={v} /> },
+    shopping: { title: 'Einkauf', link: '#/einkauf', render: (v) => <ShoppingWidget variant={v} /> },
+    meals: { title: 'Essen', link: '#/essen', render: (v) => <MealsWidget variant={v} /> },
+    birthdays: { title: 'Geburtstage', link: '#/menschen', render: (v) => <BirthdaysWidget variant={v} /> },
+    trip: { title: 'Nächste Reise', link: '#/reisen', variants: ['standard'], render: () => <TripWidget /> },
     stack: { title: null, variants: ['standard'], render: () => <SmartStack /> },
     today: { title: null, variants: ['standard'], render: () => <TodayWidget /> },
     countdown: { title: null, variants: ['standard'], render: () => <CountdownWidget /> },
-    budget: { title: '💳 Budget', link: ['#/finanzen', 'Finanzen →'], render: (v) => <BudgetWidget variant={v} /> },
-    focus: { title: '⏱️ Fokus', link: ['#/fokus', 'Öffnen →'], render: () => <FocusWidget /> },
-    rings: { title: '⭕ Aktivitätsringe', link: ['#/gewohnheiten', 'Details →'], render: (v) => <RingsWidget variant={v} /> },
-    period: { title: '⏳ Fortschritt', render: (v) => <PeriodBars variant={v} /> },
+    budget: { title: 'Budget', link: '#/finanzen', render: (v) => <BudgetWidget variant={v} /> },
+    focus: { title: 'Fokus', link: '#/fokus', render: () => <FocusWidget /> },
+    rings: { title: 'Aktivitätsringe', link: '#/gewohnheiten', render: (v) => <RingsWidget variant={v} /> },
+    period: { title: 'So weit ist es', render: (v) => <PeriodBars variant={v} /> },
     exams: {
-      title: '📅 Anstehende Prüfungen',
-      link: ['#/pruefungen', 'Alle →'],
-      render: (v) => exams.length === 0 ? <Empty>Keine Prüfungen.</Empty> : v === 'kompakt' ? (
-        <div className="countdown">
-          <span className="countdown-value">{relativeLabel(exams[0].date, t)}</span>
-          <span className="muted">{exams[0].title}</span>
-        </div>
-      ) : (
+      title: 'Prüfungen',
+      link: '#/pruefungen',
+      render: (v) => exams.length === 0 ? <Empty>Gerade steht keine Prüfung an.</Empty> : (
         <ul className="list">
-          {exams.slice(0, v === 'detail' ? 20 : 3).map((e) => (
-            <li key={e.id}>
-              <div className="grow">
-                <div className="task-title">{e.title}</div>
-                <div className="meta">
-                  <CourseBadge id={e.courseId} />
-                  {v === 'detail' && <span>{formatDate(e.date)}{e.time && `, ${e.time} Uhr`}{e.location && ` · ${e.location}`}</span>}
-                </div>
-              </div>
-              <strong>{relativeLabel(e.date, t)}</strong>
-            </li>
+          {exams.slice(0, pick(v, 1, 3, 20)).map((e) => (
+            <Row key={e.id} href="#/pruefungen" title={e.title} sub={v === 'detail' ? [dayMonth(e.date, t), e.time, e.location].filter(Boolean).join(', ') : data.courses.find((c) => c.id === e.courseId)?.name} value={relativeLabel(e.date, t)} />
           ))}
         </ul>
       ),
     },
     trainings: {
-      title: '🏋️ Letzte Trainings',
-      link: ['#/training', 'Alle →'],
+      title: 'Training',
+      link: '#/training',
       render: (v) => (
         <>
-          {v === 'detail' && <p className="small">{workouts30} Trainings in den letzten 30 Tagen</p>}
+          {v === 'detail' && <p className="lead">{amount(workouts30, 'Training', 'Trainings', '')} in den letzten 30 Tagen.</p>}
           <WorkoutList workouts={workouts.slice(0, pick(v, 3, 5, 10))} />
         </>
       ),
     },
     calendar: {
-      title: '🗓️ Kalender',
-      link: ['#/kalender', 'Groß anzeigen →'],
+      title: 'Kalender',
+      link: '#/kalender',
       render: (v) => v === 'kompakt' ? <Agenda days={7} /> : (
         <>
           <CalendarCard />
@@ -334,48 +231,31 @@ function useWidgets(): Record<WidgetId, WidgetDef> {
       ),
     },
     courses: {
-      title: '📚 Kurse',
-      link: ['#/kurse', 'Alle →'],
+      title: 'Kurse',
+      link: '#/kurse',
       render: (v) => data.courses.length === 0 ? <Empty>Leg deinen ersten Kurs an.</Empty> : v === 'kompakt' ? (
-        <div className="row wrap">
-          {data.courses.map((c) => <a key={c.id} className="chip" href={`#/kurse/${c.id}`} style={{ borderColor: c.color }}>{c.name}</a>)}
-        </div>
+        <div className="chips">{data.courses.map((c) => <a key={c.id} href={`#/kurse/${c.id}`}>{c.name}</a>)}</div>
       ) : (
-        <div className="course-grid">
+        <ul className="meters columns">
           {data.courses.map((c) => {
             const tasks = data.tasks.filter((x) => x.courseId === c.id);
             const done = tasks.filter((x) => x.status === 'erledigt').length;
             const nextExam = exams.find((e) => e.courseId === c.id);
             return (
-              <a key={c.id} className="course-card" href={`#/kurse/${c.id}`} style={{ ['--c' as string]: c.color }}>
-                <strong>{c.name}</strong>
-                <span className="muted">{c.code} · {c.ects} ECTS</span>
-                <Progress value={tasks.length ? (done / tasks.length) * 100 : 0} />
-                <span className="muted small">{done} von {tasks.length} Aufgaben erledigt</span>
-                {v === 'detail' && (
-                  <span className="small">
-                    Note {formatGrade(courseGrade(data.grades, c.id), 1)}
-                    {nextExam && ` · Prüfung ${relativeLabel(nextExam.date, t)}`}
-                  </span>
-                )}
-              </a>
+              <Meter key={c.id} href={`#/kurse/${c.id}`} name={c.name} share={tasks.length ? done / tasks.length : 0} text={tasks.length ? `${done} von ${tasks.length}` : 'keine Aufgaben'}>
+                {v === 'detail' && <small>{[`Note ${formatGrade(courseGrade(data.grades, c.id), 1)}`, nextExam && `Prüfung ${relativeLabel(nextExam.date, t)}`].filter(Boolean).join(', ')}</small>}
+              </Meter>
             );
           })}
-        </div>
+        </ul>
       ),
     },
     albums: {
-      title: '📸 Letzte Alben',
-      link: ['#/alben', 'Alle →'],
-      render: (v) => albums.length === 0 ? <Empty>Noch keine Alben.</Empty> : v === 'kompakt' ? (
-        <div className="thumbs">
-          {albums.slice(0, 6).map((a) => <a key={a.id} href="#/alben" title={a.title}><Cover src={a.cover} emoji="📸" /></a>)}
-        </div>
-      ) : (
-        <div className="gallery">{albums.slice(0, v === 'detail' ? 12 : 4).map((a) => <AlbumCard key={a.id} album={a} />)}</div>
-      ),
+      title: 'Alben',
+      link: '#/alben',
+      render: (v) => albums.length === 0 ? <Empty>Noch kein Album.</Empty> : <div className="gallery">{albums.slice(0, pick(v, 2, 4, 12)).map((a) => <AlbumCard key={a.id} album={a} />)}</div>,
     },
-    vision: { title: '🌄 Vision Board', link: ['#/ziele', 'Ziele →'], render: (v) => <VisionBoard variant={v} /> },
+    vision: { title: 'Visionen', link: '#/ziele', render: (v) => <VisionBoard variant={v} /> },
   };
 }
 
@@ -388,7 +268,7 @@ function useMasonry(ref: React.RefObject<HTMLDivElement | null>) {
     const grid = ref.current;
     if (!grid) return;
     const ROW = 4;
-    const GAP = 16;
+    const GAP = 28;
     const layout = () => {
       for (const item of Array.from(grid.children) as HTMLElement[]) {
         const inner = item.firstElementChild as HTMLElement | null;
@@ -404,56 +284,50 @@ function useMasonry(ref: React.RefObject<HTMLDivElement | null>) {
   });
 }
 
-function EditBar({ widget, def, index, layout, onChange, onDragStart }: { widget: WidgetConfig; def: WidgetDef; index: number; layout: WidgetConfig[]; onChange: (l: WidgetConfig[]) => void; onDragStart: (e: React.PointerEvent) => void }) {
+/** Einstellungen eines Kastens: Breite, Höhe, Ansicht und Platz */
+function TileSheet({ widget, def, layout, onChange, onClose }: { widget: WidgetConfig; def: WidgetDef; layout: WidgetConfig[]; onChange: (l: WidgetConfig[]) => void; onClose: () => void }) {
   const set = (patch: Partial<WidgetConfig>) => onChange(layout.map((w) => (w.id === widget.id ? { ...w, ...patch } : w)));
   const variants = def.variants ?? (['kompakt', 'standard', 'detail'] as WidgetVariant[]);
+  const index = layout.findIndex((w) => w.id === widget.id);
   return (
-    <div className="edit-bar">
-      <div className="row edit-head">
-        <button type="button" className="drag-handle" onPointerDown={onDragStart} aria-label={`${stripEmoji(WIDGET_LABELS[widget.id])} verschieben (ziehen)`} title="Zum Verschieben ziehen">⠿</button>
-        <strong className="edit-title small">{WIDGET_ICONS[widget.id] && <Icon icon={WIDGET_ICONS[widget.id]!} size={15} />} {stripEmoji(WIDGET_LABELS[widget.id])}</strong>
+    <Sheet title={WIDGET_LABELS[widget.id]} submitLabel="Fertig" onSubmit={onClose} onClose={onClose}>
+      <Choice label="Breite" value={widget.size} onChange={(size) => set({ size })} options={SIZES.map((s) => [s.size, s.label] as const)} />
+      <Choice label="Höhe" value={widget.height} onChange={(height) => set({ height })} options={HEIGHTS.map((h) => [h.height, h.label] as const)} />
+      {variants.length > 1 && <Choice label="Ansicht" value={variants.includes(widget.variant) ? widget.variant : 'standard'} onChange={(variant) => set({ variant })} options={variants.map((v) => [v, VARIANT_LABELS[v]] as const)} />}
+      <div className="grid-2 fixed">
+        <button type="button" className="with-icon" onClick={() => onChange(moveItem(layout, index, -1))}><ArrowLeft size={18} aria-hidden />Nach vorn</button>
+        <button type="button" className="with-icon" onClick={() => onChange(moveItem(layout, index, 1))}>Nach hinten<ArrowRight size={18} aria-hidden /></button>
       </div>
-      <div className="edit-controls">
-        <button onClick={() => onChange(moveItem(layout, index, -1))} aria-label="Nach vorn" title="Nach vorn">←</button>
-        <button onClick={() => onChange(moveItem(layout, index, 1))} aria-label="Nach hinten" title="Nach hinten">→</button>
-        <select value={widget.size} onChange={(e) => set({ size: e.target.value as WidgetConfig['size'] })} aria-label="Breite">
-          {SIZES.map((s) => <option key={s.size} value={s.size}>{s.label}</option>)}
-        </select>
-        <select value={widget.height} onChange={(e) => set({ height: e.target.value as WidgetConfig['height'] })} aria-label="Höhe">
-          {HEIGHTS.map((h) => <option key={h.height} value={h.height}>{h.label}</option>)}
-        </select>
-        <select value={variants.includes(widget.variant) ? widget.variant : 'standard'} onChange={(e) => set({ variant: e.target.value as WidgetVariant })} aria-label="Ansicht">
-          {variants.map((v) => <option key={v} value={v}>{VARIANT_LABELS[v]}</option>)}
-        </select>
-        <button onClick={() => set({ hidden: true })} title="Ausblenden">Ausblenden</button>
-      </div>
-    </div>
+      <button type="button" className="row-button ruled danger" onClick={() => { set({ hidden: true }); onClose(); }}>Ausblenden</button>
+    </Sheet>
   );
 }
 
 export function Dashboard({ editing }: { editing: boolean }) {
   const { data, updateSettings } = useStore();
   const widgets = useWidgets();
+  const line = useOverviewLine();
   const layout = mergeWithDefaults(normalizeWidgets(data.settings.dashboard), DEFAULT_DASHBOARD, 'id');
   const save = (l: WidgetConfig[]) => updateSettings({ dashboard: l });
   const grid = useRef<HTMLDivElement>(null);
   useMasonry(grid);
-  const hidden = layout.filter((w) => w.hidden);
   const { timer } = useFocus();
   const [showAll, setShowAll] = useState(false);
+  const [tile, setTile] = useState<WidgetId | null>(null);
+  const [gallery, setGallery] = useState(false);
   const mode = focusMode(timer.config.mode);
   const focusing = !editing && !showAll && timer.active && timer.phase === 'fokus' && timer.config.filterDashboard;
   const visible = (id: WidgetId) => !focusing || mode.widgets.includes(id);
   const filtered = focusing ? layout.filter((w) => !w.hidden && !visible(w.id)).length : 0;
-  const [gallery, setGallery] = useState(false);
+  const cover = safeImageSrc(data.settings.cover);
   const { drag, start } = useDragReorder((from, to) =>
     save(moveTo(layout, layout.findIndex((w) => w.id === from), layout.findIndex((w) => w.id === to))),
   );
-  const renderWidget = (id: WidgetId, v: WidgetVariant) => {
+  const renderWidget = (id: WidgetId, v: WidgetVariant, link = false) => {
     const def = widgets[id];
-    const variant = def.variants && !def.variants.includes(v) ? 'standard' : v;
-    const body = def.render(variant);
-    return def.title === null ? body : <Panel title={stripEmoji(def.title) || undefined} icon={WIDGET_ICONS[id]}>{body}</Panel>;
+    const body = def.render(def.variants && !def.variants.includes(v) ? 'standard' : v);
+    if (def.title === null) return body;
+    return <Panel title={def.title || undefined} actions={link && def.link ? <a className="link" href={def.link}>Alle</a> : undefined}>{body}</Panel>;
   };
   const addWidget = (id: WidgetId, size: WidgetSize) => {
     const rest = layout.filter((w) => w.id !== id);
@@ -464,69 +338,64 @@ export function Dashboard({ editing }: { editing: boolean }) {
     save([...rest.slice(0, at), item, ...rest.slice(at)]);
     setGallery(false);
   };
+  const open = layout.find((w) => w.id === tile);
 
   return (
     <>
-      <Banner editing={editing} />
-      {focusing && filtered > 0 && (
-        <div className="focus-banner" style={{ ['--mode' as string]: mode.color }} role="status">
-          <span><Sym emoji={mode.icon} size={15} /> Fokus: {mode.label} – {filtered} Kästen ausgeblendet</span>
-          <button type="button" onClick={() => setShowAll(true)}>Alle zeigen</button>
+      {editing ? (
+        <PageHeader
+          title="Übersicht bearbeiten"
+          headline={['Deine Übersicht.', 'Zieh die Kästen am Griff an ihren Platz.']}
+          actions={
+            <>
+              <AddButton label="Kasten hinzufügen" onClick={() => setGallery(true)} />
+              <MoreButton
+                label="Mehr"
+                entries={[{ label: 'Alles auf Anfang', icon: <RotateCcw size={22} />, danger: true, run: () => void askConfirm({ title: 'Kästen auf den Standard zurücksetzen?', action: 'Zurücksetzen', danger: true }).then((ok) => { if (ok) save([]); }) }]}
+              />
+              <a className="button round primary" href="#/dashboard" aria-label="Fertig"><Check size={21} /></a>
+            </>
+          }
+        />
+      ) : (
+        <PageHeader title="Übersicht" headline={line} actions={<a className="button round" href="#/dashboard/bearbeiten" aria-label="Übersicht bearbeiten"><Pencil size={20} /></a>} />
+      )}
+      {cover && !editing && <Cover src={data.settings.cover} emoji="" className="banner" />}
+      {editing && (
+        <div className="fields">
+          <label>Dein Name<input value={data.settings.name} onChange={(e) => updateSettings({ name: e.target.value })} /></label>
+          <Field title="Titelbild" wrap><ImageInput value={data.settings.cover} onChange={(c) => updateSettings({ cover: c })} label="Titelbild" /></Field>
         </div>
       )}
-      {editing ? (
-        <Panel
-          title="🧩 Dashboard bearbeiten"
-          actions={
-            <div className="row">
-              <button className="primary" onClick={() => setGallery(true)}>+ Widget hinzufügen{hidden.length > 0 && ` (${hidden.length})`}</button>
-              <button onClick={() => void askConfirm({ title: 'Kästen auf den Standard zurücksetzen?', action: 'Zurücksetzen', danger: true }).then((ok) => ok && save([]))}>Kästen zurücksetzen</button>
-              <a className="button primary" href="#/dashboard">Fertig</a>
-            </div>
-          }
-        >
-          <p className="muted small">
-            Zum Anordnen ein Widget am Griff ⠿ ziehen (oder mit ← →). Pro Widget wählst du Breite, Höhe und Ansicht (kompakt, Standard oder mit mehr Details).
-            Über „+ Widget hinzufügen“ holst du ausgeblendete Widgets mit Vorschau zurück.
-            Auf kleineren Bildschirmen ordnen sich die Kästen automatisch um.
-          </p>
-          <div className="form-grid">
-            <label>Dein Name<input value={data.settings.name} onChange={(e) => updateSettings({ name: e.target.value })} /></label>
-            <label className="full">Titelbild<ImageInput value={data.settings.cover} onChange={(cover) => updateSettings({ cover })} /></label>
-          </div>
-          <h3>Design</h3>
-          <AppearanceEditor />
-        </Panel>
-      ) : null}
+      {focusing && filtered > 0 && (
+        <p className="note with-icon" role="status"><EyeOff size={18} aria-hidden /> <span>Im Fokus sind {filtered} Kästen ausgeblendet. <button type="button" className="link" onClick={() => setShowAll(true)}>Alle zeigen</button></span></p>
+      )}
 
-      <div ref={grid} className={`dash-grid ${editing ? 'editing' : ''}`} onPointerMove={editing ? undefined : followPointer}>
+      <div ref={grid} className={`tiles ${editing ? 'editing' : ''}`}>
         {layout.map((w, index) => {
           if (w.hidden || !visible(w.id)) return null;
-          const def = widgets[w.id];
-          const variant = def.variants && !def.variants.includes(w.variant) ? 'standard' : w.variant;
-          const body = def.render(variant);
-          const content =
-            def.title === null ? body : (
-              <Panel title={stripEmoji(def.title) || undefined} icon={WIDGET_ICONS[w.id]} actions={def.link && !editing ? <a href={def.link[0]}>{def.link[1]}</a> : undefined}>
-                {body}
-              </Panel>
-            );
           return (
             <div
-              key={w.id}
-              data-widget={w.id}
-              className={`tile rise-in w-${w.size} ${drag?.id === w.id ? 'dragging' : ''} ${drag && drag.over === w.id && drag.id !== w.id ? 'drop-target' : ''}`}
+              key={w.id} data-widget={w.id}
+              className={`tile rise-in span-${w.size} ${drag?.id === w.id ? 'dragging' : ''} ${drag && drag.over === w.id && drag.id !== w.id ? 'target' : ''}`}
               style={{ ['--delay' as string]: `${staggerDelay(index)}ms` }}
             >
-              <div className={`tile-inner h-${w.height} ${editing ? 'editable' : ''}`}>
-                {editing && <EditBar widget={w} def={def} index={index} layout={layout} onChange={save} onDragStart={start(w.id)} />}
-                <div className="tile-body">{content}</div>
+              <div className={`tile-inner high-${w.height}`}>
+                {editing && (
+                  <div className="tile-head">
+                    <button type="button" className="tile-grip" onPointerDown={start(w.id)} aria-label={`${WIDGET_LABELS[w.id]} verschieben`}><GripVertical size={20} aria-hidden /></button>
+                    <strong className="grow one-line">{WIDGET_LABELS[w.id]}</strong>
+                    <button type="button" className="icon" onClick={() => setTile(w.id)} aria-label={`${WIDGET_LABELS[w.id]} anpassen`}><SlidersHorizontal size={19} aria-hidden /></button>
+                  </div>
+                )}
+                <div className="tile-body" inert={editing}>{renderWidget(w.id, w.variant, !editing)}</div>
               </div>
             </div>
           );
         })}
       </div>
-      {gallery && <WidgetGallery layout={layout} render={renderWidget} onAdd={addWidget} onClose={() => setGallery(false)} />}
+      {open && <TileSheet widget={open} def={widgets[open.id]} layout={layout} onChange={save} onClose={() => setTile(null)} />}
+      {gallery && <WidgetGallery layout={layout} render={(id, v) => renderWidget(id, v)} onAdd={addWidget} onClose={() => setGallery(false)} />}
     </>
   );
 }

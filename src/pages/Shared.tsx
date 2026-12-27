@@ -4,10 +4,10 @@ import { useStore } from '../store';
 import { amount, word, type Line } from '../lib/headline';
 import { SECTION_ORDER } from '../lib/trips';
 import {
-  KIND_LABELS, KIND_PLACEHOLDER, doneItems, formatCode, groupOpen, initials, inviteLink, itemsFromInput, lastActivity, memberName,
+  KIND_LABELS, KIND_PLACEHOLDER, doneItems, formatCode, groupOpen, inviteLink, itemsFromInput, lastActivity, memberName,
   openCount, parseInvite, sharedError, type SharedItem, type SharedKind, type SharedList, type SharedMember,
 } from '../lib/sharedlists';
-import { AddRow, CheckCircle, Choice, Empty, Field, NameField, PageHeader, Panel, Row } from '../components/ui';
+import { AddRow, CheckCircle, Choice, Empty, Field, NameField, PageHeader, Panel, Row, Who } from '../components/ui';
 import { AddButton, Sheet } from '../components/sheet';
 import { MoreButton, usePressMenu } from '../components/pressmenu';
 import { CloudPanel, useSync } from '../components/sync';
@@ -27,10 +27,6 @@ const KIND_EXAMPLE: Record<SharedKind, string> = { einkauf: 'Familien-Einkauf', 
 const checks = { ['--inset']: '42px' } as CSSProperties;
 
 /** Kleiner Kreis mit Anfangsbuchstaben */
-export function Who({ name }: { name: string }) {
-  return <span className="who" title={name}>{initials(name)}</span>;
-}
-
 function Whos({ members, me, max = 3 }: { members: SharedMember[]; me: string | null; max?: number }) {
   return (
     <span className="whos" role="img" aria-label={`Dabei: ${members.map((m) => memberName(members, m.user_id, me)).join(', ')}`}>

@@ -1,13 +1,13 @@
 import {
   Activity, AlarmClock, Apple, Backpack, Banknote, Bath, Beef, Beer, Bell, BedDouble, BicepsFlexed, Bike, Blocks, BookHeart, BookOpen, Brain, Briefcase, Brush, Bus,
-  Cake, Calculator, Calendar, CalendarDays, CalendarRange, Camera, Car, Carrot, Cat, ChartColumn, Check, Cigarette, CigaretteOff, CircleCheck, CircleDashed, ClipboardCheck, Clock, Cloud, CloudSun,
+  Cake, Calculator, Calendar, CalendarDays, CalendarRange, Camera, Car, Carrot, Cat, ChartColumn, Check, Cigarette, CigaretteOff, CircleCheck, CircleDashed, ClipboardCheck, Cloud, CloudSun,
   Coffee, Coins, Cookie, CreditCard, Croissant, Dog, Download, Droplet, Dumbbell, EggFried, Euro, Film, Fish, Flame, Flower2, Folder, FolderOpen, Footprints, Frown, Gamepad2, Gift, GraduationCap, Guitar,
   Hand, Headphones, Heart, Hourglass, House, Images, Landmark, Languages, Laptop, Laugh, Layers, LayoutDashboard, LayoutGrid, Leaf, Library, Lightbulb, ListChecks, Lock, Mail, MapPin, Medal, Meh,
-  MessageCircleHeart, Mic, Microscope, Milk, Moon, MoonStar, Mountain, Music, NotebookPen, Package, Palette, PartyPopper, PawPrint, Pencil, PersonStanding, Phone, PhoneOff, PiggyBank, Pill, Pin, Pizza, Plane, Plus,
+  Mic, Microscope, Milk, Moon, MoonStar, Mountain, Music, NotebookPen, Package, Palette, PartyPopper, PawPrint, Pencil, PersonStanding, Phone, PhoneOff, PiggyBank, Pill, Pin, Pizza, Plane, Plus,
   Puzzle, Rainbow, Receipt, Refrigerator, Repeat, Rocket, Ruler, Salad, Scale, Search, Settings, Share, Shirt, ShoppingBasket, ShoppingCart, ShowerHead, Smartphone, Smile, Snowflake, Sofa, Soup, Sparkles, SprayCan, Sprout, SquareCheck, Star, Sun, Sunrise,
   Target, Ticket, Timer, TrainFront, Trash2, TreePalm, TriangleAlert, Trophy, Tv, User, Users, UsersRound, UtensilsCrossed, Volleyball, Wallet, WandSparkles, WashingMachine, Waves, Wind, Wine, Wrench, Zap,
   type LucideIcon } from 'lucide-react';
-import type { NavItem, WidgetId } from '../types';
+import type { NavItem } from '../types';
 
 /** Ein Symbol pro Bereich – in Sidebar, Bereichsleiste, Suche und Dashboard gleich */
 export const PAGE_ICONS: Record<string, LucideIcon> = {
@@ -55,36 +55,6 @@ export const PAGE_ICONS: Record<string, LucideIcon> = {
   assistentin: WandSparkles,
   bearbeiten: Pencil,
   'dashboard-bearbeiten': LayoutDashboard,
-};
-
-export const WIDGET_ICONS: Partial<Record<WidgetId, LucideIcon>> = {
-  stats: ChartColumn,
-  clock: Clock,
-  quick: Zap,
-  notes: NotebookPen,
-  music: Music,
-  tools: LayoutGrid,
-  tasks: ListChecks,
-  projects: Rocket,
-  transactions: Receipt,
-  watching: Tv,
-  reading: BookOpen,
-  habits: Sparkles,
-  period: Clock,
-  exams: ClipboardCheck,
-  trainings: Dumbbell,
-  calendar: Calendar,
-  courses: GraduationCap,
-  albums: Images,
-  vision: Target,
-  rings: Repeat,
-  focus: Timer,
-  budget: Wallet,
-  shopping: ShoppingCart,
-  review: MessageCircleHeart,
-  birthdays: Cake,
-  meals: UtensilsCrossed,
-  trip: Plane,
 };
 
 export function Icon({ icon: Glyph, size = 18 }: { icon: LucideIcon; size?: number }) {

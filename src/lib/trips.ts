@@ -1,14 +1,8 @@
 import type { DateStr, PackItem, PackTemplate, Transaction, Trip, TripLeg, TripLegKind } from '../types';
-import { daysBetween } from './dates';
+import { daysBetween, parseDate } from './dates';
+import { amount, inline, word, type Line } from './headline';
 
-export const LEG_KINDS: Record<TripLegKind, { label: string; color: string }> = {
-  flug: { label: 'Flug', color: '#0A84FF' },
-  zug: { label: 'Zug', color: '#34C759' },
-  bus: { label: 'Bus', color: '#30B0C7' },
-  auto: { label: 'Auto', color: '#8E8E93' },
-  unterkunft: { label: 'Unterkunft', color: '#FF9500' },
-  sonstiges: { label: 'Sonstiges', color: '#AF52DE' },
-};
+export const LEG_KINDS: Record<TripLegKind, string> = { flug: 'Flug', zug: 'Zug', bus: 'Bus', auto: 'Auto', unterkunft: 'Unterkunft', sonstiges: 'Sonstiges' };
 
 /** Fertige Packlisten zum Übernehmen */
 export const PACK_TEMPLATES: PackTemplate[] = [
@@ -110,4 +104,46 @@ export function sortLegs(legs: TripLeg[]): TripLeg[] {
 /** Nächste anstehende Reise (läuft gerade oder beginnt als Nächstes) */
 export function nextTrip(trips: Trip[], on: DateStr): Trip | null {
   return [...trips].filter((t) => t.end >= on).sort((a, b) => a.start.localeCompare(b.start))[0] ?? null;
+}
+
+/** „12. bis 16. März 2027“, über Monate hinweg „28. Dezember bis 2. Januar 2027“ */
+export function tripRange(trip: Pick<Trip, 'start' | 'end'>): string {
+  const full = (d: DateStr) => parseDate(d).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
+  if (trip.start === trip.end) return full(trip.start);
+  const first = parseDate(trip.start);
+  if (trip.start.slice(0, 7) === trip.end.slice(0, 7)) return `${first.getDate()}. bis ${full(trip.end)}`;
+  return `${first.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })} bis ${full(trip.end)}`;
+}
+
+/** „in 15 Tagen“, „morgen“, „Tag 2 von 5“, „vorbei“ */
+export function phaseLabel(trip: Pick<Trip, 'start' | 'end'>, on: DateStr): string {
+  const p = tripPhase(trip, on);
+  if (p.phase === 'bald') return p.days === 1 ? 'morgen' : `in ${p.days} Tagen`;
+  return p.phase === 'unterwegs' ? `Tag ${p.days} von ${tripDays(trip)}` : 'vorbei';
+}
+
+/** Oben auf einer Reise: „In 15 Tagen geht es los. Acht Sachen fehlen noch im Koffer.“ */
+export function tripLine(trip: Pick<Trip, 'start' | 'end' | 'packing' | 'legs' | 'title'>, on: DateStr): Line {
+  const p = tripPhase(trip, on);
+  if (p.phase === 'vorbei') return ['Schon vorbei.', `Seit ${p.days === 1 ? 'gestern' : `${p.days} Tagen`} wieder da.`];
+  if (p.phase === 'unterwegs') {
+    const left = daysBetween(on, trip.end);
+    return [`Tag ${p.days} von ${tripDays(trip)}.`, left === 0 ? 'Heute geht es zurück.' : left === 1 ? 'Morgen geht es zurück.' : `${word(left)} Tage liegen noch vor dir.`];
+  }
+  const { done, total } = packProgress(trip.packing);
+  const open = total - done;
+  return [
+    p.days === 1 ? 'Morgen geht es los.' : `In ${p.days} Tagen geht es los.`,
+    !total ? 'Die Packliste ist noch leer.' : open === 0 ? 'Alles ist gepackt.' : `${amount(open, 'Sache', 'Sachen', 'e')} ${open === 1 ? 'fehlt' : 'fehlen'} noch im Koffer.`,
+  ];
+}
+
+/** Oben auf der Seite „Reisen“ */
+export function tripsLine(trips: Trip[], on: DateStr): Line {
+  const next = nextTrip(trips, on);
+  if (!next) return ['Gerade nichts geplant.', trips.length ? 'Wohin als Nächstes?' : 'Wohin soll es gehen?'];
+  const p = tripPhase(next, on);
+  const name = inline(next.title);
+  if (p.phase === 'unterwegs') return [`Du bist unterwegs.`, `${name}, Tag ${p.days} von ${tripDays(next)}.`];
+  return [`${name} ist ${p.days === 1 ? 'morgen' : `in ${p.days} Tagen`}.`, tripLine(next, on)[1]];
 }

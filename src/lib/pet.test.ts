@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countdown, feedPet, hatchPet, parsePet, petAge, petDeathAt, petFrame, petFullness, petMood, PET_LIMITS } from './pet';
+import { countdown, feedPet, hatchPet, parsePet, petAge, petDeathAt, petFrame, petFullness, petLine, petMood, PET_LIMITS } from './pet';
 
 const HOUR = 3_600_000;
 const at = (h: number, m = 0) => new Date(2026, 10, 3, h, m);
@@ -60,5 +60,15 @@ describe('Füttern, Alter und Countdown', () => {
     expect(parsePet({ born: 1, fed: 2, meals: 3.7 })).toEqual({ born: 1, fed: 2, meals: 3 });
     expect(parsePet({ born: 1 })).toBeNull();
     expect(parsePet('x')).toBeNull();
+  });
+});
+
+describe('Satz über Knubbel', () => {
+  const now = new Date(2026, 11, 23, 14, 0);
+  const at = (h: number) => ({ born: now.getTime() - 90 * HOUR, fed: now.getTime() - h * HOUR, meals: 3 });
+  it('sagt Laune und letzte Mahlzeit', () => {
+    expect(petLine(at(2), now)).toEqual(['Knubbel ist gut gelaunt.', 'Zuletzt vor 2 Stunden gefüttert.']);
+    expect(petLine(at(30), now)).toEqual(['Knubbel ist krank.', 'Füttern hilft. Noch 18:00:00, dann ist es zu spät.']);
+    expect(petLine(at(50), now)[1]).toBe('Knubbel wurde 3 Tage alt.');
   });
 });

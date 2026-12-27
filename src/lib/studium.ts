@@ -1,6 +1,6 @@
 /** Sätze und kleine Rechnungen fürs Studium: nächste Kurszeit, Prüfungen, Lernkarten */
 import type { Card, Course, CourseSlot, DateStr, Exam } from '../types';
-import { addDays, dayMonth, daysBetween, parseDate, relativeLabel } from './dates';
+import { addDays, dayMonth, daysBetween, relativeLabel, aheadMarks } from './dates';
 import { amount, inline, onDate, word, type Line } from './headline';
 import { guessSemesterStart, nextOccurrence, slotSeries } from './recurrence';
 import { isDue } from './srs';
@@ -135,16 +135,6 @@ export function weekLines(courses: Course[]): WeekLines | null {
   return { from, to, days };
 }
 
-/** Prüfungen auf einer Linie von heute bis zur letzten: Lage in Prozent, Beschriftung nur mit genug Abstand */
-export function examMarks(exams: Exam[], day: DateStr): { exam: Exam; at: number; label: string }[] {
-  const list = exams.filter((e) => e.date >= day).sort((a, b) => a.date.localeCompare(b.date));
-  if (list.length === 0) return [];
-  const span = Math.max(1, daysBetween(day, list[list.length - 1].date));
-  let last = -100;
-  return list.map((exam, i) => {
-    const at = (daysBetween(day, exam.date) / span) * 100;
-    const free = at - last >= 17 && (i === list.length - 1 || at >= 8);
-    if (free) last = at;
-    return { exam, at, label: free ? parseDate(exam.date).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' }).replace(/\.$/, '') : '' };
-  });
-}
+/** Prüfungen auf einer Linie von heute bis zur letzten */
+export const examMarks = (exams: Exam[], day: DateStr): { exam: Exam; at: number; label: string }[] =>
+  aheadMarks(exams.map((exam) => ({ exam, date: exam.date })), day);

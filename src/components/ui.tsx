@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type InputHTMLAttributes, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react';
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Minus, Plus, type LucideIcon } from 'lucide-react';
 import { useStore } from '../store';
+import { initials } from '../lib/people';
 import type { Course, ID } from '../types';
 import type { Line } from '../lib/headline';
 import { bump } from '../lib/haptics';
@@ -114,6 +115,23 @@ export function Row({ icon, title, value, sub, dot, href, external, onClick, ...
   );
   const away = external ? { target: '_blank', rel: 'noopener noreferrer' } : {};
   return <li>{href ? <a className="row-button" href={href} {...away} {...rest}>{body}</a> : <button type="button" className="row-button" onClick={onClick} {...rest}>{body}</button>}</li>;
+}
+
+/** Von heute bis zum letzten Tag: der Punkt ist heute, jeder Strich ein Termin */
+export function AheadLine({ marks, label }: { marks: { at: number; label: string }[]; label: string }) {
+  if (marks.length < 2) return null;
+  return (
+    <div className="scale ahead" role="img" aria-label={label}>
+      <b style={{ left: 0 }} />
+      {marks.map((m, i) => <i key={i} style={{ left: `${m.at}%` }} />)}
+      {marks.map((m, i) => m.label && <span key={i} style={{ left: `${m.at}%` }}>{m.label}</span>)}
+    </div>
+  );
+}
+
+/** Mensch als Kreis mit Anfangsbuchstaben */
+export function Who({ name }: { name: string }) {
+  return <span className="who" title={name} aria-hidden="true">{initials(name)}</span>;
 }
 
 export function Empty({ children }: { children: ReactNode }) {

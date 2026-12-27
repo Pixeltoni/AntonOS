@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyChange, doneItems, formatCode, groupOpen, initials, inviteLink, itemsFromInput, itemsFromPacking, lastActivity,
+  applyChange, doneItems, formatCode, groupOpen, inviteLink, itemsFromInput, itemsFromPacking, lastActivity,
   memberName, parseInvite, relativeTime, type SharedItem, type SharedMember,
 } from './sharedlists';
 
@@ -62,8 +62,6 @@ describe('Geteilte Listen', () => {
     expect(memberName(members, 'sam', 'me')).toBe('Sam');
     expect(memberName(members, 'me', 'me')).toBe('Du');
     expect(memberName(members, 'weg', 'me')).toBe('Jemand');
-    expect(initials('Anna Lena Berg')).toBe('AB');
-    expect(initials(' sam ')).toBe('S');
     const now = new Date('2026-11-29T10:30:00Z');
     const items = [item('a', '6 Eier', { done: true, done_by: 'sam', done_at: '2026-11-29T10:29:40Z' }), item('b', 'Milch', { done: true, done_by: 'me', done_at: '2026-11-29T10:30:00Z' })];
     expect(lastActivity(items, members, 'me', now)).toBe('Sam hat gerade eben „6 Eier“ abgehakt.');

@@ -10,13 +10,12 @@ import { memberName, sharedError, type SharedMember } from '../lib/sharedlists';
 import {
   CHORE_PRESETS, CHORE_RHYTHMS, balances, choreStatus, formatCents, nextUp, parseCents, pointsTable, rhythmLabel, settleUp, sortChores, type WgChore, type WgExpense,
 } from '../lib/wg';
-import { CheckCircle, CheckMark, Empty, Field, Meter, NameField, Panel, Stepper } from '../components/ui';
+import { CheckCircle, CheckMark, Empty, Field, Meter, NameField, Panel, Stepper, Who } from '../components/ui';
 import { Sheet } from '../components/sheet';
 import { usePressMenu } from '../components/pressmenu';
 import { useToast } from '../components/toast';
 import type { useWg } from '../components/wg';
 import { askConfirm } from '../components/dialog';
-import { Who } from './Shared';
 
 type Wg = ReturnType<typeof useWg>;
 interface Props { wg: Wg; members: SharedMember[]; me: string | null }

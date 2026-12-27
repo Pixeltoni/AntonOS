@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Archive, ArrowLeft, ArrowRight, Check, Clock, RotateCcw, Sun, X } from 'lucide-react';
 import { useStore } from '../store';
 import type { ID, Task, TaskStatus } from '../types';
@@ -7,6 +7,7 @@ import { isStale, listTasks, planCandidates, sortTasks, taskHint, taskWhen, tidy
 import { setWhen } from '../lib/things';
 import { amount, onDate, word } from '../lib/headline';
 import { tap } from '../lib/haptics';
+import { useDecide } from './decide';
 import { Full, FullDone, Key, Segments } from './full';
 import { useTaskActions, useTaskUI } from './taskui';
 import { Sheet } from './sheet';
@@ -108,9 +109,6 @@ export function TaskBoard({ tasks, done }: { tasks: Task[]; done: Task[] }) {
 
 type Choice = 'heute' | 'spaeter' | 'irgendwann';
 
-/** Ab dieser Strecke (px) entscheidet Wischen */
-const DECIDE = 90;
-
 /**
  * Morgens durch die Aufgaben gehen, die noch nicht für heute dran sind, eine nach der anderen:
  * nach rechts (oder „Heute“) einplanen, nach links „Später“, oder „Irgendwann“.
@@ -123,15 +121,12 @@ export function PlanDay({ onClose }: { onClose: () => void }) {
   const [index, setIndex] = useState(0);
   const [stats, setStats] = useState<Record<Choice, number>>({ heute: 0, spaeter: 0, irgendwann: 0 });
   const [leaving, setLeaving] = useState<Choice | null>(null);
-  const [dx, setDx] = useState(0);
-  const drag = useRef<{ x0: number; id: number } | null>(null);
   const task = data.tasks.find((x) => x.id === queue[index]);
 
   const choose = (choice: Choice) => {
     if (!task || leaving) return;
     tap();
     setLeaving(choice);
-    setDx(0);
     window.setTimeout(() => {
       if (choice === 'heute') update('tasks', task.id, setWhen('heute', t));
       if (choice === 'irgendwann') update('tasks', task.id, setWhen('irgendwann', t));
@@ -140,6 +135,7 @@ export function PlanDay({ onClose }: { onClose: () => void }) {
       setLeaving(null);
     }, 260);
   };
+  const { dx, handlers } = useDecide((right) => choose(right ? 'heute' : 'spaeter'));
   const latest = useRef(choose);
   latest.current = choose;
 
@@ -176,19 +172,7 @@ export function PlanDay({ onClose }: { onClose: () => void }) {
           key={task.id}
           className={`decide ${leaving ? `to-${leaving}` : ''} ${dx ? 'grabbed' : ''}`}
           style={{ ['--x' as string]: `${dx}px` }}
-          onPointerDown={(e: ReactPointerEvent<HTMLElement>) => {
-            drag.current = { x0: e.clientX, id: e.pointerId };
-            e.currentTarget.setPointerCapture(e.pointerId);
-          }}
-          onPointerMove={(e) => drag.current?.id === e.pointerId && setDx(e.clientX - drag.current.x0)}
-          onPointerUp={(e) => {
-            if (drag.current?.id !== e.pointerId) return;
-            drag.current = null;
-            if (dx > DECIDE) choose('heute');
-            else if (dx < -DECIDE) choose('spaeter');
-            else setDx(0);
-          }}
-          onPointerCancel={() => { drag.current = null; setDx(0); }}
+          {...handlers}
         >
           <h2 className="headline">{task.title.replace(/[.!?]$/, '')}. <span className="quiet">{state.replace(/^./, (c) => c.toUpperCase())}.</span></h2>
           {hint && <p className="note">{hint}</p>}

@@ -1,5 +1,5 @@
 import type { DateStr, Habit, HabitLog, ID, Routine, RoutineRun, RoutineStep } from '../types';
-import { addDays, toDateStr } from './dates';
+import { addDays, toDateStr, hhmm } from './dates';
 import { habitSteps, isHabitDone } from './life';
 import type { FocusActivityState } from './native';
 
@@ -200,7 +200,7 @@ export function upcoming(run: RoutineRunState, routine: Pick<Routine, 'steps'>, 
 
 const clock = (ms: number) => {
   const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return hhmm(d);
 };
 
 /** Live-Aktivität: Countdown des Schritts, darunter die nächsten Schritte mit Uhrzeit – die stimmen auch bei gesperrtem Handy */

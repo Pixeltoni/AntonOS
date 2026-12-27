@@ -1,232 +1,233 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Pencil, Trash2, WandSparkles } from 'lucide-react';
 import { useStore } from '../store';
 import type { Card, ID } from '../types';
-import { formatDate, relativeLabel, today } from '../lib/dates';
+import { shortDay, today } from '../lib/dates';
+import { amount, word } from '../lib/headline';
 import { isDue, review, START_EASE, type Rating } from '../lib/srs';
-import { CourseBadge, CourseSelect, Empty, PageHeader } from '../components/ui';
+import { cardsLine, cardStage, intervalLabel } from '../lib/studium';
+import { tap } from '../lib/haptics';
+import { CourseSelect, Empty, GrowArea, Meter, PageHeader, Panel, ProgressPie, Stat } from '../components/ui';
 import { AddButton, Sheet } from '../components/sheet';
+import { Full, FullDone } from '../components/full';
+import { useDecide } from '../components/decide';
 import { SlideCardsSheet } from '../components/slidecards';
-import { Icon } from '../components/icons';
-import { WandSparkles } from 'lucide-react';
+import { usePressMenu } from '../components/pressmenu';
 import { useDelete } from '../components/undo';
 
-const RATINGS: { rating: Rating; label: string; key: string; color: string }[] = [
-  { rating: 'nochmal', label: 'Nochmal', key: '1', color: '#FF3B30' },
-  { rating: 'schwer', label: 'Schwer', key: '2', color: '#FF9500' },
-  { rating: 'gut', label: 'Gut', key: '3', color: '#34C759' },
-  { rating: 'leicht', label: 'Leicht', key: '4', color: '#007AFF' },
+const RATINGS: { rating: Rating; label: string }[] = [
+  { rating: 'nochmal', label: 'Nochmal' },
+  { rating: 'schwer', label: 'Schwer' },
+  { rating: 'gut', label: 'Gut' },
+  { rating: 'leicht', label: 'Leicht' },
 ];
+const STAGES = { neu: ['Neu', 0], lernen: ['Am Lernen', 0.5], sitzt: ['Sitzt', 1] } as const;
 
-/** Neu = noch nie gelernt, Sitzt = Abstand von 3 Wochen oder mehr, sonst „lerne ich“ */
-export const cardStage = (c: Card): 'neu' | 'lernen' | 'sitzt' => (c.reps === 0 && c.lapses === 0 ? 'neu' : c.interval >= 21 ? 'sitzt' : 'lernen');
-
-const intervalLabel = (days: number) => (days <= 0 ? 'heute' : days === 1 ? '1 Tag' : days < 30 ? `${days} Tage` : `${Math.round(days / 30)} Mon.`);
-
+/**
+ * Eine Runde: erst die Frage, ein Tipp zeigt die Antwort, dann wie gut es ging.
+ * Nach rechts wischen heißt „Gut“, nach links „Nochmal“; am Computer Leertaste und 1 bis 4.
+ */
 function Session({ queue, onDone }: { queue: Card[]; onDone: () => void }) {
   const { data, update } = useStore();
   const [ids] = useState(() => queue.map((c) => c.id));
   const [index, setIndex] = useState(0);
   const [again, setAgain] = useState<ID[]>([]);
   const [shown, setShown] = useState(false);
+  const [leaving, setLeaving] = useState<'heute' | 'spaeter' | null>(null);
   const t = today();
-
   const order = [...ids, ...again];
   const card = data.cards.find((c) => c.id === order[index]);
 
   const rate = (rating: Rating) => {
-    if (!card) return;
-    update('cards', card.id, review(card, rating, t));
-    // Vergessene Karten kommen in dieser Sitzung noch einmal dran
-    if (rating === 'nochmal') setAgain((a) => [...a, card.id]);
-    setShown(false);
-    setIndex((i) => i + 1);
+    if (!card || leaving) return;
+    tap();
+    setLeaving(rating === 'nochmal' ? 'spaeter' : 'heute');
+    window.setTimeout(() => {
+      update('cards', card.id, review(card, rating, t));
+      // Vergessene Karten kommen in dieser Runde noch einmal dran
+      if (rating === 'nochmal') setAgain((a) => [...a, card.id]);
+      setShown(false);
+      setIndex((i) => i + 1);
+      setLeaving(null);
+    }, 240);
   };
+  const { dx, handlers } = useDecide((right) => rate(right ? 'gut' : 'nochmal'), shown);
+  const latest = useRef({ rate, shown });
+  latest.current = { rate, shown };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea')) return;
-      if (!shown && (e.key === ' ' || e.key === 'Enter')) {
+      if (!latest.current.shown && (e.key === ' ' || e.key === 'Enter')) {
         e.preventDefault();
         setShown(true);
-      } else if (shown) {
-        const r = RATINGS.find((x) => x.key === e.key);
-        if (r) rate(r.rating);
-      }
+      } else if (latest.current.shown && RATINGS[Number(e.key) - 1]) latest.current.rate(RATINGS[Number(e.key) - 1].rating);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, []);
+
+  // Karte inzwischen gelöscht (anderes Gerät): weiter mit der nächsten
+  useEffect(() => {
+    if (!card && index < order.length) setIndex((i) => i + 1);
+  }, [card, index, order.length]);
 
   if (!card) {
-    return (
-      <div className="study-done">
-        <span className="study-done-icon" aria-hidden>🎉</span>
-        <h2>Geschafft!</h2>
-        <p className="muted">Du hast {ids.length} {ids.length === 1 ? 'Karte' : 'Karten'} wiederholt{again.length ? `, ${again.length}× nochmal` : ''}.</p>
-        <button className="primary" onClick={onDone}>Fertig</button>
-      </div>
-    );
+    if (index < order.length) return null;
+    return <FullDone label="Lernkarten" onClose={onDone} text={['Geschafft.', `${amount(ids.length, 'Karte', 'Karten')} wiederholt${again.length ? `, ${again.length === 1 ? 'eine' : again.length < 13 ? word(again.length).toLowerCase() : again.length} davon noch einmal` : ''}.`]} />;
   }
-
+  const course = data.courses.find((c) => c.id === card.courseId);
   return (
-    <div className="study">
-      <div className="study-top">
-        <button type="button" className="link" onClick={onDone}>‹ Beenden</button>
-        <span className="muted small">{index + 1} von {order.length}</span>
-      </div>
-      <div className="study-progress" aria-hidden><span style={{ width: `${(index / order.length) * 100}%` }} /></div>
-      <button type="button" className={`study-card ${shown ? 'flipped' : ''}`} onClick={() => setShown(true)} aria-label={shown ? 'Antwort' : 'Antwort zeigen'}>
-        <span className="study-face study-front">
-          <CourseBadge id={card.courseId} />
-          <span className="study-text">{card.front}</span>
-          <span className="muted small">Tippen oder Leertaste zum Umdrehen</span>
-        </span>
-        <span className="study-face study-back">
-          <span className="muted small">{card.front}</span>
-          <span className="study-text">{card.back}</span>
-        </span>
-      </button>
-      {shown ? (
-        <div className="study-ratings">
-          {RATINGS.map((r) => (
-            <button key={r.rating} type="button" style={{ ['--r' as string]: r.color }} onClick={() => rate(r.rating)}>
-              <strong>{r.label}</strong>
-              <small>{intervalLabel(review(card, r.rating, t).interval)}</small>
-              <kbd>{r.key}</kbd>
-            </button>
-          ))}
+    <Full label="Lernkarten" onClose={onDone} corner={<span className="travel" style={{ ['--p']: index / order.length } as CSSProperties} role="img" aria-label={`Karte ${index + 1} von ${order.length}`} />}>
+      <div className="full-page">
+        <p className="note">{course?.name ?? 'Ohne Kurs'}</p>
+        <div
+          key={index} className={`decide flash ${shown ? 'open' : ''} ${leaving ? `to-${leaving}` : ''} ${dx ? 'grabbed' : ''}`}
+          style={{ ['--x']: `${dx}px` } as CSSProperties} {...handlers} onClick={() => setShown(true)}
+        >
+          <h2 className={card.front.length > 110 ? 'long' : ''}>{card.front}</h2>
+          {shown && <p className={card.back.length > 160 ? 'long' : ''}>{card.back}</p>}
+          <span className="decide-mark" aria-hidden="true">{dx > 40 ? 'Gut' : dx < -40 ? 'Nochmal' : ''}</span>
         </div>
-      ) : (
-        <button type="button" className="primary study-show" onClick={() => setShown(true)}>Antwort zeigen</button>
-      )}
-    </div>
+        <div className="full-foot">
+          {shown ? (
+            <div className="rates" role="group" aria-label="Wie gut ging es?">
+              {RATINGS.map((r, i) => (
+                <button key={r.rating} type="button" className={r.rating === 'gut' ? 'primary' : ''} title={`Taste ${i + 1}`} onClick={() => rate(r.rating)}>
+                  <strong>{r.label}</strong><small>{r.rating === 'nochmal' ? 'gleich' : intervalLabel(review(card, r.rating, t).interval)}</small>
+                </button>
+              ))}
+            </div>
+          ) : <button type="button" className="primary" onClick={() => setShown(true)}>Antwort zeigen</button>}
+        </div>
+      </div>
+    </Full>
   );
 }
 
-function NewCardSheet({ courseId, onClose }: { courseId: ID | null; onClose: () => void }) {
-  const { add } = useStore();
-  const [course, setCourse] = useState<ID | null>(courseId);
-  const [front, setFront] = useState('');
-  const [back, setBack] = useState('');
-  const [count, setCount] = useState(0);
+/** Karte schreiben oder ändern. Neue: das Blatt bleibt offen für die nächste. */
+function CardSheet({ card, courseId, onClose }: { card?: Card; courseId: ID | null; onClose: () => void }) {
+  const { add, update } = useStore();
+  const del = useDelete();
+  const first = useRef<HTMLTextAreaElement>(null);
+  const [course, setCourse] = useState<ID | null>(card ? card.courseId : courseId);
+  const [front, setFront] = useState(card?.front ?? '');
+  const [back, setBack] = useState(card?.back ?? '');
+  const [made, setMade] = useState(0);
+  const save = () => {
+    const text = { courseId: course, front: front.trim(), back: back.trim() };
+    if (card) {
+      update('cards', card.id, text);
+      return onClose();
+    }
+    add('cards', { ...text, interval: 0, ease: START_EASE, reps: 0, lapses: 0, due: today() });
+    setFront('');
+    setBack('');
+    setMade((n) => n + 1);
+    first.current?.focus({ preventScroll: true });
+  };
   return (
-    <Sheet
-      title="Neue Karte"
-      onClose={onClose}
-      submitDisabled={!front.trim() || !back.trim()}
-      onSubmit={() => {
-        add('cards', { courseId: course, front: front.trim(), back: back.trim(), interval: 0, ease: START_EASE, reps: 0, lapses: 0, due: today() });
-        setFront('');
-        setBack('');
-        setCount((c) => c + 1);
-      }}
-    >
+    <Sheet title={card ? 'Karte' : 'Neue Karte'} submitLabel={card ? 'Sichern' : 'Hinzufügen'} submitDisabled={!front.trim() || !back.trim()} onSubmit={save} onClose={onClose}>
+      <label className="name-field"><span>Frage</span><GrowArea areaRef={first} autoFocus={!card} placeholder="Frage oder Begriff" value={front} onChange={(e) => setFront(e.target.value)} /></label>
+      <label>Antwort<GrowArea placeholder="So würdest du es erklären" value={back} onChange={(e) => setBack(e.target.value)} /></label>
       <label>Kurs<CourseSelect value={course} onChange={setCourse} /></label>
-      <label>Vorderseite<textarea autoFocus rows={3} placeholder="Frage oder Begriff" value={front} onChange={(e) => setFront(e.target.value)} /></label>
-      <label>Rückseite<textarea rows={3} placeholder="Antwort oder Erklärung" value={back} onChange={(e) => setBack(e.target.value)} /></label>
-      <p className="muted small">{count > 0 ? `✓ ${count} ${count === 1 ? 'Karte' : 'Karten'} angelegt – das Fenster bleibt für die nächste offen.` : 'Tipp: In Notizen werden Zeilen wie „Begriff: Erklärung“ mit 🧠 automatisch zu Karten.'}</p>
+      {!card && <p className="note" aria-live="polite">{made > 0 ? `${amount(made, 'Karte', 'Karten')} angelegt. Du kannst gleich die nächste schreiben.` : 'Tipp: In Notizen werden Zeilen wie „Begriff: Erklärung“ auf Wunsch von selbst zu Karten.'}</p>}
+      {card && <button type="button" className="row-button ruled danger" onClick={() => { onClose(); del('cards', card.id, 'Karte'); }}>Karte löschen</button>}
     </Sheet>
   );
 }
 
-export function Flashcards({ courseId }: { courseId: ID | null }) {
+function CardList({ cards }: { cards: Card[] }) {
   const { data } = useStore();
   const del = useDelete();
-  const [deck, setDeck] = useState<ID | 'alle' | 'ohne'>(courseId ?? 'alle');
+  const menu = usePressMenu();
+  const [open, setOpen] = useState<ID | null>(null);
+  const t = today();
+  const edited = data.cards.find((c) => c.id === open);
+  return (
+    <>
+      <ul className="list" style={{ ['--inset']: '32px' } as CSSProperties}>
+        {cards.map((c) => {
+          const [stage, share] = STAGES[cardStage(c)];
+          return (
+            <li key={c.id} {...menu.press(() => ({
+              title: c.front, detail: c.back,
+              entries: [
+                { label: 'Bearbeiten', icon: <Pencil size={22} />, run: () => setOpen(c.id) },
+                { label: 'Löschen', icon: <Trash2 size={22} />, danger: true, section: true, run: () => del('cards', c.id, 'Karte') },
+              ],
+            }))}>
+              <button type="button" className="row-button" onClick={() => setOpen(c.id)}>
+                <span title={stage}><ProgressPie share={share} /></span>
+                <span className="grow"><strong>{c.front}</strong><small className="one-line">{c.back}</small></span>
+                <span className="value">{isDue(c, t) ? 'fällig' : shortDay(c.due, t)}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {menu.element}
+      {edited && <CardSheet key={edited.id} card={edited} courseId={edited.courseId} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+/** Alle Stapel, oder einer davon (`courseId`, „ohne“ für Karten ohne Kurs) */
+export function Flashcards({ courseId }: { courseId: ID | 'ohne' | null }) {
+  const { data } = useStore();
   const [session, setSession] = useState<Card[] | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [fromSlides, setFromSlides] = useState(false);
+  const [sheet, setSheet] = useState<'neu' | 'folien' | null>(null);
   const [query, setQuery] = useState('');
   const t = today();
-  useEffect(() => setDeck(courseId ?? 'alle'), [courseId]);
+  const deck = courseId ? data.courses.find((c) => c.id === courseId) : undefined;
+  const known = !courseId || courseId === 'ohne' || deck;
+  if (!known) return <Empty>Den Kurs gibt es nicht mehr. <a href="#/lernen">Zu allen Karten</a></Empty>;
 
-  const inDeck = (c: Card) => (deck === 'alle' ? true : deck === 'ohne' ? c.courseId === null : c.courseId === deck);
-  const allDue = data.cards.filter((c) => isDue(c, t));
-  const start = (cards: Card[]) => setSession([...cards].sort(() => Math.random() - 0.5));
-
-  if (session) return <Session queue={session} onDone={() => setSession(null)} />;
-
-  const decks = [
-    ...data.courses.map((c) => ({ id: c.id as ID | 'ohne', name: c.name, color: c.color })),
-    ...(data.cards.some((c) => c.courseId === null) ? [{ id: 'ohne' as const, name: 'Ohne Kurs', color: '#8E8E93' }] : []),
-  ];
+  const inDeck = courseId ? data.cards.filter((c) => (courseId === 'ohne' ? c.courseId === null : c.courseId === courseId)) : data.cards;
+  const due = inDeck.filter((c) => isDue(c, t));
+  const name = deck?.name ?? (courseId ? 'Ohne Kurs' : undefined);
+  const decks = [...data.courses.map((c) => ({ id: c.id, name: c.name })), ...(data.cards.some((c) => c.courseId === null) ? [{ id: 'ohne', name: 'Ohne Kurs' }] : [])]
+    .map((d) => {
+      const cards = data.cards.filter((c) => (d.id === 'ohne' ? c.courseId === null : c.courseId === d.id));
+      return { ...d, total: cards.length, due: cards.filter((c) => isDue(c, t)).length, firm: cards.filter((c) => cardStage(c) === 'sitzt').length };
+    });
   const q = query.trim().toLowerCase();
-  const list = data.cards
-    .filter((c) => inDeck(c) && (!q || `${c.front} ${c.back}`.toLowerCase().includes(q)))
-    .sort((a, b) => a.due.localeCompare(b.due));
-  const deckName = deck === 'alle' ? 'Alle Karten' : decks.find((d) => d.id === deck)?.name ?? 'Karten';
+  const list = inDeck.filter((c) => !q || `${c.front} ${c.back}`.toLowerCase().includes(q)).sort((a, b) => a.due.localeCompare(b.due));
+  const stage = (s: keyof typeof STAGES) => inDeck.filter((c) => cardStage(c) === s).length;
 
   return (
     <>
       <PageHeader
-        title="Lernkarten"
-        subtitle={allDue.length ? `${allDue.length} ${allDue.length === 1 ? 'Karte' : 'Karten'} heute fällig` : 'Alles wiederholt 🎉'}
-        actions={
+        title={name ?? 'Lernkarten'} headline={cardsLine(inDeck, t, name)}
+        actions={(
           <>
-            <button className="primary" disabled={allDue.length === 0} onClick={() => start(allDue)}>Alle lernen</button>
-            <button type="button" className="slide-open" onClick={() => setFromSlides(true)} title="Lernkarten, Zusammenfassung und Probeklausur aus Folien erstellen">
-              <Icon icon={WandSparkles} size={16} /> Aus Folien
-            </button>
-            <AddButton label="Neue Karte" onClick={() => setAdding(true)} />
+            <button type="button" className="round" onClick={() => setSheet('folien')} aria-label="Karten aus Folien erstellen" title="Karten aus Folien erstellen"><WandSparkles size={20} aria-hidden="true" /></button>
+            <AddButton label="Neue Karte" onClick={() => setSheet('neu')} />
           </>
-        }
+        )}
       />
-      {decks.length === 0 && data.cards.length === 0 ? (
-        <Empty>Noch keine Karten. Tippe auf +, lass sie mit „Aus Folien“ aus einem PDF erstellen oder wandle in den Notizen Text mit 🧠 in Karten um.</Empty>
-      ) : (
-        <div className="decks">
-          {decks.map((d) => {
-            const cards = data.cards.filter((c) => (d.id === 'ohne' ? c.courseId === null : c.courseId === d.id));
-            const due = cards.filter((c) => isDue(c, t));
-            const stage = (s: string) => cards.filter((c) => cardStage(c) === s).length;
-            return (
-              <article key={d.id} className={`deck ${deck === d.id ? 'on' : ''}`} style={{ ['--c' as string]: d.color }}>
-                <button type="button" className="deck-main" onClick={() => setDeck(deck === d.id ? 'alle' : d.id)} aria-pressed={deck === d.id}>
-                  <strong>{d.name}</strong>
-                  <span className="deck-due"><b>{due.length}</b> fällig</span>
-                  <span className="deck-stages">
-                    <span style={{ color: '#007AFF' }}>{stage('neu')} neu</span>
-                    <span style={{ color: '#FF9500' }}>{stage('lernen')} lerne ich</span>
-                    <span style={{ color: '#34C759' }}>{stage('sitzt')} sitzen</span>
-                  </span>
-                  <span className="deck-bar" aria-hidden>
-                    <span style={{ width: `${cards.length ? (stage('sitzt') / cards.length) * 100 : 0}%` }} />
-                  </span>
-                </button>
-                <button type="button" className="deck-learn" disabled={due.length === 0} onClick={() => start(due)}>Lernen</button>
-              </article>
-            );
-          })}
+      {due.length > 0 && <button type="button" className="primary wide" onClick={() => setSession([...due].sort(() => Math.random() - 0.5))}>Lernen</button>}
+      {!courseId && decks.some((d) => d.total > 0) && (
+        <ul className="meters">
+          {decks.map((d) => <Meter key={d.id} name={d.name} text={d.due ? `${d.due} fällig` : d.total ? `${d.firm} von ${d.total} sitzen` : 'noch keine'} share={d.total ? d.firm / d.total : 0} href={`#/lernen/${d.id}`} />)}
+        </ul>
+      )}
+      {courseId && inDeck.length > 0 && (
+        <div className="stats three">
+          <Stat label="Neu" value={stage('neu')} />
+          <Stat label="Am Lernen" value={stage('lernen')} />
+          <Stat label="Sitzt" value={stage('sitzt')} />
         </div>
       )}
-
-      <section className="panel">
-        <div className="panel-head">
-          <h2>{deckName} <span className="muted">· {list.length}</span></h2>
-          {deck !== 'alle' && <button type="button" className="link" onClick={() => setDeck('alle')}>Alle zeigen</button>}
-        </div>
-        <input type="search" placeholder="Karten durchsuchen" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Karten durchsuchen" />
-        {list.length === 0 ? <Empty>Keine Karten gefunden.</Empty> : (
-          <ul className="ios-list">
-            {list.map((c) => (
-              <li key={c.id}>
-                <span className={`stage-dot ${cardStage(c)}`} title={cardStage(c) === 'neu' ? 'Neu' : cardStage(c) === 'sitzt' ? 'Sitzt' : 'Lerne ich'} aria-hidden />
-                <div className="grow">
-                  <div className="task-title">{c.front}</div>
-                  <div className="muted small clamp">{c.back}</div>
-                  <div className="meta">
-                    {deck === 'alle' && <CourseBadge id={c.courseId} />}
-                    <span title={formatDate(c.due)} className={isDue(c, t) ? 'accent-text' : ''}>{isDue(c, t) ? 'fällig' : `wieder ${relativeLabel(c.due, t)}`}</span>
-                  </div>
-                </div>
-                <button className="icon" onClick={() => del('cards', c.id, 'Karte')} aria-label="Karte löschen" title="Löschen">×</button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-      {fromSlides && <SlideCardsSheet courseId={deck !== 'alle' && deck !== 'ohne' ? deck : null} onClose={() => setFromSlides(false)} />}
-      {adding && <NewCardSheet courseId={deck !== 'alle' && deck !== 'ohne' ? deck : null} onClose={() => setAdding(false)} />}
+      {inDeck.length > 0 && (
+        <Panel title={courseId ? 'Karten' : 'Suchen'}>
+          <label className="search-field"><input type="search" placeholder="Frage oder Antwort" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Karten durchsuchen" /></label>
+          {(courseId || q) && (list.length ? <CardList cards={list} /> : <Empty>Dazu gibt es keine Karte.</Empty>)}
+        </Panel>
+      )}
+      {session && <Session queue={session} onDone={() => setSession(null)} />}
+      {sheet === 'folien' && <SlideCardsSheet courseId={deck?.id ?? null} onClose={() => setSheet(null)} />}
+      {sheet === 'neu' && <CardSheet courseId={deck?.id ?? null} onClose={() => setSheet(null)} />}
     </>
   );
 }

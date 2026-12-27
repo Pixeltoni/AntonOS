@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { ArrowUpFromLine, LayoutGrid, List, Maximize2, Pencil, Pin, Plus, SlidersHorizontal, Trash2, Zap } from 'lucide-react';
 import { useStore } from '../store';
 import type { NavItem } from '../types';
-import { longDate, today } from '../lib/dates';
+import { longDate, today, hhmm } from '../lib/dates';
 import { areaBadges, areaHints, areaNow, areaPeek, groupHint, quickActions, shortLabel, TAB_COUNT, todayProgress, todayTiles, type PeekRow, type QuickAction } from '../lib/areas';
 import { addHomeApp, addHomeWidget, HOME_WIDGETS, moveOutOfFolder, normalizeHome, pathsOnHome, removeHomeItem, removePath, renameFolder, resizeWidget, type HomeItem, type HomeLayout, type HomeWidgetKind, type HomeWidgetSize } from '../lib/homescreen';
 import { formatMoney } from '../lib/life';
@@ -62,7 +62,7 @@ export function Areas() {
 
   const widgetData: WidgetData = useMemo(() => {
     const budget = todayTiles(data, t).find((x) => x.key === 'budget')!;
-    const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const time = hhmm(now);
     const next = entries
       .filter((e) => (e.kind === 'event' || e.kind === 'lecture' || e.kind === 'exam') && onDay(e, t) && (!e.time || e.time >= time))
       .sort((a, b) => (a.time || '').localeCompare(b.time || ''))[0];

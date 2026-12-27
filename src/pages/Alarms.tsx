@@ -3,10 +3,10 @@ import { useStore } from '../store';
 import type { ActiveAlarm } from '../lib/alarm';
 import type { Alarm, AlarmChallenge, AlarmSound, ID } from '../types';
 import {
-  bedtimeFor, CHALLENGES, cycleTimes, defaultAlarm, defaultSleep, durationLabel, hhmm, isPaused, isPunctual, isSkipping, memoryLength, nextAlarm, nextRing,
+  bedtimeFor, CHALLENGES, cycleTimes, defaultAlarm, defaultSleep, durationLabel, isPaused, isPunctual, isSkipping, memoryLength, nextAlarm, nextRing,
   activeLabel, quickAlarm, repeatLabel, shakeTarget, skipNext, SLEEP_GOALS, SNOOZE_MINUTES, snoozeOf, spotifyUri, untilLabel, WAKE_CHECK_MINUTES, wakeStats, youtubeId,
 } from '../lib/alarm';
-import { addDays, parseDate, today } from '../lib/dates';
+import { addDays, parseDate, today, hhmm } from '../lib/dates';
 import { SONGS, TONES, toneLabel, toneOf } from '../lib/tones';
 import { clampClipStart, CLIP_SECONDS, maxClipStart, mmss } from '../lib/clip';
 import { isMobile } from '../lib/notify';

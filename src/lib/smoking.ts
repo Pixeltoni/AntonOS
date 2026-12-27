@@ -1,5 +1,5 @@
 import type { Cigarette, DateStr, SmokingSettings } from '../types';
-import { addDays, daysBetween, parseDate, toDateStr } from './dates';
+import { addDays, daysBetween, parseDate, toDateStr, hhmm } from './dates';
 
 /** Standard: Schachtel mit 20 Stück für 9 € (Deutschland 2026), kein Limit */
 export const DEFAULT_SMOKING: SmokingSettings = { packPrice: 9, perPack: 20, limit: 0, baseline: 0 };
@@ -29,7 +29,7 @@ export const cigaretteTime = (c: Pick<Cigarette, 'date' | 'time'>): Date => {
 /** Neue Zigarette „jetzt“ */
 export const cigaretteAt = (now: Date): Omit<Cigarette, 'id'> => ({
   date: toDateStr(now),
-  time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+  time: hhmm(now),
 });
 
 export const sortCigarettes = (logs: Cigarette[]): Cigarette[] =>

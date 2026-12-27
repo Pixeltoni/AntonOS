@@ -7,7 +7,7 @@
  * Öffnen mit `resolveWidgetActions` übernimmt.
  */
 import type { Alarm, Card, Course, Data, DateStr, ID, Task } from '../types';
-import { addDays, daysBetween, parseDate, toDateStr } from './dates';
+import { addDays, daysBetween, parseDate, toDateStr, hhmm } from './dates';
 import { listTasks } from './tasks';
 import { CHALLENGES, hasTask, nextRings, repeatLabel, alarmTitle } from './alarm';
 import { onDay, sortEntries, startAt, type CalendarEntry } from './calendar';
@@ -314,9 +314,9 @@ export function widgetSnapshot(data: Data, entries: CalendarEntry[], now: Date):
   const ring = ringDay(data, data.settings.rings ?? defaultRingGoals(), day);
   const { tasks, open } = widgetTasks(listTasks(data.tasks), day);
 
-  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const clock = hhmm(now);
   // Heute schon vorbei? Dann zählt die nächste
-  const exam = [...data.exams].filter((e) => e.date > day || (e.date === day && (!e.time || e.time >= hhmm))).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
+  const exam = [...data.exams].filter((e) => e.date > day || (e.date === day && (!e.time || e.time >= clock))).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
   const trip = [...(data.trips ?? [])].filter((t) => t.start >= day).sort((a, b) => a.start.localeCompare(b.start))[0];
 
   const month = monthKey(day);

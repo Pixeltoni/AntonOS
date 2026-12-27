@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from '../store';
 import type { WidgetConfig, WidgetId, WidgetSize, WidgetVariant } from '../types';
-import { addDays, parseDate, relativeLabel, today } from '../lib/dates';
+import { addDays, parseDate, relativeLabel, today, hhmm } from '../lib/dates';
 import { listTasks } from '../lib/tasks';
 import { onDay, sortEntries } from '../lib/calendar';
 import { stackOrder, WIDGET_LABELS, type StackPage } from '../lib/layout';
@@ -17,8 +17,8 @@ export function TodayWidget() {
   const entries = useCalendarEntries();
   const t = today();
   const now = new Date();
-  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  const todays = sortEntries(entries.filter((e) => onDay(e, t) && !e.done)).filter((e) => !e.time || (e.endTime || e.time) >= hhmm);
+  const clock = hhmm(now);
+  const todays = sortEntries(entries.filter((e) => onDay(e, t) && !e.done)).filter((e) => !e.time || (e.endTime || e.time) >= clock);
   const tomorrow = sortEntries(entries.filter((e) => onDay(e, addDays(t, 1)) && !e.done));
   const d = parseDate(t);
   return (

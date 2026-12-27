@@ -1,5 +1,5 @@
 import type { Data, DateStr, NavItem } from '../types';
-import { addDays, daysBetween, parseDate, relativeLabel } from './dates';
+import { addDays, daysBetween, parseDate, relativeLabel, hhmm } from './dates';
 import { listTasks } from './tasks';
 import { inToday } from './things';
 import { formatMoney, isHabitDone, monthTotals } from './life';
@@ -64,7 +64,6 @@ export function normalizeTabs(stored: unknown, known: string[]): string[] {
   return result;
 }
 
-const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
 /** Was die Bereiche-Seite zusätzlich kennt (Kalender mit Vorlesungen, Knubbels Laune) */
 export interface HintExtras {

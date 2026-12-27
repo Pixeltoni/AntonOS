@@ -48,6 +48,9 @@ export function shortDay(s: DateStr, ref: DateStr = today()): string {
 /** „Donnerstag, 14. Januar“ */
 export const longDate = (s: DateStr): string => parseDate(s).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
 
+/** Uhrzeit als „08:05“ */
+export const hhmm = (d: Date): string => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
 /** „14. Januar“, in einem anderen Jahr als `ref` mit Jahreszahl */
 export const dayMonth = (s: DateStr, ref: DateStr = s): string =>
   parseDate(s).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', ...(s.slice(0, 4) === ref.slice(0, 4) ? {} : { year: 'numeric' }) });

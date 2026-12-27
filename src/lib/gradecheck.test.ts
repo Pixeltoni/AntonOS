@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkGrade } from '../pages/Grades';
+import { checkGrade } from './grades';
 
 describe('Notenprüfung', () => {
   it('meldet ungültige Noten verständlich', () => {

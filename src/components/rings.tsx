@@ -3,7 +3,7 @@ import { Check, Dumbbell, GraduationCap, Repeat, Timer } from 'lucide-react';
 import { success } from '../lib/haptics';
 import { useStore } from '../store';
 import type { DateStr, RingSource, WidgetVariant } from '../types';
-import { today } from '../lib/dates';
+import { today, hhmm } from '../lib/dates';
 import { defaultRingGoals, openRings, ringDay, weekOf, type RingDay } from '../lib/rings';
 import { useToast } from './toast';
 import { notify } from '../lib/notify';
@@ -100,8 +100,8 @@ export function useRingReminder() {
     const check = () => {
       const t = today();
       const now = new Date();
-      const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-      if (hhmm < goals.reminderTime) return;
+      const clock = hhmm(now);
+      if (clock < goals.reminderTime) return;
       try {
         if (localStorage.getItem(REMINDED_KEY) === t) return;
         localStorage.setItem(REMINDED_KEY, t);

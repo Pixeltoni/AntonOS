@@ -1,10 +1,10 @@
 import { useStore } from '../store';
 import type { Alarm } from '../types';
-import { today } from '../lib/dates';
+import { today, hhmm } from '../lib/dates';
 import { onDay, sortEntries } from '../lib/calendar';
 import { inToday } from '../lib/things';
 import { listTasks } from '../lib/tasks';
-import { hhmm, wakeStats } from '../lib/alarm';
+import { wakeStats } from '../lib/alarm';
 import { greeting } from '../lib/areas';
 import { inline } from '../lib/headline';
 import { success } from '../lib/haptics';

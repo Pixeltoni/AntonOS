@@ -1,5 +1,5 @@
 import type { Alarm, AlarmChallenge, SleepSettings, WakeLog } from '../types';
-import { toDateStr } from './dates';
+import { toDateStr, hhmm } from './dates';
 import { alarmSoundFile, DEFAULT_TONE } from './tones';
 
 /** So lange nach der Weckzeit klingelt der Wecker noch, z. B. wenn das Handy kurz gesperrt war (ms) */
@@ -137,8 +137,8 @@ export const isPaused = (a: Alarm, now: Date) => !!a.pausedUntil && a.pausedUnti
 /** Schnellwecker in `minutes` Minuten, z. B. für einen Power-Nap */
 export function quickAlarm(minutes: number, now: Date): Omit<Alarm, 'id'> {
   const ring = new Date(now.getTime() + minutes * 60_000);
-  const hhmm = `${String(ring.getHours()).padStart(2, '0')}:${String(ring.getMinutes()).padStart(2, '0')}`;
-  return { ...defaultAlarm(), time: hhmm, date: toDateStr(ring), days: [], label: `Power-Nap ${minutes} Min.`, challenge: 'keine', snooze: false, fadeIn: true, morning: false, armedAt: now.getTime() - 60_000 };
+  const clock = hhmm(ring);
+  return { ...defaultAlarm(), time: clock, date: toDateStr(ring), days: [], label: `Power-Nap ${minutes} Min.`, challenge: 'keine', snooze: false, fadeIn: true, morning: false, armedAt: now.getTime() - 60_000 };
 }
 
 /** Eindeutige Kennung eines Klingelns – damit jeder Termin nur einmal klingelt */
@@ -209,7 +209,6 @@ export function durationLabel(minutes: number): string {
   return `${h} Std.${m % 60 ? ` ${m % 60} Min.` : ''}`;
 }
 
-export const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
 /** Wann man ins Bett muss, um vor dem Wecker `goal` Minuten zu schlafen */
 export const bedtimeFor = (ring: Date, goal: number) => new Date(ring.getTime() - (goal + FALL_ASLEEP) * 60_000);

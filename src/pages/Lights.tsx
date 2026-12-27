@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { hhmm } from '../lib/dates';
 import { ChevronDown, ChevronUp, Eye, EyeOff, Lightbulb, LightbulbOff, Pencil, Plus, RefreshCw, Sunrise, Trash2 } from 'lucide-react';
 import { Empty, PageHeader, Panel } from '../components/ui';
 import { useLights } from '../components/lights';
@@ -6,7 +7,6 @@ import { newId, useStore } from '../store';
 import { groupDevice, groupKey, groupMembers, groupState, LIGHT_COLORS, makeGroup, orderLights, validKey, type LightCommand, type LightDevice, type LightScene, type LightState } from '../lib/govee';
 import { defaultSunrise, EVENING_LEAD, nextSunrise, previewSteps, sunriseBrightness, sunriseColor, sunriseLamps, SUNRISE_KELVIN, SUNRISE_MINUTES } from '../lib/sunrise';
 import { useSunriseUpload } from '../components/sunrise';
-import { hhmm } from '../lib/alarm';
 import { moveItem } from '../lib/layout';
 import { isNativeApp } from '../lib/native';
 import type { LightGroup, LightSettings, SunriseSettings } from '../types';

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bell } from 'lucide-react';
 import { useStore } from '../store';
-import { addDays, today } from '../lib/dates';
+import { addDays, today, hhmm } from '../lib/dates';
 import { listTasks } from '../lib/tasks';
 import { onDay, sortEntries } from '../lib/calendar';
 import { isHabitDone } from '../lib/life';
-import { hhmm, skipNext } from '../lib/alarm';
+import { skipNext } from '../lib/alarm';
 import { dayCloseDue, dayTitle, defaultDayClose, openForToday, tomorrowAlarm, toTomorrow } from '../lib/dayclose';
 import { amount, inline, listing, word } from '../lib/headline';
 import { goBack } from '../lib/navigation';

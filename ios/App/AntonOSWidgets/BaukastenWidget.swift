@@ -265,7 +265,7 @@ struct BlockCell: View {
         if let target = block.target {
             let cal = Calendar.current
             let days = cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: target)).day ?? 0
-            let size: CGFloat = compact ? 24 : 30
+            let size: CGFloat = tight ? 19 : compact ? 24 : 30
             if target <= now {
                 Text("Jetzt").bigNumber(size)
             } else if days >= 2 {
@@ -296,7 +296,11 @@ struct BlockCell: View {
 
     private var button: some View {
         let label = PurPille(main: true, height: compact ? 36 : 40) {
-            Text(block.text).font(.system(size: tight ? 12 : compact ? 15 : 17, weight: .semibold)).minimumScaleFactor(0.6)
+            Text(block.text)
+                .font(.system(size: tight ? 11 : compact ? 15 : 17, weight: .semibold))
+                .lineLimit(tight ? 2 : 1)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.6)
         }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         return Group {

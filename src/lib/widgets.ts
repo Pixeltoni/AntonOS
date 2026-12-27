@@ -275,12 +275,12 @@ export function widgetTraining(data: Pick<Data, 'workouts' | 'trainingPlan'>, da
   const planned = todays.find((w) => !w.done) ?? todays[0];
   if (planned) {
     const plan = data.trainingPlan.find((d) => d.id === planned.planDayId);
-    const detail = plan ? plan.exercises.slice(0, 3).map((x) => x.name).join(' · ') : planned.type;
+    const detail = plan ? plan.exercises.slice(0, 3).map((x) => x.name).join(', ') : planned.type;
     return { title: planned.title || planned.type, detail, fromPlan: false, doneToday: planned.done, weekDone, weekGoal };
   }
   const next = nextTrainingDay(data.trainingPlan, data.workouts);
   if (!next) return weekGoal > 0 ? { title: 'Kein Training heute', detail: '', fromPlan: false, doneToday: false, weekDone, weekGoal } : null;
-  return { title: next.name, detail: next.exercises.slice(0, 3).map((x) => x.name).join(' · '), fromPlan: true, doneToday: false, weekDone, weekGoal };
+  return { title: next.name, detail: next.exercises.slice(0, 3).map((x) => x.name).join(', '), fromPlan: true, doneToday: false, weekDone, weekGoal };
 }
 
 const clip = (text: string, max: number) => {

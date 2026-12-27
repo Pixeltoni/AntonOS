@@ -48,7 +48,7 @@ describe('Orte', () => {
     expect(out.map((o) => [o.id, o.title, o.body, o.onExit, o.radius])).toEqual([
       ['markt', '🛒 Du bist bei Rewe', '2 Sachen auf der Einkaufsliste: 2 Milch, Brot', false, 100],
       ['bib', '📍 Bibliothek', 'Buch zurückgeben', false, 150],
-      ['home', '🧳 Berlin: noch nicht eingepackt', '1 von 2 eingepackt – fehlt noch: Ladekabel', true, 150],
+      ['home', '🧳 Berlin: noch nicht eingepackt', '1 von 2 eingepackt. Es fehlt noch: Ladekabel', true, 150],
     ]);
   });
   it('meldet nichts, wenn es nichts zu tun gibt', () => {
@@ -61,7 +61,7 @@ describe('Orte', () => {
       { id: 'leer', name: 'Leer', icon: '✨', color: '#30B0C7', placeId: 'bib', steps: [] },
     ];
     expect(placeNotices(d, new Date('2026-11-03T18:00:00'))).toEqual([
-      { id: 'bib-r-lern', lat: 1, lon: 2, radius: 150, title: '📚 Lernroutine starten?', body: 'Angekommen: Bibliothek · 2 Schritte, 25 Min. – tippen zum Loslegen', onExit: false, href: '#/routinen/start/lern' },
+      { id: 'bib-r-lern', lat: 1, lon: 2, radius: 150, title: '📚 Lernroutine starten?', body: 'Angekommen: Bibliothek. 2 Schritte, 25 Min. Tippe zum Loslegen.', onExit: false, href: '#/routinen/start/lern' },
     ]);
   });
 });

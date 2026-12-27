@@ -363,8 +363,8 @@ export const DISTANCES: Yardstick[] = [
   { key: 'halb', label: 'einen Halbmarathon', value: 21.1 },
   { key: 'marathon', label: 'einen Marathon', value: 42.2 },
   { key: 'bodensee', label: 'den Bodensee der Länge nach', value: 63 },
-  { key: 'wien-salzburg', label: 'Wien → Salzburg', value: 295 },
-  { key: 'berlin-muenchen', label: 'Berlin → München', value: 585 },
+  { key: 'wien-salzburg', label: 'von Wien nach Salzburg', value: 295 },
+  { key: 'berlin-muenchen', label: 'von Berlin nach München', value: 585 },
   { key: 'jakobsweg', label: 'den Jakobsweg', value: 800 },
   { key: 'rhein', label: 'den ganzen Rhein', value: 1233 },
 ];

@@ -174,7 +174,7 @@ export function goveeError(status: number, body: unknown): string | null {
   const effective = status >= 400 ? status : Number.isFinite(code) && code !== 200 ? code : 200;
   if (effective === 200) return null;
   if (effective === 401 || effective === 403) return 'Der Govee-Schlüssel stimmt nicht. Prüf ihn in den Licht-Einstellungen.';
-  if (effective === 429) return 'Zu viele Befehle auf einmal – Govee bremst kurz. Gleich noch mal versuchen.';
+  if (effective === 429) return 'Zu viele Befehle auf einmal, Govee bremst kurz. Versuch es gleich noch einmal.';
   if (effective === 404) return 'Govee kennt diese Lampe nicht (mehr). Lade die Liste neu.';
   if (effective >= 500) return 'Govee antwortet gerade nicht. Später noch mal versuchen.';
   const msg = str(obj(body).msg || obj(body).message).trim();

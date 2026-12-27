@@ -143,7 +143,7 @@ export function areaHints(data: Data, t: DateStr, now: Date, extras: HintExtras 
   const meal = data.meals?.find((m) => m.date === t);
   if (meal) hints.essen = 'heute geplant';
   const eaten = dayTotals(data.foodLog ?? [], t);
-  if (eaten.kcal > 0) hints.essen = `${Math.round(eaten.kcal).toLocaleString('de-DE')} kcal · ${Math.round(eaten.protein)} g Eiweiß`;
+  if (eaten.kcal > 0) hints.essen = `${Math.round(eaten.kcal).toLocaleString('de-DE')} kcal, ${Math.round(eaten.protein)} g Eiweiß`;
 
   // Kalender und Kurse: nächster Eintrag heute (Vorlesungen kommen aus dem Stundenplan)
   const time = hhmm(now);

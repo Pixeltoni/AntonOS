@@ -229,7 +229,7 @@ export function routineActivityState(run: RoutineRunState, routine: Routine, now
     round: run.index + 1,
     rounds: routine.steps.length,
     detail: lines.join('\n'),
-    goal: `${step.icon} ${step.title}${untimed ? ' – abhaken' : ''}`,
+    goal: `${step.icon} ${step.title}${untimed ? ', abhaken' : ''}`,
   };
 }
 

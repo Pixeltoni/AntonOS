@@ -88,7 +88,7 @@ export function widgetWater(data: Pick<Data, 'habits' | 'habitLogs' | 'water' | 
 export interface WidgetJournalDay {
   date: DateStr;
   text: string;
-  /** „3° Schnee · 9.840 Schritte“ */
+  /** „3° Schnee, 9.840 Schritte“ */
   facts: string;
   starred: boolean;
 }
@@ -114,7 +114,7 @@ export function widgetJournal(data: Data, day: DateStr): WidgetJournal {
     if (!facts.length && f.learnMinutes) facts.push(`${Math.round(f.learnMinutes)} Min. gelernt`);
     // Ohne eigenen Satz: was an dem Tag los war
     const text = daySentence(data, date) || f.trip || [...f.workouts.map((w) => w.title), ...f.events].slice(0, 3).join(', ');
-    if (text || facts.length) days.push({ date, text: text.length > 160 ? `${text.slice(0, 159).trimEnd()}…` : text, facts: facts.join(' · '), starred: !!entry?.starred });
+    if (text || facts.length) days.push({ date, text: text.length > 160 ? `${text.slice(0, 159).trimEnd()}…` : text, facts: facts.join(', '), starred: !!entry?.starred });
   }
   return { locked: false, days };
 }

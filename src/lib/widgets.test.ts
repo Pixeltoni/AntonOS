@@ -99,7 +99,7 @@ describe('widgetTraining', () => {
 
   it('heute eingetragenes Training mit Wochenstand', () => {
     const t = widgetTraining({ trainingPlan: plan, workouts: [w('1', DAY, false, { planDayId: 'p', title: 'Push' }), w('2', '2026-11-04', false), w('3', '2026-10-30', true)] }, DAY)!;
-    expect(t).toMatchObject({ title: 'Push', detail: 'Bankdrücken · Dips', weekDone: 0, weekGoal: 2, fromPlan: false });
+    expect(t).toMatchObject({ title: 'Push', detail: 'Bankdrücken, Dips', weekDone: 0, weekGoal: 2, fromPlan: false });
   });
 
   it('sonst der nächste Tag aus dem Plan', () => {

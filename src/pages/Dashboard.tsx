@@ -21,7 +21,7 @@ import { MusicWidget } from '../components/spotify';
 import { RingsWidget } from '../components/rings';
 import { FocusWidget, useFocus } from '../components/focus';
 import { CountdownWidget, SmartStack, TodayWidget, useDragReorder, WidgetGallery } from '../components/homescreen';
-import { Choice, Empty, Field, Meter, PageHeader, Panel, Row, Stat } from '../components/ui';
+import { Choice, Empty, Field, Meter, More, PageHeader, Panel, Row, Stat } from '../components/ui';
 import { AddButton, Sheet } from '../components/sheet';
 import { MoreButton } from '../components/pressmenu';
 import { askConfirm } from '../components/dialog';
@@ -327,7 +327,7 @@ export function Dashboard({ editing }: { editing: boolean }) {
     const def = widgets[id];
     const body = def.render(def.variants && !def.variants.includes(v) ? 'standard' : v);
     if (def.title === null) return body;
-    return <Panel title={def.title || undefined} actions={link && def.link ? <a className="link" href={def.link}>Alle</a> : undefined}>{body}</Panel>;
+    return <Panel title={def.title || undefined} actions={link && def.link ? <More href={def.link}>mehr</More> : undefined}>{body}</Panel>;
   };
   const addWidget = (id: WidgetId, size: WidgetSize) => {
     const rest = layout.filter((w) => w.id !== id);

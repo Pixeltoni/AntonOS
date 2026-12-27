@@ -400,7 +400,7 @@ export function AddRow({ value, onChange, onAdd, placeholder, label, disabled = 
 export function Ring({ share, icon, size }: { share: number; icon?: ReactNode; size?: number }) {
   const p = Math.min(1, Math.max(0, share));
   return (
-    <span className={`ring ${p >= 1 ? 'full' : ''}`} style={{ ['--p' as string]: p, ['--s' as string]: size ? `${size}px` : undefined } as CSSProperties} aria-hidden="true">
+    <span className={`ring ${p >= 1 ? 'closed' : ''}`} style={{ ['--p' as string]: p, ['--s' as string]: size ? `${size}px` : undefined } as CSSProperties} aria-hidden="true">
       <svg viewBox="0 0 64 64">
         <circle cx="32" cy="32" r="29" />
         {p > 0 && <circle className="ring-part" pathLength={100} cx="32" cy="32" r="29" />}

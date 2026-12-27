@@ -166,10 +166,8 @@ export function PlusButton() {
   };
   const run = (a: PlusAction) => {
     close();
-    if (a.run === 'focus') {
-      if (!focus.timer.running) focus.start();
-      location.hash = '#/fokus';
-    } else if (a.run === 'dump') openBrainDump();
+    if (a.run === 'focus') focus.enter();
+    else if (a.run === 'dump') openBrainDump();
     else openAssistant(a.prefill ?? '');
   };
 

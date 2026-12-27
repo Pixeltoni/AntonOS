@@ -774,7 +774,7 @@ const NATIVE_TEST_WINDOW = 15 * 60_000;
 export async function testNativeAlarm(alarm: Alarm): Promise<number> {
   nativeTest = { alarm, at: Date.now() };
   const s = snoozeOf(alarm);
-  await AntonAlarm.ringIn({ seconds: NATIVE_TEST_SECONDS, id: alarm.id, title: `${alarmTitle(alarm)} · Test`, task: hasTask(alarm), snooze: s.on ? s.minutes * 60 : 0, snoozeMax: s.max, sound: alarmSoundFile(alarm) });
+  await AntonAlarm.ringIn({ seconds: NATIVE_TEST_SECONDS, id: alarm.id, title: `Probe: ${alarmTitle(alarm)}`, task: hasTask(alarm), snooze: s.on ? s.minutes * 60 : 0, snoozeMax: s.max, sound: alarmSoundFile(alarm) });
   return NATIVE_TEST_SECONDS;
 }
 
@@ -1130,7 +1130,7 @@ export function AlarmRinger() {
       if (!w) return setWake(null);
       if (t >= w.at && !asked) {
         asked = true;
-        if (document.visibilityState === 'hidden') void notify('⏰ Bist du wach?', 'Tippe hier – sonst klingelt der Wecker gleich wieder.', 'wecker-wach');
+        if (document.visibilityState === 'hidden') void notify('⏰ Bist du wach?', 'Tippe hier, sonst klingelt der Wecker gleich wieder.', 'wecker-wach');
       }
       if (t >= w.at + WAKE_ANSWER) {
         writeJson(WAKE_KEY, null);

@@ -30,6 +30,8 @@ interface FocusCtx {
   closeFinished(): void;
   /** Starten öffnet das Vollbild, Fortsetzen lässt alles, wie es ist */
   start(): void;
+  /** Loslegen bzw. die laufende Uhr zeigen, von überall her */
+  enter(): void;
   pause(): void;
   /** Beenden; die schon gearbeitete Zeit bleibt erhalten und lässt sich im Hinweis widerrufen */
   stop(): void;
@@ -148,8 +150,15 @@ export function FocusProvider({ children }: { children: ReactNode }) {
 
   // Restzeit im Tab-Titel
   useEffect(() => {
-    document.title = timer.active ? `${mmss(left)} · ${timer.phase === 'fokus' ? focusMode(timer.config.mode).label : 'Pause'}` : 'Daywerk';
+    document.title = timer.active ? `${mmss(left)} ${timer.phase === 'fokus' ? focusMode(timer.config.mode).label : 'Pause'}` : 'Daywerk';
   }, [timer.active, timer.phase, timer.config.mode, left]);
+
+  const start = () => {
+    const t = Date.now();
+    setNow(t);
+    if (!timerRef.current.active) setOpen(true);
+    setTimer((x) => startTimer(x, t));
+  };
 
   const value: FocusCtx = {
     timer,
@@ -159,11 +168,10 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     setOpen,
     finished,
     closeFinished: () => setFinished(null),
-    start: () => {
-      const t = Date.now();
-      setNow(t);
-      if (!timerRef.current.active) setOpen(true);
-      setTimer((x) => startTimer(x, t));
+    start,
+    enter: () => {
+      if (!timerRef.current.running) start();
+      setOpen(true);
     },
     pause: () => setTimer((x) => pauseTimer(x, Date.now())),
     stop: () => {

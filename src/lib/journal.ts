@@ -249,7 +249,7 @@ export function yearAgo(date: DateStr): DateStr {
   return toDateStr(target);
 }
 
-/** Kurze Zeile wie „9.840 Schritte · Push-Tag · Gut gelaunt“ (für Vorschauen und Teilen) */
+/** Kurze Zeile wie „9.840 Schritte, Push-Tag, Gut gelaunt“ (für Vorschauen und Teilen) */
 export function factLine(f: DayFacts, moodLabel: (v: number) => string): string {
   const parts: string[] = [];
   if (f.steps) parts.push(`${f.steps.toLocaleString('de-DE')} Schritte`);
@@ -257,5 +257,5 @@ export function factLine(f: DayFacts, moodLabel: (v: number) => string): string 
   if (f.learnMinutes) parts.push(`${Math.round(f.learnMinutes)} Min. gelernt`);
   if (f.mood) parts.push(moodLabel(f.mood));
   if (f.trip) parts.push(f.trip);
-  return parts.join(' · ');
+  return parts.join(', ');
 }

@@ -25,7 +25,7 @@ describe('Hinweise', () => {
   it('erinnert am Vorabend einer Reise', () => {
     expect(dueNotices({ people: [], recurring: [], trips: [trip] }, at('2026-11-11', 17))).toEqual([]);
     expect(dueNotices({ people: [], recurring: [], trips: [trip] }, at('2026-11-11', 19))).toEqual([
-      { id: 'reise-lis-2026-11-12', title: "Morgen geht's los: Lissabon", body: 'Noch 1 von 1 Sachen packen · Flug MUC → LIS um 07:40', href: '#/reisen/lis' },
+      { id: 'reise-lis-2026-11-12', title: "Morgen geht's los: Lissabon", body: 'Noch 1 von 1 Sachen packen, Flug MUC → LIS um 07:40', href: '#/reisen/lis' },
     ]);
   });
 });

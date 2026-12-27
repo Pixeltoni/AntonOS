@@ -24,7 +24,7 @@ export function useLifeReminders() {
       if (due.length === 0) return;
       for (const n of due) {
         notify(n.title, n.body, n.id).then((ok) => {
-          if (!ok) show(`${n.title} · ${n.body}`, { label: 'Ansehen', run: () => (location.hash = n.href) }, 10000);
+          if (!ok) show(`${n.title}. ${n.body}`, { label: 'Ansehen', run: () => (location.hash = n.href) }, 10000);
         });
       }
       try {

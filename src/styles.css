@@ -233,8 +233,6 @@ input[type='range']:active::-webkit-slider-thumb { transform: scale(1.25); }
 .muted { color: var(--muted); }
 .small { font-size: var(--fs-small); }
 .danger, .negative { color: var(--danger); }
-.nowrap { white-space: nowrap; }
-.narrow { width: 5.5rem; }
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 56px; align-items: start; }
 .grid-2 > * { min-width: 0; }
 .grid-2.fixed { gap: 10px; }
@@ -403,6 +401,7 @@ main.wide { max-width: none; }
 .sheet-body > .lead { padding-bottom: 14px; }
 .sheet-body > .note:has(+ :is(.row-button, label, .field, .list)) { padding-bottom: 14px; }
 .sheet-body > :is(.segmented, .chips, .days) + :is(.name-field, label, .field) { margin-top: 12px; }
+.sheet-body > * + h3 { margin: 18px 0 2px; }
 .sheet-foot { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 20px max(20px, calc(env(safe-area-inset-bottom) - 2px)); position: relative; }
 .sheet-foot::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 20px; background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
 @media (min-width: 801px) { .sheet-foot { padding-bottom: 20px; } }
@@ -565,6 +564,9 @@ main.wide { max-width: none; }
   display: flex; align-items: center; gap: 14px; width: 100%; min-height: 52px; padding: 6px 0; border-radius: 0; background: none; font-weight: 500; text-align: left;
 }
 .row-button:active:not(:disabled) { transform: none; color: var(--muted); }
+/* Langer Wert neben kurzem Namen: der Wert bricht um, nie der Name */
+.row-button > .value { flex: 0 1 auto; max-width: 62%; text-align: right; }
+.row-button > .grow:has(+ .value):not(:has(small)) { flex: 1 0 auto; max-width: 66%; }
 .row-button.ruled { border-top: 0.5px solid var(--border); min-height: 56px; }
 .row-button.danger, .row-button.danger:active { background: none; color: var(--danger); }
 .list > li:has(> .row-button) { padding: 0; }
@@ -572,17 +574,17 @@ main.wide { max-width: none; }
 .chevron { flex: none; color: var(--faint); }
 
 /* Zeilen in Formularen: links die Beschriftung, rechts die Eingabe ohne Fläche */
-.form-grid, .modal-grid { display: flex; flex-direction: column; min-width: 0; }
-:is(.form-grid, .modal-grid, .sheet-body, .fields) > label {
+.fields { display: flex; flex-direction: column; min-width: 0; }
+:is(.sheet-body, .fields) > label {
   position: relative; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; min-height: 56px; padding: 6px 0; font-weight: 500; border-top: 0.5px solid var(--border); transition: border-color 0.2s;
 }
-:is(.form-grid, .modal-grid, .sheet-body, .fields) > label:focus-within { border-top-color: var(--text); }
-:is(.form-grid, .modal-grid, .sheet-body, .fields) > label > :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), select) {
+:is(.sheet-body, .fields) > label:focus-within { border-top-color: var(--text); }
+:is(.sheet-body, .fields) > label > :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), select) {
   flex: 1 1 8rem; min-width: 0; width: auto; padding: 0; border-radius: 0; background-color: transparent; box-shadow: none; font-weight: 400; text-align: right;
 }
-:is(.form-grid, .modal-grid, .sheet-body, .fields) > label > select:not([multiple]) { padding-right: 18px; background-position: right 0 center; text-align-last: right; }
-:is(.form-grid, .modal-grid, .sheet-body, .fields) > label > textarea { flex: 1 0 100%; padding: 0 0 8px; border-radius: 0; background: none; box-shadow: none; font-weight: 400; resize: none; field-sizing: content; min-height: 3.2em; }
-:is(.form-grid, .modal-grid, .sheet-body, .fields) > label > :is(small, .muted.small, .danger.small) { flex: 1 0 100%; font-weight: 400; padding-bottom: 6px; }
+:is(.sheet-body, .fields) > label > select:not([multiple]) { padding-right: 18px; background-position: right 0 center; text-align-last: right; }
+:is(.sheet-body, .fields) > label > textarea { flex: 1 0 100%; padding: 0 0 8px; border-radius: 0; background: none; box-shadow: none; font-weight: 400; resize: none; field-sizing: content; min-height: 3.2em; }
+:is(.sheet-body, .fields) > label > :is(small, .muted.small, .danger.small) { flex: 1 0 100%; font-weight: 400; padding-bottom: 6px; }
 /* Der Name eines Eintrags steht groß oben im Blatt, ohne Beschriftung */
 .name-field { border-top: 0 !important; min-height: 0 !important; padding: 0 0 10px !important; }
 .name-field > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -625,10 +627,10 @@ label.check { flex-direction: row-reverse; justify-content: space-between; }
 /* Runde Knöpfe zum Auswählen: Wochentage, Filter */
 .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; padding: 10px 0 14px; }
 .days button { justify-self: center; width: 100%; max-width: 44px; min-height: 44px; padding: 0; font-size: var(--fs-small); font-weight: 500; }
-.chips, .chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips.scroll-x { flex-wrap: nowrap; }
 .chips.scroll-x > * { flex: none; }
-.chips > :is(button, a), .chip-row > button, .chip { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 1rem; border-radius: 20px; font-size: var(--fs-small); font-weight: 500; white-space: nowrap; }
+.chips > :is(button, a) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 1rem; border-radius: 20px; font-size: var(--fs-small); font-weight: 500; white-space: nowrap; }
 .chips > a { background: var(--fill); color: inherit; text-decoration: none; }
 .chips > a:active { opacity: 0.6; }
 
@@ -749,9 +751,9 @@ details[open]::details-content { height: auto; }
 .ring-check { color: var(--ink-text); opacity: 0; transform: scale(0.3) rotate(-30deg); }
 .ring-icon svg { width: calc(var(--s, 64px) * 0.36); height: calc(var(--s, 64px) * 0.36); }
 .ring-check svg { width: calc(var(--s, 64px) * 0.41); height: calc(var(--s, 64px) * 0.41); }
-.ring.full .ring-fill { transform: none; }
-.ring.full .ring-icon { opacity: 0; transform: scale(0.4); }
-.ring.full .ring-check { opacity: 1; transform: none; }
+.ring.closed .ring-fill { transform: none; }
+.ring.closed .ring-icon { opacity: 0; transform: scale(0.4); }
+.ring.closed .ring-check { opacity: 1; transform: none; }
 /* Reihe aus Ringen mit Namen darunter */
 .rings { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 14px 0; margin: 0 -8px; }
 .rings > * { display: grid; justify-items: center; align-content: start; gap: 8px; min-width: 0; padding: 4px 2px; border-radius: 16px; background: none; font-size: min(0.875rem, 17px); font-weight: 500; line-height: 1.2; text-align: center; }

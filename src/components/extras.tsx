@@ -54,8 +54,7 @@ export function useNativeExtras() {
           list.forEach((i) => add('shopping', { name: i.name, amount: i.amount, aisle: categorize(i.name), done: false, added: today() }));
           if (list.length) show(`${list.length === 1 ? list[0].name : `${list.length} Sachen`} auf der Einkaufsliste`, { label: 'Ansehen', run: () => (location.hash = '#/einkauf') });
         } else if (it.kind === 'fokus') {
-          location.hash = '#/fokus';
-          if (!latest.current.focus.timer.running) latest.current.focus.start();
+          latest.current.focus.enter();
         } else if (it.kind === 'seite' && /^#\/[\w/-]*$/.test(it.text)) location.hash = it.text;
       }
     };

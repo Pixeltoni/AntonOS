@@ -62,11 +62,11 @@ function writeState(patch: Partial<IosCalState>) {
 
 function message(e: unknown): string {
   const text = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e);
-  if (/not implemented|UNIMPLEMENTED/i.test(text)) return 'Diese App-Version kann das noch nicht – bitte aktualisiere Daywerk über TestFlight.';
+  if (/not implemented|UNIMPLEMENTED/i.test(text)) return 'Diese App-Version kann das noch nicht. Aktualisiere Daywerk über TestFlight.';
   return text || 'Der Abgleich mit dem iPhone-Kalender ist fehlgeschlagen.';
 }
 
-const DENIED = 'Kein Zugriff auf deine iPhone-Kalender. Erlaube ihn in den iPhone-Einstellungen unter Apps › Daywerk › Kalender („Voller Zugriff“).';
+const DENIED = 'Kein Zugriff auf deine iPhone-Kalender. Erlaube ihn in den iPhone-Einstellungen unter „Apps“, „Daywerk“ und „Kalender“ mit „Voller Zugriff“.';
 
 type Store = { get: () => Data; mutate: (fn: (d: Data) => Data) => void };
 

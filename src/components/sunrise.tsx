@@ -51,7 +51,7 @@ function writeUpload(s: SunriseUpload) {
 
 function message(e: unknown): string {
   const text = e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e);
-  if (/Failed to fetch|NetworkError|Load failed/i.test(text)) return 'Keine Verbindung – der Plan wird hochgeladen, sobald du wieder online bist.';
+  if (/Failed to fetch|NetworkError|Load failed/i.test(text)) return 'Keine Verbindung. Der Plan wird hochgeladen, sobald du wieder online bist.';
   if (/licht_plan_setzen|schema cache|does not exist/i.test(text)) return 'Der Lichtwecker ist in der Cloud noch nicht eingerichtet.';
   return text || 'Der Plan ließ sich nicht hochladen.';
 }

@@ -111,7 +111,7 @@ export function useRingReminder() {
       const open = openRings(ringDay(data, goals, t));
       if (open.length === 0) return;
       const text = `Noch offen: ${open.join(', ')}`;
-      notify('Daywerk – schließ deine Ringe', text, 'ringe').then((ok) => {
+      notify('Schließ deine Ringe', text, 'ringe').then((ok) => {
         if (!ok) show(text, { label: 'Ansehen', run: () => (location.hash = '#/gewohnheiten') }, 10000);
       });
     };

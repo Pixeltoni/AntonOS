@@ -49,7 +49,7 @@ export function gradeLabel(value: number): string {
 }
 
 export function formatGrade(value: number | null, digits = 2): string {
-  return value === null ? '–' : value.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return value === null ? 'offen' : value.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
 /** Notenstufen einer einzelnen bestandenen Prüfung */

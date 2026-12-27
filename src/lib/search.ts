@@ -50,7 +50,7 @@ export function searchAll(data: Data, query: string, pages: NavItem[], limitPerG
   for (const p of pages) push({ key: `page-${p.path}`, group: 'Seiten', icon: p.icon, title: p.label, subtitle: 'Seite öffnen', href: `#/${p.path}` }, p.label, '', 2);
   for (const t of data.tasks) {
     push(
-      { key: `task-${t.id}`, group: 'Aufgaben', icon: t.status === 'erledigt' ? '☑️' : '⭕', title: t.title, subtitle: [course(t.courseId), t.due ? new Date(`${t.due}T12:00`).toLocaleDateString('de-DE') : '', t.status === 'erledigt' ? 'erledigt' : ''].filter(Boolean).join(' · '), href: '#/aufgaben' },
+      { key: `task-${t.id}`, group: 'Aufgaben', icon: t.status === 'erledigt' ? '☑️' : '⭕', title: t.title, subtitle: [course(t.courseId), t.due ? new Date(`${t.due}T12:00`).toLocaleDateString('de-DE') : '', t.status === 'erledigt' ? 'erledigt' : ''].filter(Boolean).join(', '), href: '#/aufgaben' },
       t.title, `${t.note ?? ''} ${(t.subtasks ?? []).map((s) => s.title).join(' ')}`, t.status === 'erledigt' ? -3 : 1,
     );
   }
@@ -58,33 +58,33 @@ export function searchAll(data: Data, query: string, pages: NavItem[], limitPerG
     const title = noteTitle(n);
     push({ key: `note-${n.id}`, group: 'Notizen', icon: '📝', title, subtitle: snippetAround(n.content, query) || course(n.courseId), href: `#/notizen/${n.id}` }, title, n.content);
   }
-  for (const c of data.cards) push({ key: `card-${c.id}`, group: 'Lernkarten', icon: '🧠', title: c.front, subtitle: `${course(c.courseId) || 'Lernkarte'} · ${c.back.slice(0, 60)}`, href: c.courseId ? `#/lernen/${c.courseId}` : '#/lernen' }, c.front, c.back);
+  for (const c of data.cards) push({ key: `card-${c.id}`, group: 'Lernkarten', icon: '🧠', title: c.front, subtitle: `${course(c.courseId) || 'Lernkarte'}, ${c.back.slice(0, 60)}`, href: c.courseId ? `#/lernen/${c.courseId}` : '#/lernen' }, c.front, c.back);
   for (const e of data.events) push({ key: `ev-${e.id}`, group: 'Termine', icon: '🗓️', title: e.title, subtitle: `${new Date(`${e.start}T12:00`).toLocaleDateString('de-DE')}${e.startTime ? `, ${e.startTime}` : ''}`, href: '#/kalender' }, e.title, e.note);
-  for (const x of data.exams) push({ key: `exam-${x.id}`, group: 'Prüfungen', icon: '📅', title: x.title, subtitle: `${new Date(`${x.date}T12:00`).toLocaleDateString('de-DE')} · ${x.location}`, href: '#/pruefungen' }, x.title, `${course(x.courseId)} ${x.location}`);
-  for (const c of data.courses) push({ key: `course-${c.id}`, group: 'Kurse', icon: '📚', title: c.name, subtitle: [c.code, c.lecturer, c.room].filter(Boolean).join(' · '), href: `#/kurse/${c.id}` }, c.name, `${c.code} ${c.lecturer} ${c.room}`);
+  for (const x of data.exams) push({ key: `exam-${x.id}`, group: 'Prüfungen', icon: '📅', title: x.title, subtitle: `${new Date(`${x.date}T12:00`).toLocaleDateString('de-DE')}, ${x.location}`, href: '#/pruefungen' }, x.title, `${course(x.courseId)} ${x.location}`);
+  for (const c of data.courses) push({ key: `course-${c.id}`, group: 'Kurse', icon: '📚', title: c.name, subtitle: [c.code, c.lecturer, c.room].filter(Boolean).join(', '), href: `#/kurse/${c.id}` }, c.name, `${c.code} ${c.lecturer} ${c.room}`);
   for (const p of data.projects) push({ key: `proj-${p.id}`, group: 'Projekte', icon: '🚀', title: p.title, subtitle: p.status, href: `#/projekte/${p.id}` }, p.title, p.description);
-  for (const g of data.goals) push({ key: `goal-${g.id}`, group: 'Ziele', icon: '🎯', title: g.title, subtitle: `${g.area} · ${g.progress} %`, href: '#/ziele' }, g.title, g.why);
+  for (const g of data.goals) push({ key: `goal-${g.id}`, group: 'Ziele', icon: '🎯', title: g.title, subtitle: `${g.area}, ${g.progress} %`, href: '#/ziele' }, g.title, g.why);
   for (const h of data.habits) push({ key: `habit-${h.id}`, group: 'Gewohnheiten', icon: h.icon, title: h.name, subtitle: 'Gewohnheit', href: '#/gewohnheiten' }, h.name);
   for (const p of data.people ?? []) {
     const bday = p.birthday ? `Geburtstag ${Number(p.birthday.slice(3))}.${Number(p.birthday.slice(0, 2))}.` : '';
-    push({ key: `person-${p.id}`, group: 'Menschen', icon: '👤', title: p.name, subtitle: [p.group, bday].filter(Boolean).join(' · ') || 'Mensch', href: `#/menschen/${p.id}` }, p.name, `${p.group} ${p.note} ${p.gifts.map((g) => g.title).join(' ')}`);
+    push({ key: `person-${p.id}`, group: 'Menschen', icon: '👤', title: p.name, subtitle: [p.group, bday].filter(Boolean).join(', ') || 'Mensch', href: `#/menschen/${p.id}` }, p.name, `${p.group} ${p.note} ${p.gifts.map((g) => g.title).join(' ')}`);
   }
-  for (const r of data.recipes ?? []) push({ key: `recipe-${r.id}`, group: 'Rezepte', icon: '🍽️', title: r.title, subtitle: [r.minutes ? `${r.minutes} Min.` : '', r.tags].filter(Boolean).join(' · ') || 'Rezept', href: `#/essen/${r.id}` }, r.title, `${r.tags} ${r.ingredients}`);
-  for (const t of data.trips ?? []) push({ key: `trip-${t.id}`, group: 'Reisen', icon: '✈️', title: t.title, subtitle: `${new Date(`${t.start}T12:00`).toLocaleDateString('de-DE')} – ${new Date(`${t.end}T12:00`).toLocaleDateString('de-DE')}`, href: `#/reisen/${t.id}` }, t.title, t.note);
+  for (const r of data.recipes ?? []) push({ key: `recipe-${r.id}`, group: 'Rezepte', icon: '🍽️', title: r.title, subtitle: [r.minutes ? `${r.minutes} Min.` : '', r.tags].filter(Boolean).join(', ') || 'Rezept', href: `#/essen/${r.id}` }, r.title, `${r.tags} ${r.ingredients}`);
+  for (const t of data.trips ?? []) push({ key: `trip-${t.id}`, group: 'Reisen', icon: '✈️', title: t.title, subtitle: `${new Date(`${t.start}T12:00`).toLocaleDateString('de-DE')} bis ${new Date(`${t.end}T12:00`).toLocaleDateString('de-DE')}`, href: `#/reisen/${t.id}` }, t.title, t.note);
   for (const l of data.loans ?? []) {
     const who = (l.personId && data.people.find((p) => p.id === l.personId)?.name) || l.who;
-    push({ key: `loan-${l.id}`, group: 'Verliehen & Garantien', icon: '📦', title: l.title, subtitle: [l.direction === 'verliehen' ? `verliehen an ${who}` : `geliehen von ${who}`, l.returned ? 'zurück' : ''].filter(Boolean).join(' · '), href: '#/sachen' }, l.title, `${who} ${l.note}`, l.returned ? -3 : 0);
+    push({ key: `loan-${l.id}`, group: 'Verliehen & Garantien', icon: '📦', title: l.title, subtitle: [l.direction === 'verliehen' ? `verliehen an ${who}` : `geliehen von ${who}`, l.returned ? 'zurück' : ''].filter(Boolean).join(', '), href: '#/sachen' }, l.title, `${who} ${l.note}`, l.returned ? -3 : 0);
   }
-  for (const w of data.warranties ?? []) push({ key: `warranty-${w.id}`, group: 'Verliehen & Garantien', icon: '🧾', title: w.title, subtitle: `Garantie bis ${new Date(`${w.until}T12:00`).toLocaleDateString('de-DE')}${w.store ? ` · ${w.store}` : ''}`, href: '#/sachen' }, w.title, `${w.store} ${w.note}`);
-  for (const r of data.recurring) if (r.type === 'Ausgabe') push({ key: `abo-${r.id}`, group: 'Abos', icon: '🔁', title: r.description || r.category, subtitle: `${r.amount.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })} · ${r.category}`, href: '#/abos' }, r.description || r.category, r.category);
+  for (const w of data.warranties ?? []) push({ key: `warranty-${w.id}`, group: 'Verliehen & Garantien', icon: '🧾', title: w.title, subtitle: `Garantie bis ${new Date(`${w.until}T12:00`).toLocaleDateString('de-DE')}${w.store ? `, ${w.store}` : ''}`, href: '#/sachen' }, w.title, `${w.store} ${w.note}`);
+  for (const r of data.recurring) if (r.type === 'Ausgabe') push({ key: `abo-${r.id}`, group: 'Abos', icon: '🔁', title: r.description || r.category, subtitle: `${r.amount.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })}, ${r.category}`, href: '#/abos' }, r.description || r.category, r.category);
   for (const s of data.shopping) push({ key: `shop-${s.id}`, group: 'Einkaufsliste', icon: s.done ? '☑️' : '🛒', title: s.name, subtitle: s.amount || 'Einkaufsliste', href: '#/einkauf' }, s.name);
   for (const m of data.media) {
     const read = m.kind === 'Buch' || m.kind === 'Hörbuch';
-    push({ key: `media-${m.id}`, group: 'Medien', icon: read ? '📖' : '📺', title: m.title, subtitle: [m.kind, m.creator, m.progress].filter(Boolean).join(' · '), href: read ? '#/lesen' : '#/schauen' }, m.title, m.creator);
+    push({ key: `media-${m.id}`, group: 'Medien', icon: read ? '📖' : '📺', title: m.title, subtitle: [m.kind, m.creator, m.progress].filter(Boolean).join(', '), href: read ? '#/lesen' : '#/schauen' }, m.title, m.creator);
   }
   for (const t of data.transactions) {
     push(
-      { key: `tx-${t.id}`, group: 'Buchungen', icon: '💸', title: t.description || t.category, subtitle: `${t.type === 'Ausgabe' ? '−' : '+'}${t.amount.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })} · ${new Date(`${t.date}T12:00`).toLocaleDateString('de-DE')}`, href: '#/finanzen' },
+      { key: `tx-${t.id}`, group: 'Buchungen', icon: '💸', title: t.description || t.category, subtitle: `${t.type === 'Ausgabe' ? '−' : '+'}${t.amount.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })}, ${new Date(`${t.date}T12:00`).toLocaleDateString('de-DE')}`, href: '#/finanzen' },
       t.description || t.category, `${t.category} ${t.account}`, -1,
     );
   }

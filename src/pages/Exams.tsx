@@ -81,10 +81,8 @@ function UpcomingExam({ exam, blocks, status, onEdit }: { exam: Exam; blocks: St
   const admission = admissionShort(course, data.sheets);
   const learn = () => {
     // Läuft schon ein Timer, bleibt er unverändert, sonst gingen Zeit und Zuordnung verloren
-    if (!focus.timer.active) {
-      focus.configure({ mode: 'lernen', courseId: exam.courseId });
-      focus.start();
-    } else location.hash = '#/fokus';
+    if (!focus.timer.active) focus.configure({ mode: 'lernen', courseId: exam.courseId });
+    focus.enter();
   };
   return (
     <section className="exam">

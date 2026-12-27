@@ -82,6 +82,9 @@ function useRoute(isTab: (page: string) => boolean): string[] {
   tab.current = isTab;
   useEffect(() => {
     trackHistory();
+    // Zurück landet man dort, wo man war; das übernimmt `spots` statt des Browsers
+    const spots = new Map<string, number>();
+    history.scrollRestoration = 'manual';
     // Wischt man in Safari am Rand zurück, animiert schon der Browser
     let swiped = false;
     const onPop = (e: PopStateEvent) => {
@@ -91,10 +94,11 @@ function useRoute(isTab: (page: string) => boolean): string[] {
       const from = last.current;
       const to = read();
       const back = trackHistory();
+      spots.set(from.join('/'), window.scrollY);
       last.current = to;
       const show = () => {
         flushSync(() => setRoute(read()));
-        window.scrollTo(0, 0);
+        window.scrollTo(0, (back && spots.get(to.join('/'))) || 0);
       };
       if (swiped) show();
       else transitionTo(navDirection(from.length ? from : [START], to.length ? to : [START], tab.current, back), show);
@@ -239,8 +243,8 @@ function Shell() {
       <main className={current === 'dashboard' ? 'wide' : ''}>
         {saveFailed && (
           <p className="alert" role="alert">
-            Speichern fehlgeschlagen – vermutlich ist der Browser-Speicher voll. Entferne große hochgeladene Bilder oder nutze
-            Bild-Links statt Uploads, und lade ein <a href="#/einstellungen/daten">Backup</a> herunter.
+            Daywerk konnte nicht speichern, wahrscheinlich ist der Speicher voll. Lade zuerst ein <a href="#/einstellungen/daten">Backup</a> herunter
+            und entferne dann große Bilder.
           </p>
         )}
         <OfflineBanner />

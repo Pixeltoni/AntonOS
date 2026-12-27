@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useStore } from '../store';
 import type { Appearance, ThemeMode } from '../types';
 import { backgroundCss, dimOpacity } from '../lib/appearance';
+import { extras } from '../lib/native';
 import { Choice, Regler } from './ui';
 import { ImageInput } from './widgets';
 
@@ -17,6 +18,12 @@ export function AppearanceLayer() {
     if (theme === 'hell') root.dataset.theme = 'light';
     else if (theme === 'dunkel') root.dataset.theme = 'dark';
     else delete root.dataset.theme;
+    // Fest gewählt gilt das auch für die Leiste des Browsers bzw. des iPhones
+    document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => {
+      const dark = theme === 'system' ? m.media.includes('dark') : theme === 'dunkel';
+      m.content = dark ? '#000000' : '#ffffff';
+    });
+    void extras((p) => p.setTheme({ mode: theme }), undefined);
   }, [theme]);
 
   useEffect(() => {

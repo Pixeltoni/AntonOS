@@ -42,9 +42,9 @@ export const feedStale = (feed: CalFeed, now: number) => !feed.lastSync || now -
 
 /** Verständliche Fehlermeldung */
 export function feedError(status: number | null, text?: string): string {
-  if (status === null) return 'Nicht erreichbar. Im Browser blockieren viele Uni-Server den Abruf – in der iPhone-App klappt es.';
+  if (status === null) return 'Nicht erreichbar. Im Browser blockieren viele Uni-Server den Abruf, in der iPhone-App klappt es.';
   if (status === 404) return 'Den Kalender gibt es unter diesem Link nicht (404).';
-  if (status === 401 || status === 403) return 'Kein Zugriff – ist der Link noch gültig?';
+  if (status === 401 || status === 403) return 'Kein Zugriff. Ist der Link noch gültig?';
   if (status >= 400) return `Der Server antwortet mit Fehler ${status}.`;
   if (text !== undefined && !/BEGIN:VCALENDAR/i.test(text)) return 'Unter dem Link liegt kein Kalender (.ics).';
   return '';

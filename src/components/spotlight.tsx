@@ -112,7 +112,7 @@ export function Spotlight() {
       }
       out.push(
         { key: 'a-assist', group: 'Schnell', icon: '🪄', title: 'Eintragen', hint: '„Erinnere mich morgen um 8 …“', run: () => { close(); openAssistant(); } },
-        { key: 'a-focus', group: 'Schnell', icon: '⏱️', title: focus.timer.active ? 'Zum laufenden Fokus' : 'Fokus starten', run: () => { if (!focus.timer.active) focus.start(); go('#/fokus'); } },
+        { key: 'a-focus', group: 'Schnell', icon: '⏱️', title: focus.timer.active ? 'Zum laufenden Fokus' : 'Fokus starten', run: () => { close(); focus.enter(); } },
         { key: 'a-note', group: 'Schnell', icon: '📝', title: 'Neue Notiz', run: () => { const id = add('notes', { title: '', courseId: null, content: '', updated: new Date().toISOString() }); go(`#/notizen/${id}`); } },
       );
       return out;
@@ -143,7 +143,7 @@ export function Spotlight() {
     const due = qa.due ? new Date(`${qa.due}T12:00`).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' }) : '';
     out.push({
       key: 'x-task', group: 'Aktionen', icon: '✅', title: `Neue Aufgabe „${qa.title || q}“`,
-      hint: [due, qa.dueTime, qa.priority && `Priorität ${qa.priority}`, data.courses.find((c) => c.id === qa.courseId)?.name].filter(Boolean).join(' · ') || '↵',
+      hint: [due, qa.dueTime, qa.priority && `Priorität ${qa.priority}`, data.courses.find((c) => c.id === qa.courseId)?.name].filter(Boolean).join(', '),
       run: () => {
         add('tasks', { title: qa.title || q, courseId: qa.courseId, kind: 'Aufgabe', status: 'offen', priority: qa.priority ?? 'mittel', due: qa.due, dueTime: qa.dueTime });
         show(`Aufgabe „${qa.title || q}“ angelegt`, { label: 'Ansehen', run: () => (location.hash = '#/aufgaben') });
@@ -181,11 +181,9 @@ export function Spotlight() {
       key: 'x-focus', group: 'Aktionen', icon: '⏱️', title: course ? `Fokus starten: ${course.name}` : 'Fokus starten', hint: `${focus.timer.config.work} Min.`,
       run: () => {
         // Ein laufender Timer läuft einfach weiter
-        if (!focus.timer.active) {
-          if (course) focus.configure({ courseId: course.id, mode: 'lernen' });
-          focus.start();
-        }
-        go('#/fokus');
+        if (!focus.timer.active && course) focus.configure({ courseId: course.id, mode: 'lernen' });
+        close();
+        focus.enter();
       },
     });
     return out;

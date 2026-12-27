@@ -62,7 +62,7 @@ export function MoodCheckIn({ compact, shape }: { compact?: boolean; shape?: boo
           <label>Ein Satz zum Tag<input value={note} placeholder="wenn du magst" onChange={(e) => setNote(e.target.value)} onBlur={() => note.trim() !== entry.note && update('moods', entry.id, { note: note.trim() })} /></label>
           <div className="field">
             <div><strong>Schlaf</strong><span>Stunden in der letzten Nacht</span></div>
-            <Stepper label="Schlaf" value={entry.sleep === null || entry.sleep === undefined ? '–' : String(entry.sleep).replace('.', ',')} onStep={(d) => setSleep((entry.sleep ?? 7) + (entry.sleep ? d * 0.5 : 0))} />
+            <Stepper label="Schlaf" value={entry.sleep === null || entry.sleep === undefined ? 'offen' : String(entry.sleep).replace('.', ',')} onStep={(d) => setSleep((entry.sleep ?? 7) + (entry.sleep ? d * 0.5 : 0))} />
           </div>
         </div>
       )}

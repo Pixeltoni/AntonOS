@@ -104,7 +104,7 @@ describe('Routinen: Ablauf', () => {
     expect(s.detail).toBe('07:01 🧘 Dehnen\n07:06 🛏️ Bett machen');
     const waiting = routineActivityState({ ...startRun(routine, T0), index: 2 }, routine, T0)!;
     expect(waiting.paused).toBe(true);
-    expect(waiting.goal).toBe('🛏️ Bett machen – abhaken');
+    expect(waiting.goal).toBe('🛏️ Bett machen, abhaken');
     expect(waiting.detail).toBe('Danach: 🚿 Duschen');
   });
 });

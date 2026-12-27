@@ -86,10 +86,7 @@ export function Areas() {
   const runAction = (a: QuickAction) => {
     if ('prefill' in a) openAssistant(a.prefill);
     else if ('href' in a) location.hash = a.href;
-    else {
-      if (!focus.timer.running) focus.start();
-      location.hash = '#/fokus';
-    }
+    else focus.enter();
   };
 
   /* ---- Menüs ---- */

@@ -107,7 +107,7 @@ describe('Essen: Tage, Ziele und Wasser', () => {
     expect(week[5]).toMatchObject({ date: '2026-11-28', training: true, hit: true, proteinGoal: 135 });
     expect(week[6]).toMatchObject({ logged: true, hit: false, water: 1750 });
     expect(week[0].logged).toBe(false);
-    expect(summaryLine({ kcal: 1640, protein: 112.4, water: 1800 })).toBe('1.640 kcal · 112 g Eiweiß · 1,8 l');
+    expect(summaryLine({ kcal: 1640, protein: 112.4, water: 1800 })).toBe('1.640 kcal, 112 g Eiweiß, 1,8 l');
   });
 
   it('zählt Wasser je Tag, nie unter null', () => {

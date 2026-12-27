@@ -171,7 +171,7 @@ function BlockSheet({ block, onClose }: { block: PlanBlock; onClose: () => void 
   };
   return (
     <Sheet title={block.title} submitLabel="Sichern" onClose={onClose} onSubmit={save}>
-      <div className="modal-grid">
+      <div className="fields">
         <label>Beginn<input type="time" value={time} onChange={(e) => e.target.value && setTime(e.target.value)} /></label>
         <label>Dauer in Minuten<input type="number" min={5} step={5} value={minutes} onChange={(e) => setMinutes(e.target.value)} /></label>
       </div>

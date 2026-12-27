@@ -306,5 +306,3 @@ export const NOTE_TEMPLATES: NoteTemplate[] = [
 /** Auswahl an Symbolen für Notizen */
 export const NOTE_EMOJIS = ['📝', '📌', '💡', '🎯', '📚', '🎓', '🧠', '📐', '🧮', '∑', '🔬', '💻', '🗣️', '🤖', '🎁', '🛒', '🍳', '✈️', '🏃', '💰', '❤️', '🌱', '🎵', '⭐'];
 
-/** Farben für Notizen (wie bei Listen) */
-export const NOTE_COLORS = ['#FF9500', '#FF3B30', '#FF2D55', '#AF52DE', '#5856D6', '#007AFF', '#30B0C7', '#34C759', '#A2845E', '#8E8E93'];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { interpret, reminderTitle } from './assistant';
+import { describeIntent, intentKind, interpret, reminderTitle } from './assistant';
 
 // Dienstag, 27.10.2026, 15:20 Uhr
 const NOW = new Date(2026, 9, 27, 15, 20);
@@ -85,5 +85,21 @@ describe('Assistentin', () => {
     expect(reminderTitle('ich zum Bäcker geh')).toBe('Zum Bäcker gehen');
     expect(reminderTitle('ich einkaufen muss')).toBe('Einkaufen');
     expect(reminderTitle('Rechnung bezahlen')).toBe('Rechnung bezahlen');
+  });
+
+  it('sagt, was aus einem Satz wird', () => {
+    const line = (text: string) => {
+      const intent = interpret(text, NOW, { habits })!;
+      const { title, detail } = describeIntent(intent, habits, '2026-10-27');
+      return [intentKind(intent), title, detail];
+    };
+    expect(line('Termin Zahnarzt morgen 10 Uhr')).toEqual(['Termin', 'Zahnarzt', 'Morgen um 10:00']);
+    expect(line('Termin Kino Freitag 20-22 Uhr')).toEqual(['Termin', 'Kino', 'Freitag, 30. Oktober, 20:00 bis 22:00']);
+    expect(line('Erinnere mich morgen um 8, dass ich den Müll mitnehme')).toEqual(['Erinnerung', 'Den Müll mitnehmen', 'Morgen um 08:00']);
+    expect(line('Füge 2 Bananen und Milch zu meiner Einkaufsliste hinzu')).toEqual(['Einkauf', '2 Bananen und Milch', 'Kommt auf die Einkaufsliste']);
+    expect(line('Ich habe 12 € für Pizza ausgegeben').slice(0, 2)).toEqual(['Ausgabe', 'Pizza']);
+    expect(line('Ich habe 12 € für Pizza ausgegeben')[2]).toMatch(/^12\s€, /);
+    expect(line('Wäsche waschen')).toEqual(['Aufgabe', 'Wäsche waschen', 'Ohne Datum']);
+    expect(line('Notiz: Idee')).toEqual(['Notiz', 'Idee', '']);
   });
 });

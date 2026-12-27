@@ -5,18 +5,19 @@
  * der Assistentin. Logik ohne React in lib/braindump.ts.
  */
 import { useEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Mic, Square, Brain } from 'lucide-react';
+import { Mic, Square } from 'lucide-react';
 import { useStore } from '../store';
 import { today } from '../lib/dates';
-import { INTENT_LABELS, type Intent } from '../lib/assistant';
+import { describeIntent, intentKind, type Intent } from '../lib/assistant';
+import { amount } from '../lib/headline';
 import { dumpError, dumpRequest, MAX_DUMP_CHARS, mergeHabitIntents, parseDump } from '../lib/braindump';
 import { joinSpeech, transcriptOf } from '../lib/speech';
 import { SUPABASE_KEY, SUPABASE_URL, supabase } from '../lib/cloud';
 import { askNotifications } from '../lib/notify';
-import { applyIntent, SpeechCtor, summary, type Applied, type Recognition } from './assistant';
+import { applyIntent, SpeechCtor, type Applied, type Recognition } from './assistant';
+import { Sheet } from './sheet';
 import { useToast } from './toast';
-import { Icon } from './icons';
+import { CheckMark, GrowArea } from './ui';
 
 const OPEN_EVENT = 'antonos:gedanken';
 /** Öffnet den Gedanken-Dump (optional gleich mit Text, z. B. aus Siri) */
@@ -114,7 +115,7 @@ export function BrainDump() {
       r.onerror = (e) => {
         if (e.error === 'no-speech' || e.error === 'aborted') return;
         session.stopped = true;
-        setProblem(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'Das Mikrofon ist nicht erlaubt – bitte in den Einstellungen erlauben.' : 'Die Spracherkennung hat nicht geklappt. Du kannst auch tippen oder das Diktieren der Tastatur nehmen.');
+        setProblem(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'Das Mikrofon ist nicht erlaubt. Du kannst es in den Einstellungen des Geräts erlauben.' : 'Die Spracherkennung hat nicht geklappt. Du kannst auch tippen oder das Diktieren der Tastatur nehmen.');
       };
       r.onend = () => {
         session.heard = joinSpeech(session.heard, pending);
@@ -162,7 +163,7 @@ export function BrainDump() {
       return;
     }
     if (!res.intents.length) {
-      setProblem('Darin habe ich nichts zum Eintragen gefunden. Sag es etwas genauer, z. B. „morgen Blatt abgeben“.');
+      setProblem('Darin habe ich nichts zum Eintragen gefunden. Sag es etwas genauer, zum Beispiel „morgen Blatt abgeben“.');
       setPhase('eingabe');
       return;
     }
@@ -178,73 +179,62 @@ export function BrainDump() {
     for (const intent of mergeHabitIntents(items.filter((_, i) => picked[i]))) done.push(applyIntent(intent, text, d, { add, update, remove }));
     if (items.some((x, i) => picked[i] && x.kind === 'task' && x.remind)) askNotifications();
     setOpen(false);
-    show(`${done.length} ${done.length === 1 ? 'Eintrag' : 'Einträge'} übernommen`, { label: 'Widerrufen', run: () => done.forEach((x) => x.undo()) });
+    show(`${amount(done.length, 'Eintrag', 'Einträge', '')} übernommen`, { label: 'Widerrufen', run: () => done.forEach((x) => x.undo()) });
   };
 
   if (!open) return null;
   const count = picked.filter(Boolean).length;
 
-  return createPortal(
-    <div className="modal-backdrop sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}>
-      <div className="modal sheet dump" role="dialog" aria-modal="true" aria-label="Gedanken-Dump">
-        <div className="sheet-head">
-          <button type="button" className="sheet-cancel" onClick={() => setOpen(false)}>Abbrechen</button>
-          <strong>{phase === 'liste' ? `${items.length} ${items.length === 1 ? 'Eintrag' : 'Einträge'} erkannt` : 'Gedanken-Dump'}</strong>
-          {phase === 'liste' ? (
-            <button type="button" className="sheet-done" disabled={count === 0} onClick={takeOver}>Übernehmen</button>
-          ) : (
-            <button type="button" className="sheet-done" disabled={!text.trim() || phase === 'sortiere'} onClick={sort}>Sortieren</button>
-          )}
-        </div>
-        <div className="sheet-body dump-body">
-          {phase !== 'liste' && (
-            <>
-              <p className="muted small">Sag oder tipp einfach alles, was dir im Kopf herumgeht. Daywerk macht daraus Aufgaben, Termine, Einkauf, Ausgaben und Notizen.</p>
-              <textarea
-                className="dump-text"
-                value={text}
-                maxLength={MAX_DUMP_CHARS}
-                onChange={(e) => setText(e.target.value)}
-                rows={7}
-                placeholder="Morgen Mathe-Blatt abgeben, Freitag um acht Kino mit Lea, wir brauchen Milch und Eier, gestern zwölf Euro Mensa …"
-                aria-label="Was dir im Kopf herumgeht"
-                disabled={phase === 'sortiere'}
-              />
-              {canListen && (
-                <button type="button" className={`dump-mic ${listening ? 'on' : ''}`} onClick={listen} disabled={phase === 'sortiere'} aria-label={listening ? 'Zuhören beenden' : 'Sprechen'}>
-                  <Icon icon={listening ? Square : Mic} size={28} />
-                  <span>{listening ? 'Ich höre zu … tippen zum Beenden' : 'Tippen und reden'}</span>
+  if (phase === 'liste')
+    return (
+      <Sheet
+        title={`${amount(items.length, 'Eintrag', 'Einträge', '')} gefunden`}
+        onClose={() => setOpen(false)}
+        onSubmit={takeOver}
+        submitLabel={count === items.length ? 'Alles übernehmen' : `${count} übernehmen`}
+        submitDisabled={count === 0}
+      >
+        <ul className="list" style={{ ['--inset' as string]: '42px' }}>
+          {items.map((intent, i) => {
+            const { title, detail } = describeIntent(intent, data.habits, t);
+            return (
+              <li key={i}>
+                <button type="button" className="row-button" role="checkbox" aria-checked={picked[i]} onClick={() => setPicked((p) => p.map((x, j) => (j === i ? !x : x)))}>
+                  <CheckMark on={picked[i]} />
+                  <span className="grow"><strong>{title}</strong><small className="clamp">{[intentKind(intent), detail.replace(/^(Heute|Morgen|Gestern|Irgendwann|Ohne|Kommt)(?= |$)/, (w) => w.toLowerCase())].filter(Boolean).join(', ')}</small></span>
                 </button>
-              )}
-              {!canListen && <p className="muted small">Tipp: Zum Sprechen das Mikrofon der Tastatur (Diktieren) benutzen.</p>}
-              {phase === 'sortiere' && (
-                <p className="dump-wait" role="status"><Icon icon={Brain} size={18} /> Ich sortiere …</p>
-              )}
-            </>
-          )}
-          {phase === 'liste' && (
-            <ul className="dump-list">
-              {items.map((intent, i) => (
-                <li key={i}>
-                  <label className="dump-item">
-                    <input type="checkbox" checked={picked[i]} onChange={(e) => setPicked((p) => p.map((x, j) => (j === i ? e.target.checked : x)))} />
-                    <span className="dump-item-text">
-                      <strong>{summary(intent, data, t)}</strong>
-                      <span className="muted small">{intent.kind === 'task' && intent.remind ? 'Erinnerung' : INTENT_LABELS[intent.kind].label}</span>
-                    </span>
-                  </label>
-                </li>
-              ))}
-            </ul>
-          )}
-          {phase === 'liste' && (
-            <button type="button" className="link-button" onClick={() => setPhase('eingabe')}>Text ändern</button>
-          )}
-          {problem && <p className="danger small" role="alert">{problem}</p>}
-          <p className="muted small">Braucht Internet und eine Anmeldung bei der Synchronisierung. Zählt zum KI-Kontingent (30 am Tag, zusammen mit den Lernkarten).</p>
-        </div>
-      </div>
-    </div>,
-    document.body,
+              </li>
+            );
+          })}
+        </ul>
+        <button type="button" className="row-button ruled" onClick={() => setPhase('eingabe')}>Text ändern</button>
+      </Sheet>
+    );
+
+  const sorting = phase === 'sortiere';
+  return (
+    <Sheet title="Was geht dir durch den Kopf?" onClose={() => setOpen(false)} onSubmit={sort} submitLabel={sorting ? 'Wird sortiert …' : 'Sortieren'} submitDisabled={!text.trim() || sorting}>
+      <GrowArea
+        className="dump-text"
+        value={text}
+        maxLength={MAX_DUMP_CHARS}
+        onChange={(e) => setText(e.target.value)}
+        rows={6}
+        placeholder="Morgen Mathe-Blatt abgeben, Freitag um acht Kino mit Lea, wir brauchen Milch und Eier, gestern zwölf Euro Mensa …"
+        aria-label="Was dir durch den Kopf geht"
+        disabled={sorting}
+      />
+      {(listening || sorting) && <div className="loading" role="status" aria-label={sorting ? 'Wird sortiert' : 'Ich höre zu'} />}
+      {problem && <p className="note danger" role="alert">{problem}</p>}
+      {canListen && !sorting && (
+        <button type="button" className={`with-icon dump-mic ${listening ? 'selected' : ''}`} onClick={listen}>
+          {listening ? <Square size={16} fill="currentColor" aria-hidden="true" /> : <Mic size={20} aria-hidden="true" />}{listening ? 'Fertig geredet' : 'Drauflosreden'}
+        </button>
+      )}
+      <p className="note">
+        {canListen ? '' : 'Sprechen geht mit dem Mikrofon der Tastatur. '}
+        Daywerk macht daraus Aufgaben, Termine, Einkauf, Ausgaben und Notizen. Das geht nur mit Internet und Anmeldung, bis zu 30 Mal am Tag, zusammen mit den Lernkarten.
+      </p>
+    </Sheet>
   );
 }

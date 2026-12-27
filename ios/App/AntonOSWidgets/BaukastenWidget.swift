@@ -91,7 +91,7 @@ extension WCustom {
         func b(_ kind: String, _ label: String, _ text: String, _ sub: String = "", share: Double = -1, color: String = "#2BB85D", at: Double = 0, icon: String = "", wide: Bool = false) -> WCustomBlock {
             WCustomBlock(kind: kind, wide: wide, label: label, text: text, sub: sub, share: share, color: color, items: [], at: at, url: "", icon: icon)
         }
-        return WCustom(id: "beispiel", name: "Mein Widget", size: "mittel", look: "dunkel", rows: [
+        return WCustom(id: "beispiel", name: "Mein Widget", size: "mittel", look: "hell", rows: [
             [b("ring", "Lernen", "1:30", share: 0.75, color: "#3FD674"), b("zahl", "Aufgaben", "3", "offen", share: 0.4)],
             [b("countdown", "Analysis", "12 Tage", "Fr., 11. Dez.", color: "#FF9500", at: now + 12 * 86_400_000), b("knopf", "", "Fokus starten", icon: "timer")],
         ], lines: 2)
@@ -126,8 +126,6 @@ struct BaukastenProvider: AppIntentTimelineProvider {
 
 /* ---------- Darstellung ---------- */
 
-private let brandGreen = Color(hex: "#2BB85D")
-
 struct BaukastenView: View {
     @Environment(\.widgetFamily) private var family
     let entry: BaukastenEntry
@@ -135,49 +133,47 @@ struct BaukastenView: View {
     var body: some View {
         if let w = entry.widget, !w.rows.isEmpty {
             let small = family == .systemSmall
-            VStack(spacing: 6) {
-                ForEach(Array(w.rows.enumerated()), id: \.offset) { _, row in
-                    HStack(spacing: 6) {
-                        ForEach(Array(row.enumerated()), id: \.offset) { _, block in
-                            BlockCell(block: block, lines: w.lines, now: entry.date, compact: small || row.count > 1, linked: !small, look: w.look)
+            VStack(spacing: 0) {
+                ForEach(Array(w.rows.enumerated()), id: \.offset) { rowIndex, row in
+                    if rowIndex > 0 { Haarlinie() }
+                    HStack(spacing: 0) {
+                        ForEach(Array(row.enumerated()), id: \.offset) { index, block in
+                            if index > 0 { Haarlinie(vertical: true) }
+                            BlockCell(block: block, lines: w.lines, now: entry.date, compact: small || row.count > 1, tight: small && row.count > 1, linked: !small)
+                                .padding(.leading, index > 0 ? 12 : 0)
+                                .padding(.trailing, index < row.count - 1 ? 12 : 0)
                         }
                     }
+                    .padding(.top, rowIndex > 0 ? 8 : 0)
+                    .padding(.bottom, rowIndex < w.rows.count - 1 ? 8 : 0)
                     .frame(maxHeight: .infinity)
                 }
             }
-            .padding(12)
+            .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            VStack(alignment: .leading, spacing: 6) {
-                Image(systemName: "square.grid.2x2").font(.title3).foregroundStyle(brandGreen)
-                Text("Widget-Baukasten").font(.subheadline.weight(.semibold))
-                Text("Bau dir in Daywerk unter „Widget-Baukasten“ ein eigenes Widget.").font(.caption).foregroundStyle(.secondary)
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            PurSatz("Bau dir ein Widget.", "In Daywerk unter „Widget-Baukasten“.", size: 19, lines: 5).padding(16).purFrame()
         }
     }
 }
 
-/// Ein Kästchen im Widget
+/// Ein Feld im Widget, durch Haarlinien getrennt
 struct BlockCell: View {
     let block: WCustomBlock
     let lines: Int
     let now: Date
     /// Halbe Breite oder kleines Widget
     let compact: Bool
+    /// Halbe Breite im kleinen Widget
+    let tight: Bool
     /// Eigene Links gehen nur im mittleren und großen Widget
     let linked: Bool
-    let look: String
-
-    private var tint: Color { Color(hex: block.color) }
-    private var tile: Color { look == "hell" ? Color.primary.opacity(0.06) : Color.white.opacity(0.1) }
 
     var body: some View {
         if block.kind == "knopf" {
             button
         } else if linked, let url = block.link {
-            Link(destination: url) { content }
+            Link(destination: url) { content.foregroundStyle(Color.primary).contentShape(Rectangle()) }
         } else {
             content
         }
@@ -193,96 +189,70 @@ struct BlockCell: View {
             default: text
             }
         }
-        .padding(8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(tile))
+        .purFrame()
     }
 
-    private var caption: some View {
-        Text(block.label)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-    }
-
+    @ViewBuilder
     private var ring: some View {
-        GeometryReader { geo in
-            let side = max(20, min(geo.size.width, geo.size.height - (compact ? 14 : 0)))
-            let stroke = max(4, side / 8)
-            let circle = ZStack {
-                Circle().stroke(tint.opacity(0.22), lineWidth: stroke)
-                Circle()
-                    .trim(from: 0, to: min(max(block.share, 0), 1))
-                    .stroke(tint, style: StrokeStyle(lineWidth: stroke, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                Text(block.text)
-                    .font(.system(size: max(9, side / 4.2), weight: .bold, design: .rounded))
-                    .minimumScaleFactor(0.5)
-                    .lineLimit(1)
-                    .padding(stroke + 2)
-            }
-            .frame(width: side - stroke, height: side - stroke)
-            if compact {
-                VStack(spacing: 3) {
-                    circle
-                    caption
+        if tight {
+            VStack(alignment: .leading, spacing: 3) {
+                Leise(block.label, size: 11)
+                PurRing(share: block.share, line: 3.5, dot: true) {
+                    Text(block.text).font(.system(size: 12, weight: .semibold)).minimumScaleFactor(0.5).lineLimit(1).padding(7)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                HStack(spacing: 12) {
-                    circle
-                    VStack(alignment: .leading, spacing: 2) {
-                        caption
-                        Text(block.text).font(.system(size: 22, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.6)
-                        if !block.sub.isEmpty { Text(block.sub).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
-                    }
-                    Spacer(minLength: 0)
-                }
-                .frame(maxHeight: .infinity)
+                .aspectRatio(1, contentMode: .fit)
             }
+        } else {
+            wideRing
         }
     }
 
-    private var number: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 4) {
-                Circle().fill(tint).frame(width: 6, height: 6)
-                caption
+    private var wideRing: some View {
+        HStack(spacing: 10) {
+            PurRing(share: block.share, line: 4, dot: true) {
+                if compact { Text(block.text).font(.system(size: 14, weight: .semibold)).minimumScaleFactor(0.5).lineLimit(1).padding(8) }
+            }
+            .aspectRatio(1, contentMode: .fit)
+            .frame(maxWidth: 64, maxHeight: 64)
+            VStack(alignment: .leading, spacing: 0) {
+                Leise(block.label, size: 12.5, lines: 2)
+                if !compact {
+                    Text(block.text).bigNumber(23)
+                    if !block.sub.isEmpty { Leise(block.sub.pur, size: 12.5) }
+                }
             }
             Spacer(minLength: 0)
-            Text(block.text)
-                .font(.system(size: compact ? 24 : 30, weight: .bold, design: .rounded))
-                .minimumScaleFactor(0.5)
-                .lineLimit(1)
-            if !block.sub.isEmpty { Text(block.sub).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1) }
-            if block.share >= 0 {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(tint.opacity(0.22))
-                        Capsule().fill(tint).frame(width: geo.size.width * min(max(block.share, 0), 1))
-                    }
-                }
-                .frame(height: 4)
-                .padding(.top, 2)
+        }
+        .frame(maxHeight: .infinity)
+    }
+
+    private var number: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Leise(block.label, size: 12.5)
+            if compact && block.share >= 0 {
+                // Mit Balken ist es für drei Zeilen zu eng
+                PurZahl(value: block.text, unit: block.sub.pur, size: 24)
+            } else {
+                Text(block.text).bigNumber(compact ? 24 : 30)
+                if !block.sub.isEmpty { Leise(block.sub.pur, size: 12.5) }
             }
+            Spacer(minLength: 0)
+            if block.share >= 0 { PurStrecke(share: block.share, dot: 9) }
         }
     }
 
     private var list: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            caption
+        VStack(alignment: .leading, spacing: 5) {
+            Leise(block.label, size: 12.5)
             if block.items.isEmpty {
-                Text(block.text.isEmpty ? "Nichts offen" : block.text).font(.system(size: 12)).foregroundStyle(.secondary)
+                Text(block.text.isEmpty ? "Nichts offen" : block.text).font(.system(size: 14, weight: .medium))
             }
             ForEach(Array(block.items.prefix(max(1, lines)).enumerated()), id: \.offset) { _, item in
-                HStack(spacing: 6) {
-                    Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 11))
-                        .foregroundStyle(item.done ? brandGreen : Color(hex: item.color))
+                HStack(spacing: 7) {
+                    PurKreis(done: item.done, size: 14)
                     Text(item.text)
-                        .font(.system(size: 12))
-                        .strikethrough(item.done)
-                        .foregroundStyle(item.done ? Color.secondary : Color.primary)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(item.done ? Pur.muted : Color.primary)
                         .lineLimit(1)
                 }
             }
@@ -295,54 +265,44 @@ struct BlockCell: View {
         if let target = block.target {
             let cal = Calendar.current
             let days = cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: target)).day ?? 0
+            let size: CGFloat = tight ? 19 : compact ? 24 : 30
             if target <= now {
-                Text("jetzt")
+                Text("Jetzt").bigNumber(size)
             } else if days >= 2 {
-                HStack(alignment: .firstTextBaseline, spacing: 3) {
-                    Text("\(days)")
-                    Text("Tage").font(.system(size: 12, weight: .semibold))
-                }
+                PurZahl(value: "\(days)", unit: "Tage", size: size)
             } else if days == 1 {
-                Text("morgen")
+                Text("Morgen").bigNumber(size)
             } else {
-                Text(target, style: .timer).monospacedDigit()
+                Text(target, style: .timer).bigNumber(size)
             }
         } else {
-            Text(block.text).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
+            Text(block.text).font(.system(size: 14, weight: .medium)).foregroundStyle(Pur.muted)
         }
     }
 
     private var countdown: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 4) {
-                Image(systemName: "hourglass").font(.system(size: 10, weight: .bold)).foregroundStyle(tint)
-                caption
-            }
-            Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 0) {
+            Leise(block.label, size: 12.5)
             countdownValue
-                .font(.system(size: compact ? 22 : 28, weight: .bold, design: .rounded))
-                .minimumScaleFactor(0.5)
-                .lineLimit(1)
-            if !block.sub.isEmpty && block.target != nil { Text(block.sub).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1) }
+            if !block.sub.isEmpty && block.target != nil { Leise(block.sub.pur, size: 12.5) }
+            Spacer(minLength: 0)
         }
     }
 
     private var text: some View {
-        Text(block.text)
-            .font(.system(size: compact ? 14 : 18, weight: .semibold, design: .rounded))
-            .minimumScaleFactor(0.6)
+        PurSatz(block.text, size: compact ? 15 : 19, lines: 6)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
     }
 
     private var button: some View {
-        let label = HStack(spacing: 6) {
-            if !block.icon.isEmpty { Image(systemName: block.icon).font(.system(size: 14, weight: .bold)) }
-            Text(block.text).font(.system(size: 13, weight: .bold)).lineLimit(2).minimumScaleFactor(0.7)
+        let label = PurPille(main: true, height: compact ? 36 : 40) {
+            Text(block.text)
+                .font(.system(size: tight ? 11 : compact ? 15 : 17, weight: .semibold))
+                .lineLimit(tight ? 2 : 1)
+                .multilineTextAlignment(.center)
+                .minimumScaleFactor(0.6)
         }
-        .foregroundStyle(look == "gruen" ? Color(hex: "#145C2E") : .white)
-        .padding(8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(look == "gruen" ? Color.white : brandGreen))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         return Group {
             if linked, let url = block.link { Link(destination: url) { label } } else { label }
         }
@@ -354,15 +314,15 @@ struct BaukastenWidget: Widget {
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: Self.kind, intent: BaukastenConfigIntent.self, provider: BaukastenProvider()) { entry in
-            let look = entry.widget?.look ?? "dunkel"
+            // „hell“ folgt dem iPhone, „gruen“ (früher eine grüne Fläche) ist immer hell, „dunkel“ immer dunkel
+            let look = entry.widget?.look ?? "hell"
+            let scheme: ColorScheme? = look == "dunkel" ? .dark : look == "gruen" ? .light : nil
             let first = entry.widget?.rows.flatMap { $0 }.first { !$0.url.isEmpty }
             Group {
-                if look == "hell" {
-                    BaukastenView(entry: entry).widgetBackground(.gruen)
-                } else if look == "gruen" {
-                    BaukastenView(entry: entry).environment(\.colorScheme, .dark).widgetBackground(color: Color(hex: "#1F9D50"))
+                if let scheme {
+                    BaukastenView(entry: entry).environment(\.colorScheme, scheme).widgetBackground { Pur.paper.environment(\.colorScheme, scheme) }
                 } else {
-                    BaukastenView(entry: entry).widgetBackground(.rauchen)
+                    BaukastenView(entry: entry).widgetBackground()
                 }
             }
             .widgetURL(first?.link ?? AppLink.page("baukasten"))

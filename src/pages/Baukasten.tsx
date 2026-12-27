@@ -22,21 +22,19 @@ const KINDS: BlockKind[] = ['ring', 'zahl', 'liste', 'countdown', 'knopf', 'text
 
 function PreviewRing({ b, compact }: { b: WidgetCustomBlock; compact: boolean }) {
   const share = Math.min(Math.max(b.share, 0), 1);
-  const ring = (
-    <svg viewBox="0 0 40 40" className="bk-ring" aria-hidden>
-      <circle cx="20" cy="20" r="16" fill="none" stroke={b.color} strokeOpacity={0.22} strokeWidth="5" />
-      {share > 0 && <circle cx="20" cy="20" r="16" fill="none" stroke={b.color} strokeWidth="5" strokeLinecap="round" strokeDasharray={`${share * 100.5} 100.5`} transform="rotate(-90 20 20)" />}
-      <text x="20" y="21" textAnchor="middle" dominantBaseline="middle" style={{ fontSize: Math.min(10, 52 / Math.max(4, b.text.length)) }}>{b.text}</text>
-    </svg>
-  );
-  if (compact) return <div className="bk-ring-compact">{ring}<span className="bk-cap">{b.label}</span></div>;
+  const angle = share * 2 * Math.PI - Math.PI / 2;
   return (
-    <div className="bk-ring-wide">
-      {ring}
+    <div className="bk-ring-line">
+      <svg viewBox="0 0 64 64" className="bk-ring" aria-hidden>
+        <circle cx="32" cy="32" r="28" className="bk-track" />
+        {share > 0 && <circle cx="32" cy="32" r="28" className="bk-fill" strokeDasharray={`${share * 175.9} 175.9`} transform="rotate(-90 32 32)" />}
+        {share < 1 && <circle cx={32 + 28 * Math.cos(angle)} cy={32 + 28 * Math.sin(angle)} r="4" className="bk-dot" />}
+        {compact && <text x="32" y="33" textAnchor="middle" dominantBaseline="middle" style={{ fontSize: Math.min(14, 62 / Math.max(4, b.text.length)) }}>{b.text}</text>}
+      </svg>
       <div>
         <span className="bk-cap">{b.label}</span>
-        <strong className="bk-num">{b.text}</strong>
-        {b.sub && <small>{b.sub}</small>}
+        {!compact && <strong className="bk-num">{b.text}</strong>}
+        {!compact && b.sub && <small>{b.sub}</small>}
       </div>
     </div>
   );
@@ -49,16 +47,17 @@ function CountdownValue({ text }: { text: string }) {
 }
 
 function PreviewBlock({ b, lines, compact }: { b: WidgetCustomBlock; lines: number; compact: boolean }) {
-  if (b.kind === 'knopf') return <div className="bk-cell bk-button">{b.text}</div>;
+  if (b.kind === 'knopf') return <div className="bk-cell bk-button"><span>{b.text}</span></div>;
   return (
-    <div className={`bk-cell bk-${b.kind}`}>
+    <div className="bk-cell">
       {b.kind === 'ring' && <PreviewRing b={b} compact={compact} />}
       {b.kind === 'zahl' && (
         <>
-          <span className="bk-cap"><i style={{ background: b.color }} />{b.label}</span>
-          <strong className="bk-num">{b.text}</strong>
-          {b.sub && <small>{b.sub}</small>}
-          {b.share >= 0 && <span className="bk-bar" style={{ background: `color-mix(in srgb, ${b.color} 22%, transparent)` }}><span style={{ width: `${Math.min(1, b.share) * 100}%`, background: b.color }} /></span>}
+          <span className="bk-cap">{b.label}</span>
+          {/* Mit Balken ist es für drei Zeilen zu eng, dann steht die Einheit daneben */}
+          <strong className="bk-num">{b.text}{b.sub && b.share >= 0 && compact && <span className="bk-unit"> {b.sub}</span>}</strong>
+          {b.sub && !(b.share >= 0 && compact) && <small>{b.sub}</small>}
+          {b.share >= 0 && <span className="bk-bar"><i style={{ left: `${Math.min(1, b.share) * 100}%` }} /></span>}
         </>
       )}
       {b.kind === 'liste' && (
@@ -66,13 +65,13 @@ function PreviewBlock({ b, lines, compact }: { b: WidgetCustomBlock; lines: numb
           <span className="bk-cap">{b.label}</span>
           {b.items.length === 0 && <small>{b.text || 'Nichts offen'}</small>}
           {b.items.slice(0, lines).map((it, i) => (
-            <span key={i} className={`bk-item ${it.done ? 'done' : ''}`}><i style={{ borderColor: it.done ? undefined : it.color }} />{it.text}</span>
+            <span key={i} className={`bk-item ${it.done ? 'done' : ''}`}><i />{it.text}</span>
           ))}
         </>
       )}
       {b.kind === 'countdown' && (
         <>
-          <span className="bk-cap"><Hourglass size={10} style={{ color: b.color }} />{b.label}</span>
+          <span className="bk-cap">{b.label}</span>
           <CountdownValue text={b.text} />
           {b.at > 0 && <small>{b.sub}</small>}
         </>

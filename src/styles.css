@@ -1374,45 +1374,51 @@ strong > .dot { margin-left: 8px; vertical-align: 1px; }
 
 /* ---------- Widget-Baukasten: Vorschau wie das echte Widget (BaukastenWidget.swift) ---------- */
 .bk-stage { display: grid; place-items: center; padding: 26px 8px; border-radius: var(--r-l); background: var(--fill); }
+/* Wie BaukastenWidget.swift: Haarlinien statt Kästchen, „hell“ folgt der Ansicht, „gruen“ ist immer hell */
 .bk-widget {
-  --bk-text: #111; --bk-muted: rgb(0 0 0 / 0.5); --bk-tile: rgb(0 0 0 / 0.06);
-  border-radius: 22px; padding: 12px; display: flex; flex-direction: column; gap: 6px; background: #F3F4F1; color: var(--bk-text);
-  box-shadow: 0 18px 40px -18px rgb(0 0 0 / 0.45); font-variant-numeric: tabular-nums; overflow: hidden;
+  border-radius: 24px; padding: 14px; display: flex; flex-direction: column; background: light-dark(#fff, #161618); color: var(--text);
+  overflow: hidden; text-align: left;
 }
+.bk-widget.dunkel { color-scheme: dark; }
+.bk-widget.gruen { color-scheme: light; }
 .bk-widget.klein { width: 158px; height: 158px; }
 .bk-widget.mittel { width: 338px; height: 158px; }
 .bk-widget.gross { width: 338px; height: 354px; }
-.bk-widget.dunkel { background: #121412; --bk-text: #fff; --bk-muted: rgb(255 255 255 / 0.55); --bk-tile: rgb(255 255 255 / 0.1); }
-.bk-widget.gruen { background: #1F9D50; --bk-text: #fff; --bk-muted: rgb(255 255 255 / 0.7); --bk-tile: rgb(255 255 255 / 0.14); }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .bk-widget.hell { background: #181A18; --bk-text: #fff; --bk-muted: rgb(255 255 255 / 0.55); --bk-tile: rgb(255 255 255 / 0.08); } }
-:root[data-theme="dark"] .bk-widget.hell { background: #181A18; --bk-text: #fff; --bk-muted: rgb(255 255 255 / 0.55); --bk-tile: rgb(255 255 255 / 0.08); }
-.bk-row { flex: 1; min-height: 0; display: flex; gap: 6px; }
-.bk-cell { container-type: inline-size; flex: 1; min-width: 0; min-height: 0; border-radius: 14px; background: var(--bk-tile); padding: 8px; display: flex; flex-direction: column; overflow: hidden; }
-.bk-cap { display: flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; color: var(--bk-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; }
-.bk-cap i { width: 6px; height: 6px; border-radius: 50%; flex: none; }
-.bk-num { font-family: ui-rounded, 'SF Pro Rounded', system-ui, sans-serif; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; margin-top: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bk-row:only-child .bk-num, .bk-cell:only-child .bk-num { font-size: 28px; }
-.bk-cell small { font-size: 10px; color: var(--bk-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bk-bar { display: block; height: 4px; border-radius: 99px; margin-top: 3px; overflow: hidden; }
-.bk-bar span { display: block; height: 100%; border-radius: 99px; }
-.bk-ring { height: 100%; max-height: 100%; aspect-ratio: 1; min-height: 0; }
-.bk-ring text { font-family: ui-rounded, 'SF Pro Rounded', system-ui, sans-serif; font-weight: 800; fill: var(--bk-text); }
-.bk-num .bk-unit { font-size: 12px; font-weight: 700; color: var(--bk-text); letter-spacing: 0; }
-.bk-widget.klein .bk-num, .bk-row > .bk-cell:not(:only-child) .bk-num { font-size: min(22px, 30cqi); }
-.bk-widget.klein .bk-num .bk-unit { font-size: min(12px, 17cqi); }
-.bk-ring-compact { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; }
-.bk-ring-compact svg { flex: 1; min-height: 0; }
-.bk-ring-wide { flex: 1; min-height: 0; display: flex; align-items: center; gap: 12px; }
-.bk-ring-wide > div { display: flex; flex-direction: column; min-width: 0; }
-.bk-ring-wide .bk-num { font-size: 22px; margin-top: 2px; }
-.bk-item { display: flex; align-items: center; gap: 6px; font-size: 12px; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 3px; }
-.bk-item i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid #2BB85D; flex: none; }
-.bk-item.done { color: var(--bk-muted); text-decoration: line-through; }
-.bk-item.done i { background: #2BB85D; border-color: #2BB85D; }
-.bk-text { font-family: ui-rounded, 'SF Pro Rounded', system-ui, sans-serif; font-size: 18px; font-weight: 700; margin: auto 0; line-height: 1.2; overflow: hidden; }
-.bk-widget.klein .bk-text, .bk-row > .bk-cell:not(:only-child) .bk-text { font-size: 14px; }
-.bk-button { flex: 1; align-items: center; justify-content: center; text-align: center; background: #2BB85D; color: #fff; font-size: 13px; font-weight: 800; }
-.bk-widget.gruen .bk-button { background: #fff; color: #145C2E; }
+.bk-row { flex: 1; min-height: 0; display: flex; }
+.bk-row + .bk-row { padding-top: 8px; border-top: 1px solid var(--border); }
+.bk-row:not(:last-child) { padding-bottom: 8px; }
+.bk-cell { container-type: inline-size; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.bk-cell + .bk-cell { padding-left: 12px; border-left: 1px solid var(--border); }
+.bk-cell:not(:last-child) { padding-right: 12px; }
+.bk-cap { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
+.bk-num { font-size: 30px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk-cell small { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk-num .bk-unit { font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--muted); }
+.bk-widget.klein .bk-num, .bk-row > .bk-cell:not(:only-child) .bk-num { font-size: min(24px, 30cqi); }
+.bk-bar { position: relative; display: block; height: 3px; border-radius: 2px; margin: auto 4px 4px; background: var(--border); }
+.bk-bar i { position: absolute; top: -3px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--dot); box-shadow: 0 0 0 3px light-dark(#fff, #161618); }
+.bk-ring-line { flex: 1; min-height: 0; display: flex; align-items: center; gap: 10px; }
+.bk-ring-line > div { display: flex; flex-direction: column; min-width: 0; }
+.bk-ring-line .bk-cap { white-space: normal; }
+.bk-widget.klein .bk-cell:not(:only-child) .bk-ring-line { flex-direction: column-reverse; align-items: flex-start; gap: 2px; }
+.bk-widget.klein .bk-cell:not(:only-child) .bk-ring-line .bk-cap { font-size: 11px; white-space: nowrap; }
+.bk-widget.klein .bk-cell:not(:only-child) .bk-ring { flex: 0 1 auto; height: 42px; }
+.bk-widget.klein .bk-cell:not(:only-child).bk-button span { font-size: min(12px, 12.5cqi); padding: 0 4px; }
+.bk-widget.klein .bk-cell:not(:only-child) .bk-num .bk-unit { font-size: 10px; }
+.bk-ring { height: 100%; max-height: 64px; aspect-ratio: 1; min-height: 0; flex: none; }
+.bk-ring circle { fill: none; stroke-width: 4; stroke-linecap: round; }
+.bk-ring .bk-track { stroke: var(--border); }
+.bk-ring .bk-fill { stroke: var(--ink); }
+.bk-ring .bk-dot { fill: var(--dot); stroke: light-dark(#fff, #161618); stroke-width: 2; }
+.bk-ring text { font-weight: 600; fill: var(--text); }
+.bk-item { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 5px; }
+.bk-item i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--faint); flex: none; }
+.bk-item.done { color: var(--muted); }
+.bk-item.done i { background: var(--ink); border-color: var(--ink); }
+.bk-text { font-size: 19px; font-weight: 600; letter-spacing: -0.018em; margin: auto 0; line-height: 1.2; overflow: hidden; }
+.bk-widget.klein .bk-text, .bk-row > .bk-cell:not(:only-child) .bk-text { font-size: 15px; }
+.bk-button { justify-content: center; }
+.bk-button span { display: grid; place-items: center; height: 36px; border-radius: 18px; background: var(--ink); color: var(--ink-text); font-size: 15px; font-weight: 600; text-align: center; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* ---------- Licht ---------- */
 .lamp { flex: none; width: 22px; height: 22px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--faint); transition: background 0.4s, box-shadow 0.6s; }

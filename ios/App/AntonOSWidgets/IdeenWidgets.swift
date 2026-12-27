@@ -4,7 +4,7 @@ import WidgetKit
 
 /* ---------- Neue Widget-Arten: Cockpit, Tagesband, Jahr in Punkten, Ein Satz, Wasser, Tagebuch, Countdown-Kette ----------
    Alle lesen den Stand der App (`WidgetStore.load`); gerechnet wird er in src/lib/widgetday.ts und
-   src/lib/widgets.ts. Look „Verlauf“ wie die übrigen Widgets. */
+   src/lib/widgets.ts. Look „Pur“, Bausteine in AntonOSWidgets.swift. */
 
 /// Wie `SnapshotProvider`, aber mit einem Bild je Viertelstunde: Jetzt-Marke, „Frei bis …“ und der
 /// wechselnde Satz laufen so ohne die App weiter.
@@ -33,6 +33,8 @@ struct TaktProvider: TimelineProvider {
         for band in snap.bands ?? [] {
             for block in band.blocks { dates += [band.date(block.start), band.date(block.end)] }
         }
+        // … oder ein Wecker klingelt
+        dates += snap.changes(after: now)
         let wanted = Array(Set(dates.filter { $0 >= now && $0 < end })).sorted()
         // Spätestens um Mitternacht neu laden: erst dann setzt `WidgetStore.load` die Tageswerte zurück
         let midnight = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now)) ?? end
@@ -64,50 +66,76 @@ struct BandStatus {
         self.tomorrow = bands.first { $0.day > day }?.blocks.min { $0.start < $1.start }
     }
 
+    /// Für die Zeile über der Uhr
     var headline: String {
         if let current { return current.title }
         if let next { return "Frei bis \(Fmt.clock(next.start))" }
         return band.blocks.isEmpty ? "Heute ist frei" : "Frei für heute"
     }
 
-    /// Kurz genug für den Sperrbildschirm
-    var short: String {
-        if let current { return "bis \(Fmt.clock(current.end))" }
-        if let next { return "dann \(next.title)" }
-        if let tomorrow { return "Morgen \(Fmt.clock(tomorrow.start)) \(tomorrow.title)" }
-        return "Nichts mehr geplant"
+    /// Was noch kommt, der Reihe nach
+    private var later: [WBandBlock] { band.blocks.filter { $0.start > minute }.sorted { $0.start < $1.start } }
+
+    /// Erst was ist: „Frei bis 12:30.“ oder „Analysis II bis 11:45.“
+    var first: String {
+        guard let current else { return "\(headline)." }
+        return "\(current.title) bis \(Fmt.clock(current.end))."
     }
 
-    var detail: String {
-        var later = band.blocks.filter { $0.start > minute }.sorted { $0.start < $1.start }
-        if let current {
-            let end = "Bis \(Fmt.clock(current.end))"
-            guard let first = later.first else { return end }
-            return "\(end) · \(Fmt.clock(first.start)) \(first.title)"
-        }
-        guard !later.isEmpty else {
-            return tomorrow.map { "Morgen \(Fmt.clock($0.start)) \($0.title)" } ?? "Nichts mehr geplant"
-        }
-        let first = later.removeFirst()
-        guard let second = later.first else { return "Danach \(first.title)" }
-        return "Danach \(first.title) · \(Fmt.clock(second.start)) \(second.title)"
+    /// Dann, was kommt: „Dann Mensa mit Lea.“
+    var rest: String {
+        if let next { return "Dann \(next.title)." }
+        if let tomorrow { return "Morgen um \(Fmt.clock(tomorrow.start)) \(tomorrow.title)." }
+        return current == nil ? "Nichts mehr geplant." : "Dann ist frei."
     }
 
-    /// Spanne für den Balken: laufender Block bzw. freie Zeit bis zum nächsten
-    var span: ClosedRange<Date>? {
-        if let current { return band.date(current.start)...band.date(current.end) }
-        guard let next else { return nil }
-        let before = band.blocks.filter { $0.end <= minute }.map(\.end).max()
-        let from = before ?? (minute >= 6 * 60 ? 6 * 60 : 0)
-        guard from < next.start else { return nil }
-        return band.date(from)...band.date(next.start)
+    /// Mit dem übernächsten Eintrag: „Dann Mensa, um 14:00 Tutorium.“
+    var restLong: String {
+        let list = later
+        guard list.count > 1 else { return rest }
+        return "Dann \(list[0].title), um \(Fmt.clock(list[1].start)) \(list[1].title)."
     }
 
-    /// Ausschnitt des Bands: 8 bis 20 Uhr, bei früheren oder späteren Blöcken länger
+    /// Ausschnitt des Bogens: 7 bis 23 Uhr, bei früheren oder späteren Blöcken länger
     var range: (from: Int, to: Int) {
-        let first = band.blocks.map(\.start).min() ?? 8 * 60
-        let last = band.blocks.map(\.end).max() ?? 20 * 60
-        return (min(8 * 60, first / 60 * 60), max(20 * 60, (last + 59) / 60 * 60))
+        let first = band.blocks.map(\.start).min() ?? 7 * 60
+        let last = band.blocks.map(\.end).max() ?? 23 * 60
+        return (min(7 * 60, first / 60 * 60), max(23 * 60, (last + 59) / 60 * 60))
+    }
+
+    /// Stelle auf dem Bogen, 0…1
+    private func place(_ minute: Int) -> Double {
+        let range = self.range
+        return min(max(Double(minute - range.from) / Double(max(1, range.to - range.from)), 0), 1)
+    }
+
+    var now: Double { place(minute) }
+
+    var strokes: [PurBogen.Strich] {
+        var out = band.blocks.map { PurBogen.Strich(from: place($0.start), to: place($0.end), past: $0.end <= minute) }
+        if let focus = band.focus, focus.start >= minute {
+            out.append(PurBogen.Strich(from: place(focus.start), to: place(focus.end), idea: true))
+        }
+        return out
+    }
+}
+
+/// Bogen mit den Uhrzeiten an beiden Enden
+struct TagesbogenView: View {
+    let status: BandStatus
+    var height: CGFloat = 56
+
+    var body: some View {
+        VStack(spacing: 1) {
+            PurBogen(strokes: status.strokes, now: status.now).frame(height: height)
+            HStack {
+                Text(Fmt.clock(status.range.from))
+                Spacer()
+                Text(Fmt.clock(status.range.to))
+            }
+            .font(.system(size: 11).monospacedDigit())
+            .foregroundStyle(Pur.muted)
+        }
     }
 }
 
@@ -119,18 +147,14 @@ struct TagesbandView: View {
         let status = BandStatus(snapshot: entry.snapshot, now: entry.date)
         switch family {
         case .accessoryInline:
-            Label(status.current == nil ? status.headline : "\(status.headline) \(status.short)", systemImage: "calendar.day.timeline.left")
+            Text(String(status.first.dropLast()))
         case .accessoryCircular:
             Tagesuhr(status: status)
         case .accessoryRectangular:
-            VStack(alignment: .leading, spacing: 2) {
-                Text(status.headline).font(.headline).lineLimit(1).widgetAccentable()
-                Text(status.short).font(.caption).lineLimit(1)
-                if let span = status.span {
-                    ProgressView(timerInterval: span, countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
-                        .progressViewStyle(.linear)
-                        .tint(Color.primary)
-                }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(String(status.first.dropLast())).font(.system(size: 16, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                Leise(String(status.rest.dropLast()), size: 14)
+                PurBogen(strokes: status.strokes, now: status.now, dot: 8, line: 3.5).frame(height: 22)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         default:
@@ -138,69 +162,11 @@ struct TagesbandView: View {
                 EmptyHint()
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(status.headline).bigNumber(20)
-                        Spacer(minLength: 8)
-                        Text(Fmt.dayMonth(entry.date)).font(.caption).foregroundStyle(.primary.opacity(0.85))
-                    }
-                    Spacer(minLength: 6)
-                    BandBar(status: status).frame(height: 28)
-                    BandHours(range: status.range).padding(.top, 5)
+                    TagesbogenView(status: status)
                     Spacer(minLength: 4)
-                    Text(status.detail).font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+                    PurSatz(status.first, status.restLong, size: 18)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-        }
-    }
-}
-
-/// Der Tag als Balken: Blöcke weiß, Vorschlag gestrichelt, jetzt gelb
-private struct BandBar: View {
-    let status: BandStatus
-
-    var body: some View {
-        let range = status.range
-        let length = CGFloat(max(1, range.to - range.from))
-        GeometryReader { geo in
-            let unit = geo.size.width / length
-            ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.18))
-                if let focus = status.band.focus, focus.start >= status.minute, focus.end <= range.to {
-                    RoundedRectangle(cornerRadius: 6)
-                        .strokeBorder(Color.white, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                        .frame(width: max(6, CGFloat(focus.end - focus.start) * unit))
-                        .offset(x: CGFloat(focus.start - range.from) * unit)
-                }
-                ForEach(Array(status.band.blocks.enumerated()), id: \.offset) { _, block in
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color.white.opacity(block.end <= status.minute ? 0.45 : 0.92))
-                        .frame(width: max(4, CGFloat(block.end - block.start) * unit - 1))
-                        .offset(x: CGFloat(block.start - range.from) * unit)
-                }
-                if status.minute >= range.from && status.minute <= range.to {
-                    Capsule()
-                        .fill(Color(hex: "#FFE65A"))
-                        .frame(width: 3, height: geo.size.height + 10)
-                        .offset(x: min(CGFloat(status.minute - range.from) * unit, geo.size.width - 3))
-                        .widgetAccentable()
-                }
-            }
-        }
-    }
-}
-
-private struct BandHours: View {
-    let range: (from: Int, to: Int)
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(0..<5, id: \.self) { i in
-                let minute = range.from + (range.to - range.from) * i / 4
-                Text(minute % 60 == 0 ? "\(minute / 60)" : Fmt.clock(minute))
-                    .font(.system(size: 10, weight: .medium, design: .rounded))
-                    .foregroundStyle(.primary.opacity(0.8))
-                if i < 4 { Spacer(minLength: 0) }
+                .purFrame()
             }
         }
     }
@@ -212,33 +178,23 @@ private struct Tagesuhr: View {
 
     var body: some View {
         let left = status.band.blocks.filter { $0.end > status.minute }.count
-        ZStack {
-            AccessoryWidgetBackground()
-            GeometryReader { geo in
-                let size = min(geo.size.width, geo.size.height)
-                let radius = size / 2 - 7
-                let angle = Double(status.minute) / 1440 * 2 * Double.pi - Double.pi / 2
-                ZStack {
-                    Circle().stroke(Color.primary.opacity(0.25), lineWidth: 5).padding(7)
-                    ForEach(Array(status.band.blocks.enumerated()), id: \.offset) { _, block in
-                        Circle()
-                            .trim(from: CGFloat(block.start) / 1440, to: CGFloat(min(block.end, 1440)) / 1440)
-                            .stroke(Color.primary, lineWidth: 5)
-                            .rotationEffect(.degrees(-90))
-                            .padding(7)
-                    }
+        GeometryReader { geo in
+            let size = min(geo.size.width, geo.size.height)
+            let radius = size / 2 - 6
+            let angle = Double(status.minute) / 1440 * 2 * Double.pi - Double.pi / 2
+            ZStack {
+                Circle().stroke(Pur.line, lineWidth: 3).padding(6)
+                ForEach(Array(status.band.blocks.enumerated()), id: \.offset) { _, block in
                     Circle()
-                        .fill(Color.primary)
-                        .frame(width: 10, height: 10)
-                        .offset(x: radius * CGFloat(cos(angle)), y: radius * CGFloat(sin(angle)))
-                        .widgetAccentable()
-                    VStack(spacing: -2) {
-                        Text("\(left)").font(.system(size: 18, weight: .bold, design: .rounded))
-                        Text("offen").font(.system(size: 8, weight: .semibold))
-                    }
+                        .trim(from: CGFloat(block.start) / 1440, to: CGFloat(min(block.end, 1440)) / 1440)
+                        .stroke(block.end <= status.minute ? Pur.faint : Color.primary, lineWidth: 5)
+                        .rotationEffect(.degrees(-90))
+                        .padding(6)
                 }
-                .frame(width: geo.size.width, height: geo.size.height)
+                Punkt(size: 10).offset(x: radius * CGFloat(cos(angle)), y: radius * CGFloat(sin(angle)))
+                Text("\(left)").font(.system(size: 20, weight: .semibold))
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Noch \(left) Einträge heute")
@@ -248,127 +204,118 @@ private struct Tagesuhr: View {
 struct TagesbandWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSTagesband", provider: TaktProvider()) { entry in
-            TagesbandView(entry: entry).widgetBackground(.kalender).widgetURL(AppLink.page("heute"))
+            TagesbandView(entry: entry).widgetBackground().widgetURL(AppLink.page("heute"))
         }
-        .configurationDisplayName("Tagesband")
-        .description("Dein Tag als Band mit Jetzt-Marke. Am Sperrbildschirm als 24-Stunden-Uhr oder „Frei bis …“.")
+        .configurationDisplayName("Tagesbogen")
+        .description("Dein Tag als Bogen, der Punkt ist jetzt. Am Sperrbildschirm als 24-Stunden-Uhr oder „Frei bis …“.")
         .supportedFamilies([.systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }
 
 /* ---------- Cockpit ---------- */
 
-private struct CockpitTile<Content: View>: View {
+/// Kennzahl: leises Wort, große Zahl, leise Zeile. Antippen öffnet die Seite.
+struct PurKennzahl: View {
     let page: String
-    @ViewBuilder var content: Content
+    let label: String
+    let value: String
+    var detail = ""
+    var size: CGFloat = 26
 
     var body: some View {
         Link(destination: AppLink.page(page)) {
-            content
-                .padding(.horizontal, 12)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                .background(Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 16))
+            VStack(alignment: .leading, spacing: 0) {
+                Leise(label, size: size > 20 ? 12.5 : 11.5)
+                Text(value).bigNumber(size)
+                if !detail.isEmpty { Leise(detail, size: 12.5) }
+            }
+            // Links färben Text sonst blau
+            .foregroundStyle(Color.primary)
+            .contentShape(Rectangle())
         }
     }
 }
 
-private struct CockpitNumber: View {
-    let label: String
-    let value: String
-    let detail: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(label).font(.system(size: 11, weight: .medium)).foregroundStyle(.primary.opacity(0.85))
-            Text(value).bigNumber(25)
-            Text(detail).font(.system(size: 11, weight: .medium)).foregroundStyle(.primary.opacity(0.85))
-        }
-        .lineLimit(1)
+extension Snapshot {
+    /// Durchschnitt aller Ringe
+    var ringShare: Double {
+        guard !rings.isEmpty else { return 0 }
+        return rings.map { min(max($0.share, 0), 1) }.reduce(0, +) / Double(rings.count)
     }
 }
 
 struct CockpitView: View {
     let entry: SnapshotEntry
 
-    private var ringShare: Double {
-        let rings = entry.snapshot.rings
-        guard !rings.isEmpty else { return 0 }
-        return rings.map { min(max($0.share, 0), 1) }.reduce(0, +) / Double(rings.count)
-    }
-
     var body: some View {
         let snap = entry.snapshot
         if entry.empty {
             EmptyHint()
         } else {
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(spacing: 8) {
-                    HStack(spacing: 8) {
-                        CockpitTile(page: "gewohnheiten") {
-                            HStack(spacing: 10) {
-                                ZStack {
-                                    Circle().stroke(Color.white.opacity(0.28), lineWidth: 7)
-                                    Circle()
-                                        .trim(from: 0, to: CGFloat(ringShare))
-                                        .stroke(Color.white, style: StrokeStyle(lineWidth: 7, lineCap: .round))
-                                        .rotationEffect(.degrees(-90))
-                                }
-                                .frame(width: 42, height: 42)
-                                VStack(alignment: .leading, spacing: 0) {
-                                    Text("\(Int((ringShare * 100).rounded())) %").bigNumber(20)
-                                    Text("Ringe").font(.system(size: 11, weight: .medium)).foregroundStyle(.primary.opacity(0.85))
-                                }
-                            }
-                        }
-                        CockpitTile(page: "wecker") { alarm(snap) }
-                    }
-                    HStack(spacing: 8) {
-                        CockpitTile(page: "kalender") { event(snap) }
-                        if let budget = snap.budget, snap.moneyLocked != true {
-                            CockpitTile(page: "finanzen") {
-                                CockpitNumber(label: budget.budget > 0 ? "Noch frei" : "Saldo", value: Fmt.money(budget.available), detail: budget.budget > 0 ? "\(Fmt.money(budget.perDay)) pro Tag" : budget.month)
-                            }
-                        } else {
-                            CockpitTile(page: "gewohnheiten") {
-                                CockpitNumber(label: "Gewohnheiten", value: "\(snap.habitsDone)/\(snap.habits.count)", detail: "heute erledigt")
-                            }
-                        }
-                    }
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 14) {
+                    cell(alarm(snap))
+                    Haarlinie(vertical: true)
+                    cell(event(snap))
                 }
-                .frame(height: 176)
-                VStack(alignment: .leading, spacing: 11) {
-                    ForEach(snap.tasks.prefix(4), id: \.id) { TaskRow(task: $0) }
-                    if snap.tasks.isEmpty {
-                        Text("Keine Aufgaben für heute").font(.caption).foregroundStyle(.primary.opacity(0.85))
-                    }
+                .frame(height: 74, alignment: .top)
+                Haarlinie()
+                HStack(spacing: 14) {
+                    cell(money(snap))
+                    Haarlinie(vertical: true)
+                    cell(rings(snap))
                 }
-                Spacer(minLength: 0)
+                .frame(height: 84)
+                Haarlinie()
+                if snap.tasks.isEmpty {
+                    PurSatz("Keine Aufgaben für heute.", size: 17).padding(.top, 14)
+                    Spacer(minLength: 0)
+                } else {
+                    PurListe(items: snap.tasks.prefix(4), maxRow: 42) { TaskRow(task: $0) }.padding(.top, 5)
+                    Spacer(minLength: 0)
+                }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .purFrame()
         }
     }
 
-    private func alarm(_ snap: Snapshot) -> CockpitNumber {
+    private func cell(_ zahl: PurKennzahl) -> some View {
+        zahl.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func alarm(_ snap: Snapshot) -> PurKennzahl {
         guard let ring = snap.alarm?.next(after: entry.date) else {
-            return CockpitNumber(label: "Wecker", value: "Aus", detail: "Tippen zum Stellen")
+            return PurKennzahl(page: "wecker", label: "Wecker", value: "Aus", detail: "Antippen stellt einen")
         }
         let hours = Int((ring.date.timeIntervalSince(entry.date) / 3600).rounded())
-        return CockpitNumber(label: "Wecker", value: Fmt.time(ring.date), detail: hours < 1 ? "gleich" : hours < 24 ? "in \(hours) Std." : Fmt.dayLabel(ring.date, now: entry.date))
+        return PurKennzahl(page: "wecker", label: "Wecker", value: Fmt.time(ring.date), detail: hours < 1 ? "gleich" : hours < 24 ? "in \(hours) Std." : Fmt.dayLabel(ring.date, now: entry.date))
     }
 
-    private func event(_ snap: Snapshot) -> CockpitNumber {
+    private func event(_ snap: Snapshot) -> PurKennzahl {
         let status = BandStatus(snapshot: snap, now: entry.date)
-        if let current = status.current { return CockpitNumber(label: "Gerade", value: "bis \(Fmt.clock(current.end))", detail: current.title) }
-        if let next = status.next { return CockpitNumber(label: "Als Nächstes", value: Fmt.clock(next.start), detail: next.title) }
-        if let tomorrow = status.tomorrow { return CockpitNumber(label: "Morgen", value: Fmt.clock(tomorrow.start), detail: tomorrow.title) }
-        return CockpitNumber(label: "Als Nächstes", value: "Frei", detail: "Nichts geplant")
+        if let current = status.current { return PurKennzahl(page: "kalender", label: "Jetzt bis", value: Fmt.clock(current.end), detail: current.title) }
+        if let next = status.next { return PurKennzahl(page: "kalender", label: "Als Nächstes", value: Fmt.clock(next.start), detail: next.title) }
+        if let tomorrow = status.tomorrow { return PurKennzahl(page: "kalender", label: "Morgen", value: Fmt.clock(tomorrow.start), detail: tomorrow.title) }
+        return PurKennzahl(page: "kalender", label: "Als Nächstes", value: "Frei", detail: "Nichts geplant")
+    }
+
+    private func money(_ snap: Snapshot) -> PurKennzahl {
+        if let budget = snap.budget, snap.moneyLocked != true {
+            return PurKennzahl(page: "finanzen", label: budget.budget > 0 ? "Übrig" : "Saldo", value: Fmt.money(budget.available), detail: budget.budget > 0 ? "\(Fmt.money(budget.perDay)) am Tag" : budget.month)
+        }
+        return PurKennzahl(page: "gewohnheiten", label: "Gewohnheiten", value: "\(snap.habitsDone) von \(snap.habits.count)", detail: "heute erledigt")
+    }
+
+    private func rings(_ snap: Snapshot) -> PurKennzahl {
+        let open = snap.rings.first { $0.share < 1 }
+        return PurKennzahl(page: "gewohnheiten", label: "Ringe", value: "\(Int((snap.ringShare * 100).rounded())) %", detail: snap.ringsClosed ? "alle zu" : open.map { "\($0.label) fehlt noch" } ?? "")
     }
 }
 
 struct CockpitWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSCockpit", provider: TaktProvider()) { entry in
-            CockpitView(entry: entry).widgetBackground(.gruen).widgetURL(AppLink.page("heute"))
+            CockpitView(entry: entry).widgetBackground().widgetURL(AppLink.page("heute"))
         }
         .configurationDisplayName("Cockpit")
         .description("Ringe, Wecker, nächster Termin, Budget und Aufgaben zum Abhaken in einem Widget.")
@@ -441,15 +388,19 @@ struct JahrProvider: AppIntentTimelineProvider {
     }
 }
 
-private enum YearDot {
-    /// „1“ erledigt, „0“ ausgelassen, alles andere (vor dem Start, Zukunft) kaum sichtbar
-    static func opacity(_ state: Character) -> Double {
-        switch state {
-        case "1": return 1
-        case "0": return 0.32
-        default: return 0.14
+/// Ein Tag als Punkt: voll = erledigt, hell = ausgelassen, kaum sichtbar = vor dem Start oder Zukunft, orange = heute
+private func drawDay(_ context: GraphicsContext, _ rect: CGRect, _ state: Character, today: Bool) {
+    if today {
+        // Heute noch offen: nur der Rand
+        if state == "1" {
+            context.fill(Path(ellipseIn: rect), with: .color(Pur.dot))
+        } else {
+            context.stroke(Path(ellipseIn: rect.insetBy(dx: 0.75, dy: 0.75)), with: .color(Pur.dot), lineWidth: 1.5)
         }
+        return
     }
+    let color: Color = state == "1" ? Color.primary : state == "0" ? Pur.line : Pur.fill
+    context.fill(Path(ellipseIn: rect), with: .color(color))
 }
 
 /// Letzte 20 Wochen, jede Spalte eine Woche (Montag oben)
@@ -462,7 +413,7 @@ private struct WeeksGrid: View {
         let weekday = (Calendar.current.component(.weekday, from: now) + 5) % 7
         Canvas { context, size in
             let pitch = min(size.width / 20, size.height / 7)
-            let left = (size.width - pitch * 20) / 2
+            let left = size.width - pitch * 20 + pitch * 0.28
             let top = (size.height - pitch * 7) / 2
             for column in 0..<20 {
                 for row in 0..<7 {
@@ -470,7 +421,7 @@ private struct WeeksGrid: View {
                     let index = days.count - 1 - back
                     let state: Character = back >= 0 && index >= 0 ? days[index] : " "
                     let rect = CGRect(x: left + CGFloat(column) * pitch, y: top + CGFloat(row) * pitch, width: pitch * 0.72, height: pitch * 0.72)
-                    context.fill(Path(ellipseIn: rect), with: .color(Color.white.opacity(YearDot.opacity(state))))
+                    drawDay(context, rect, state, today: back == 0)
                 }
             }
         }
@@ -486,6 +437,8 @@ private struct MonthsGrid: View {
         let id: Int
         let name: String
         let states: [Character]
+        /// Stelle von heute, sonst keine
+        let today: Int?
     }
 
     private var rows: [Row] {
@@ -503,7 +456,7 @@ private struct MonthsGrid: View {
                 let index = days.count - 1 - back
                 return back >= 0 && index >= 0 ? days[index] : " "
             }
-            return Row(id: i, name: String(format.string(from: start).prefix(3)), states: states)
+            return Row(id: i, name: String(format.string(from: start).prefix(3)), states: states, today: offset < length ? offset : nil)
         }
     }
 
@@ -512,15 +465,15 @@ private struct MonthsGrid: View {
             ForEach(rows) { row in
                 HStack(spacing: 6) {
                     Text(row.name)
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.primary.opacity(0.85))
+                        .font(.system(size: 11))
+                        .foregroundStyle(Pur.muted)
                         .frame(width: 26, alignment: .leading)
                     Canvas { context, size in
                         let pitch = size.width / 31
                         let dot = min(pitch * 0.78, size.height)
                         for (i, state) in row.states.enumerated() {
                             let rect = CGRect(x: CGFloat(i) * pitch, y: (size.height - dot) / 2, width: dot, height: dot)
-                            context.fill(Path(ellipseIn: rect), with: .color(Color.white.opacity(YearDot.opacity(state))))
+                            drawDay(context, rect, state, today: i == row.today)
                         }
                     }
                 }
@@ -540,43 +493,38 @@ struct JahrView: View {
         } else if let habit = entry.habit {
             let days = Array(entry.snapshot.habitYears?.first { $0.id == habit.id }?.days ?? "")
             if family == .systemLarge {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("\(habit.streak)").bigNumber(40)
-                        Text(habit.streak == 1 ? "Tag am Stück" : "Tage am Stück").font(.subheadline.weight(.semibold))
-                        Spacer(minLength: 0)
-                        Text(habit.name).font(.system(.subheadline, design: .rounded, weight: .bold)).lineLimit(1)
-                    }
+                VStack(alignment: .leading, spacing: 12) {
+                    PurSatz(streak(habit), "\(habit.name) an \(days.filter { $0 == "1" }.count) Tagen in einem Jahr.", size: 21)
                     MonthsGrid(days: days, now: entry.date)
-                    Text("\(days.filter { $0 == "1" }.count) Tage geschafft in den letzten 12 Monaten")
-                        .font(.caption).foregroundStyle(.primary.opacity(0.85))
                 }
+                .purFrame()
             } else {
-                HStack(spacing: 14) {
+                HStack(spacing: 16) {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(habit.name).font(.system(size: 13, weight: .bold, design: .rounded)).lineLimit(2)
-                        Text("\(habit.streak)").bigNumber(40)
-                        Text(habit.streak == 1 ? "Tag am Stück" : "Tage am Stück").font(.system(size: 12, weight: .medium)).foregroundStyle(.primary.opacity(0.9))
+                        Text("\(habit.streak)").bigNumber(44)
+                        Text(habit.streak == 1 ? "Tag am Stück" : "Tage am Stück").font(.system(size: 15, weight: .semibold)).lineLimit(2)
+                        Spacer(minLength: 0)
+                        Leise(habit.name)
                     }
-                    .frame(width: 84, alignment: .leading)
+                    .frame(width: 88, alignment: .leading)
                     WeeksGrid(days: days, now: entry.date)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .purFrame()
             }
         } else {
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Noch keine Gewohnheiten").font(.caption.weight(.semibold))
-                Text("In Daywerk anlegen, dann füllt sich hier das Jahr.").font(.caption2).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            PurSatz("Noch keine Gewohnheiten.", "In Daywerk anlegen, dann füllt sich hier das Jahr.", size: 19, lines: 4).purFrame()
         }
+    }
+
+    private func streak(_ habit: WHabit) -> String {
+        habit.streak == 0 ? "Heute geht es los." : habit.streak == 1 ? "Ein Tag am Stück." : "\(habit.streak) Tage am Stück."
     }
 }
 
 struct JahrWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "AntonOSJahr", intent: JahrConfigIntent.self, provider: JahrProvider()) { entry in
-            JahrView(entry: entry).widgetBackground(.gewohnheit).widgetURL(AppLink.page("gewohnheiten"))
+            JahrView(entry: entry).widgetBackground().widgetURL(AppLink.page("gewohnheiten"))
         }
         .configurationDisplayName("Jahr in Punkten")
         .description("Eine Gewohnheit, jeder Tag ein Punkt: mittel 20 Wochen, groß das ganze Jahr. Lange drücken zum Auswählen.")
@@ -588,10 +536,11 @@ struct JahrWidget: Widget {
 
 /// Sätze, die gerade passen; jede halbe Stunde kommt der nächste dran
 struct Satz {
-    var text: String
-    var icon: String
+    /// Erst was ist, dann leiser, was es heißt
+    var first: String
+    var rest: String
     var page: String
-    /// Statt des Symbols die Punkte der Gewohnheiten
+    /// Darunter ein Strich je Gewohnheit
     var habits = false
 
     static func all(_ snap: Snapshot, now: Date) -> [Satz] {
@@ -599,29 +548,29 @@ struct Satz {
         let open = snap.habits.count - snap.habitsDone
         if !snap.habits.isEmpty {
             if open == 0 {
-                out.append(Satz(text: "Alle Gewohnheiten geschafft. Stark.", icon: "checkmark", page: "gewohnheiten", habits: true))
+                out.append(Satz(first: "Alles geschafft.", rest: "Jede Gewohnheit ist für heute erledigt.", page: "gewohnheiten", habits: true))
             } else {
-                out.append(Satz(text: "Noch \(open) \(open == 1 ? "Gewohnheit" : "Gewohnheiten"), dann ist heute voll.", icon: "checkmark", page: "gewohnheiten", habits: true))
+                out.append(Satz(first: open == 1 ? "Noch eine Gewohnheit." : "Noch \(Fmt.wort(open)) Gewohnheiten.", rest: "Dann ist heute voll.", page: "gewohnheiten", habits: true))
             }
         }
         let status = BandStatus(snapshot: snap, now: now)
-        if let current = status.current {
-            out.append(Satz(text: "\(current.title) läuft noch bis \(Fmt.clock(current.end)).", icon: "calendar", page: "heute"))
-        } else if let next = status.next {
-            out.append(Satz(text: "Frei bis \(Fmt.clock(next.start)), dann \(next.title).", icon: "calendar", page: "heute"))
-        } else if let tomorrow = status.tomorrow {
-            out.append(Satz(text: "Morgen geht es um \(Fmt.clock(tomorrow.start)) los: \(tomorrow.title).", icon: "calendar", page: "kalender"))
+        if status.current != nil || status.next != nil || status.tomorrow != nil {
+            out.append(Satz(first: status.first, rest: status.rest, page: status.current == nil && status.next == nil ? "kalender" : "heute"))
         }
         if snap.tasksOpen > 0 {
-            out.append(Satz(text: snap.tasksOpen == 1 ? "Eine Aufgabe steht heute noch offen." : "\(snap.tasksOpen) Aufgaben stehen heute noch offen.", icon: "checklist", page: "aufgaben"))
+            out.append(Satz(first: snap.tasksOpen == 1 ? "Eine Aufgabe." : "\(Fmt.wort(snap.tasksOpen, capital: true)) Aufgaben.", rest: snap.tasksOpen == 1 ? "Sie steht heute noch offen." : "Sie stehen heute noch offen.", page: "aufgaben"))
         }
         if let budget = snap.budget, budget.budget > 0, snap.moneyLocked != true {
-            out.append(Satz(text: budget.available > 0 ? "Bis Monatsende bleiben \(Fmt.money(budget.perDay)) am Tag." : "Das Budget für \(budget.month) ist aufgebraucht.", icon: "eurosign", page: "finanzen"))
+            out.append(budget.available > 0
+                ? Satz(first: "\(Fmt.money(budget.perDay)) am Tag.", rest: "So viel bleibt dir bis Monatsende.", page: "finanzen")
+                : Satz(first: "Das Budget ist aufgebraucht.", rest: "Der \(budget.month) läuft noch.", page: "finanzen"))
         }
         if let exam = snap.exam, let days = WidgetStore.daysUntil(exam.date, from: now), days >= 0, days <= 60 {
-            out.append(Satz(text: days == 0 ? "Heute ist \(exam.title). Viel Erfolg!" : "Noch \(days) \(days == 1 ? "Tag" : "Tage") bis \(exam.title).", icon: "graduationcap.fill", page: "pruefungen"))
+            out.append(days == 0
+                ? Satz(first: "Heute ist \(exam.title).", rest: "Viel Erfolg!", page: "pruefungen")
+                : Satz(first: days == 1 ? "Noch ein Tag." : "Noch \(days) Tage.", rest: "Dann ist \(exam.title).", page: "pruefungen"))
         }
-        if out.isEmpty { out.append(Satz(text: "Heute steht nichts an. Genieß den Tag.", icon: "sun.max.fill", page: "heute")) }
+        if out.isEmpty { out.append(Satz(first: "Heute steht nichts an.", rest: "Genieß den Tag.", page: "heute")) }
         return out
     }
 
@@ -640,27 +589,13 @@ struct SatzView: View {
             EmptyHint()
         } else {
             VStack(alignment: .leading, spacing: 8) {
-                Text(satz.text)
-                    .font(.system(size: 19, weight: .heavy, design: .rounded))
-                    .lineSpacing(1)
-                    .minimumScaleFactor(0.6)
-                    .widgetAccentable()
+                PurSatz(satz.first, satz.rest, size: 21, lines: 5)
                 Spacer(minLength: 0)
                 if satz.habits {
-                    HStack(spacing: 5) {
-                        ForEach(entry.snapshot.habits.sorted { $0.done && !$1.done }.prefix(6), id: \.id) { habit in
-                            if habit.done {
-                                Circle().fill(Color.white).frame(width: 16, height: 16)
-                            } else {
-                                Circle().strokeBorder(Color.white, lineWidth: 2).frame(width: 16, height: 16)
-                            }
-                        }
-                    }
-                } else {
-                    Image(systemName: satz.icon).font(.system(size: 16, weight: .bold)).foregroundStyle(.primary.opacity(0.9))
+                    PurSegmente(count: entry.snapshot.habits.count, done: entry.snapshot.habitsDone)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .purFrame()
         }
     }
 }
@@ -669,7 +604,7 @@ struct SatzWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSSatz", provider: TaktProvider()) { entry in
             let satz = Satz.current(entry.snapshot, now: entry.date)
-            SatzView(entry: entry, satz: satz).widgetBackground(.ringe).widgetURL(AppLink.page(satz.page))
+            SatzView(entry: entry, satz: satz).widgetBackground().widgetURL(AppLink.page(satz.page))
         }
         .configurationDisplayName("Ein Satz")
         .description("Statt Zahlen ein Satz, der über den Tag wechselt: Gewohnheiten, Termin, Aufgaben, Budget, Prüfung.")
@@ -679,27 +614,25 @@ struct SatzWidget: Widget {
 
 /* ---------- Wasser ---------- */
 
-/// Glas, das sich nach unten verjüngt
-private struct GlassShape: Shape {
-    /// Füllhöhe 0…1 (1 = ganzes Glas)
-    var level: CGFloat = 1
+/// Wasserfläche hinter dem Inhalt; die Linie ist die Strecke bis zum Ziel, der Punkt der Stand
+struct WasserGrund: View {
+    let share: Double
+    static let surface: CGFloat = 0.45
 
-    func path(in rect: CGRect) -> Path {
-        let taper = rect.width * 0.14
-        let y = rect.maxY - rect.height * level
-        // Oben am Rand, unten um `taper` eingerückt
-        let inset = taper * (1 - level)
-        var path = Path()
-        path.move(to: CGPoint(x: rect.minX + inset, y: y))
-        path.addLine(to: CGPoint(x: rect.maxX - inset, y: y))
-        path.addLine(to: CGPoint(x: rect.maxX - taper, y: rect.maxY))
-        path.addLine(to: CGPoint(x: rect.minX + taper, y: rect.maxY))
-        path.closeSubpath()
-        return path
+    var body: some View {
+        GeometryReader { geo in
+            let y = geo.size.height * Self.surface
+            ZStack(alignment: .topLeading) {
+                Pur.paper
+                Rectangle().fill(Pur.fill).frame(height: geo.size.height - y).offset(y: y)
+                PurStrecke(share: share).frame(width: geo.size.width).position(x: geo.size.width / 2, y: y)
+            }
+        }
     }
 }
 
 struct WasserView: View {
+    @Environment(\.widgetRenderingMode) private var mode
     let entry: SnapshotEntry
 
     var body: some View {
@@ -708,47 +641,27 @@ struct WasserView: View {
         } else {
             let water = entry.snapshot.water ?? WWater(habitId: "", perUnit: 1, ml: 0, goal: 2000, step: 250)
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .bottom, spacing: 10) {
-                    ZStack {
-                        GlassShape(level: CGFloat(water.share)).fill(Color.white)
-                        GlassShape().stroke(Color.white, style: StrokeStyle(lineWidth: 2.5, lineJoin: .round))
-                    }
-                    .frame(width: 34, height: 50)
-                    .padding(2)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("\(Fmt.number(water.ml / 1000)) l").bigNumber(27)
-                        Text(water.ml >= water.goal && water.goal > 0 ? "Ziel geschafft" : "von \(Fmt.number(water.goal / 1000)) l")
-                            .font(.caption2.weight(.medium)).foregroundStyle(.primary.opacity(0.9)).lineLimit(1)
-                    }
-                }
+                Text("\(Fmt.number(water.ml / 1000)) l").bigNumber(29)
+                Leise(water.ml >= water.goal && water.goal > 0 ? "Ziel geschafft" : "von \(Fmt.number(water.goal / 1000)) Litern")
+                // „Klar“ und „Getönt“ lassen den Hintergrund weg, dort steht die Strecke im Inhalt
+                if mode != .fullColor { PurStrecke(share: water.share).padding(.top, 6) }
                 Spacer(minLength: 0)
-                HStack(spacing: 6) {
+                HStack(spacing: 7) {
                     if water.ml > 0 {
                         Button(intent: water.intent(by: -water.step)) {
-                            Image(systemName: "minus")
-                                .font(.system(size: 13, weight: .bold))
-                                .frame(width: 34, height: 36)
-                                .background(Color.white.opacity(0.22), in: Capsule())
+                            PurPille(width: 40) { Image(systemName: "minus") }
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("\(Int(water.step)) Milliliter weniger")
                     }
                     Button(intent: water.intent(by: water.step)) {
-                        Text("+\(Int(water.step)) ml")
-                            .font(.system(size: 14, weight: .heavy, design: .rounded))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .foregroundStyle(Color(hex: "#1B7FBD"))
-                            .padding(.horizontal, 6)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 36)
-                            .background(Color.white, in: Capsule())
+                        PurPille(main: true) { Text("+ \(Int(water.step)) ml") }
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("\(Int(water.step)) Milliliter Wasser eintragen")
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .purFrame()
         }
     }
 }
@@ -756,7 +669,9 @@ struct WasserView: View {
 struct WasserWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSWasser", provider: SnapshotProvider(stack: .water)) { entry in
-            WasserView(entry: entry).widgetBackground(.haustier).widgetURL(AppLink.page("essen"))
+            WasserView(entry: entry)
+                .widgetBackground { WasserGrund(share: entry.empty ? 0 : entry.snapshot.water?.share ?? 0) }
+                .widgetURL(AppLink.page("essen"))
         }
         .configurationDisplayName("Wasser")
         .description("Ein Tipp, ein Glas. Zählt bei Essen und für die Wasser-Gewohnheit.")
@@ -787,37 +702,21 @@ struct TagebuchView: View {
         if entry.empty {
             EmptyHint()
         } else if entry.snapshot.journal?.locked == true {
-            VStack(alignment: .leading, spacing: 6) {
-                Caption(text: "Tagebuch", icon: "lock.fill")
-                Spacer(minLength: 0)
-                Text("Mit Face ID gesperrt").font(.subheadline.weight(.bold))
-                Text("Tippen zum Öffnen").font(.caption2).foregroundStyle(.primary.opacity(0.85))
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            PurSatz("Mit Face ID gesperrt.", "Antippen öffnet das Tagebuch.", size: 19, lines: 5).purFrame()
         } else if let pick {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Caption(text: pick.label)
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 4) {
+                    Leise(pick.label)
                     Spacer(minLength: 0)
-                    if pick.day.starred { Image(systemName: "star.fill").font(.system(size: 12)) }
+                    if pick.day.starred { Image(systemName: "star.fill").font(.system(size: 11)).accessibilityLabel("Besonderer Tag") }
                 }
-                Text(pick.day.text.isEmpty ? "Kein Satz zu diesem Tag" : pick.day.text)
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .minimumScaleFactor(0.75)
+                PurSatz(pick.day.text.isEmpty ? "Kein Satz zu diesem Tag." : pick.day.text, size: 17, lines: 5)
                 Spacer(minLength: 0)
-                if !pick.day.facts.isEmpty {
-                    Text(pick.day.facts).font(.system(size: 11, weight: .medium)).foregroundStyle(.primary.opacity(0.9)).lineLimit(2)
-                }
+                if !pick.day.facts.isEmpty { Leise(pick.day.facts.pur) }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .purFrame()
         } else {
-            VStack(alignment: .leading, spacing: 6) {
-                Caption(text: "Tagebuch", icon: "book.fill")
-                Spacer(minLength: 0)
-                Text("Wie war dein Tag?").font(.subheadline.weight(.bold))
-                Text("Ein Satz genügt, morgen steht er hier.").font(.caption2).foregroundStyle(.primary.opacity(0.85))
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            PurSatz("Wie war dein Tag?", "Ein Satz genügt, morgen steht er hier.", size: 19, lines: 5).purFrame()
         }
     }
 }
@@ -825,7 +724,7 @@ struct TagebuchView: View {
 struct TagebuchWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSTagebuch", provider: TaktProvider()) { entry in
-            TagebuchView(entry: entry).widgetBackground(.lernen).widgetURL(AppLink.page("tagebuch"))
+            TagebuchView(entry: entry).widgetBackground().widgetURL(AppLink.page("tagebuch"))
         }
         .configurationDisplayName("Tagebuch")
         .description("Dein Satz von gestern, ab Mittag der von heute vor einem Jahr.")
@@ -838,17 +737,30 @@ struct TagebuchWidget: Widget {
 struct KetteView: View {
     let entry: SnapshotEntry
 
+    private enum Strich {
+        case learned, missed, today, coming
+    }
+
     /// Ein Strich je Tag bis zur Prüfung, mindestens 30, höchstens 60
-    private func chain(until exam: Date, days: Int) -> [Double] {
+    private func chain(until exam: Date, days: Int) -> [Strich] {
         let total = min(max(days, 30), 60)
         let learned = Set(entry.snapshot.examLearned ?? [])
         let today = WidgetStore.dayString(entry.date)
         return (0..<total).map { i in
-            guard let date = Calendar.current.date(byAdding: .day, value: i - total, to: exam) else { return 0.35 }
+            guard let date = Calendar.current.date(byAdding: .day, value: i - total, to: exam) else { return .coming }
             let key = WidgetStore.dayString(date)
-            if learned.contains(key) { return 1 }
-            // Vergangen ohne Lernen: fast leer; heute: halb hell; kommt noch: matt
-            return key < today ? 0.14 : key == today ? 0.6 : 0.35
+            if key == today { return .today }
+            if learned.contains(key) { return .learned }
+            return key < today ? .missed : .coming
+        }
+    }
+
+    private func color(_ strich: Strich) -> Color {
+        switch strich {
+        case .learned: return .primary
+        case .today: return Pur.dot
+        case .missed: return Pur.fill
+        case .coming: return Pur.line
         }
     }
 
@@ -857,31 +769,24 @@ struct KetteView: View {
             EmptyHint()
         } else if let exam = entry.snapshot.exam, let date = WidgetStore.date(fromDay: exam.date), let days = WidgetStore.daysUntil(exam.date, from: entry.date), days >= 0 {
             let bars = chain(until: date, days: days)
-            VStack(alignment: .leading, spacing: 0) {
-                Caption(text: exam.title)
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(days == 0 ? "Heute" : "\(days)").bigNumber(days == 0 ? 30 : 42)
-                    if days > 0 { Text(days == 1 ? "Tag" : "Tage").font(.subheadline.weight(.semibold)) }
-                }
+            VStack(alignment: .leading, spacing: 1) {
+                PurZahl(value: days == 0 ? "Heute" : "\(days)", unit: days == 0 ? "" : days == 1 ? "Tag" : "Tage", size: days == 0 ? 30 : 38)
+                Leise(days == 0 ? "ist \(exam.title)" : "bis \(exam.title)")
                 Spacer(minLength: 4)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 3), count: 10), spacing: 3) {
-                    ForEach(Array(bars.enumerated()), id: \.offset) { _, opacity in
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(Color.white.opacity(opacity))
-                            .frame(height: bars.count > 40 ? 6 : 10)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 10), spacing: bars.count > 40 ? 3 : 4) {
+                    ForEach(Array(bars.enumerated()), id: \.offset) { _, strich in
+                        Capsule()
+                            .fill(color(strich))
+                            .frame(width: 4, height: bars.count > 50 ? 7 : bars.count > 40 ? 9 : 12)
+                            .widgetAccentable(strich == .today)
                     }
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .purFrame()
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(days == 0 ? "\(exam.title) ist heute" : "\(exam.title) in \(days) Tagen")
         } else {
-            VStack(alignment: .leading, spacing: 6) {
-                Caption(text: "Countdown-Kette", icon: "graduationcap.fill")
-                Spacer(minLength: 0)
-                Text("Keine Prüfung geplant").font(.subheadline.weight(.bold))
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            PurSatz("Keine Prüfung geplant.", "Mit Termin beginnt hier die Kette.", size: 19, lines: 5).purFrame()
         }
     }
 }
@@ -889,10 +794,10 @@ struct KetteView: View {
 struct KetteWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSKette", provider: SnapshotProvider()) { entry in
-            KetteView(entry: entry).widgetBackground(.rauchen).widgetURL(AppLink.page("pruefungen"))
+            KetteView(entry: entry).widgetBackground().widgetURL(AppLink.page("pruefungen"))
         }
         .configurationDisplayName("Countdown-Kette")
-        .description("Jeder Strich ein Tag bis zur nächsten Prüfung. Tage, an denen du gelernt hast, leuchten.")
+        .description("Jeder Strich ein Tag bis zur nächsten Prüfung. Tage, an denen du gelernt hast, sind voll, heute ist orange.")
         .supportedFamilies([.systemSmall])
     }
 }

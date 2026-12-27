@@ -304,7 +304,7 @@ struct WAgenda: Codable {
     }
     var timeText: String {
         if time.isEmpty { return "ganztägig" }
-        return endTime.isEmpty ? time : "\(time)–\(endTime)"
+        return endTime.isEmpty ? time : "\(time) bis \(endTime)"
     }
 }
 
@@ -493,6 +493,8 @@ extension Snapshot {
     /// Zeitpunkte, an denen sich die Anzeige ohne die App ändert (Wecker klingelt, Termin endet)
     func changes(after now: Date) -> [Date] {
         var dates = agenda.map(\.end) + (alarm?.rings.map(\.date) ?? [])
+        // Termin beginnt oder endet: „Frei bis …“ stimmt sonst nicht mehr
+        for band in bands ?? [] { dates += band.blocks.flatMap { [band.date($0.start), band.date($0.end)] } }
         dates += (alarm?.list ?? []).flatMap { $0.at.map { Date(timeIntervalSince1970: $0 / 1000) } }
         if let midnight = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now)) { dates.append(midnight) }
         let limit = now.addingTimeInterval(36 * 3600)
@@ -644,6 +646,13 @@ enum Fmt {
         f.currencyCode = "EUR"
         f.maximumFractionDigits = abs(value) >= 100 ? 0 : 2
         return f.string(from: NSNumber(value: value)) ?? "\(value) €"
+    }
+
+    /// Kleine Zahlen als Wort: „drei“, ab dreizehn als Ziffer
+    static func wort(_ n: Int, capital: Bool = false) -> String {
+        let words = ["null", "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf"]
+        guard words.indices.contains(n) else { return "\(n)" }
+        return capital ? words[n].capitalized(with: de) : words[n]
     }
 
     /// Minuten seit Mitternacht als „9:05“ (auch über Mitternacht hinaus)

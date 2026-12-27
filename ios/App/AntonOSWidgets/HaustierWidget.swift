@@ -69,7 +69,7 @@ enum TierLaune: String {
     var kurz: String {
         switch self {
         case .essen: "Mampft"
-        case .party: "Satt!"
+        case .party: "Satt"
         case .froh: "Gut drauf"
         case .normal: "Bummelt"
         case .hunger: "Hunger"
@@ -82,29 +82,15 @@ enum TierLaune: String {
 
     var text: String {
         switch self {
-        case .essen: "Mampf, mampf!"
-        case .party: "Danke! Knubbel ist satt"
+        case .essen: "Mampf, mampf"
+        case .party: "Knubbel ist satt"
         case .froh: "Knubbel ist gut gelaunt"
         case .normal: "Knubbel bummelt herum"
         case .hunger: "Knubbel hat Hunger"
         case .traurig: "Knubbel ist sehr hungrig"
-        case .krank: "Knubbel ist krank! Füttern hilft"
+        case .krank: "Knubbel ist krank, Füttern hilft"
         case .tot: "Knubbel ist gestorben"
         case .schlaf: "Knubbel schläft"
-        }
-    }
-
-    var color: Color {
-        switch self {
-        case .essen: .red
-        case .party: .pink
-        case .froh: .orange
-        case .normal: .teal
-        case .hunger: .brown
-        case .traurig: .indigo
-        case .krank: .green
-        case .tot: .gray
-        case .schlaf: .purple
         }
     }
 
@@ -224,27 +210,29 @@ struct HaustierProvider: TimelineProvider {
 struct PetButton: View {
     let dead: Bool
     var compact = false
+    /// Größe des runden Knopfs
+    var round: CGFloat = 20
 
     var body: some View {
         if dead {
             Button(intent: HatchPetIntent()) {
                 if compact {
-                    Image(systemName: "oval.portrait.fill").font(.system(size: 18)).widgetAccentable()
+                    Image(systemName: "oval.portrait.fill").font(.system(size: 18))
                 } else {
-                    Label("Neues Ei", systemImage: "oval.portrait.fill").font(.caption.weight(.semibold))
+                    PurPille(main: true, width: 104) { Text("Neues Ei") }
                 }
             }
-            .tint(.gray)
+            .buttonStyle(.plain)
             .accessibilityLabel("Neues Ei schlüpfen lassen")
         } else {
             Button(intent: FeedPetIntent()) {
                 if compact {
-                    Image(systemName: "fork.knife.circle.fill").font(.system(size: 20)).widgetAccentable()
+                    Image(systemName: "fork.knife.circle.fill").resizable().frame(width: round, height: round)
                 } else {
-                    Label("Füttern", systemImage: "fork.knife").font(.caption.weight(.semibold))
+                    PurPille(main: true, width: 104) { Text("Füttern") }
                 }
             }
-            .tint(.red)
+            .buttonStyle(.plain)
             .accessibilityLabel("Knubbel füttern")
         }
     }
@@ -273,7 +261,7 @@ struct HaustierView: View {
     var body: some View {
         let laune = entry.laune
         let dead = laune == .tot
-        let bild = SekundenBild(font: laune.font, date: entry.date, color: laune.color, label: laune.text)
+        let bild = SekundenBild(font: laune.font, date: entry.date, label: laune.text)
         let sperrBild = SekundenBild(font: laune.sperrFont, date: entry.date, label: laune.text, ratio: 1.1)
             .aspectRatio(1.1, contentMode: .fit)
         switch family {
@@ -283,16 +271,14 @@ struct HaustierView: View {
                 sperrBild
                 VStack(alignment: .leading, spacing: 3) {
                     Text(laune.kurz)
-                        .font(.headline)
+                        .font(.system(size: 16, weight: .semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
-                        .widgetAccentable()
                     if laune == .krank {
                         DeathCountdown(entry: entry, prefix: false)
                             .font(.caption.weight(.semibold))
                     } else if !dead {
-                        Gauge(value: entry.fullness) { EmptyView() }
-                            .gaugeStyle(.accessoryLinearCapacity)
+                        PurSegment(share: entry.fullness)
                     }
                     HStack(spacing: 4) {
                         Text(dead ? "\(entry.ageText) alt" : entry.ageText)
@@ -301,7 +287,7 @@ struct HaustierView: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
                         Spacer(minLength: 0)
-                        PetButton(dead: dead, compact: true).buttonStyle(.plain)
+                        PetButton(dead: dead, compact: true)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -309,48 +295,41 @@ struct HaustierView: View {
         case .accessoryCircular:
             // Rund: Ring zeigt, wie satt er ist; Antippen öffnet Knubbel in der App
             ZStack {
-                if dead {
-                    AccessoryWidgetBackground()
-                } else {
-                    Gauge(value: entry.fullness) { EmptyView() }
-                        .gaugeStyle(.accessoryCircularCapacity)
-                }
+                PurRing(share: dead ? 0 : entry.fullness, line: 4) { EmptyView() }.padding(2)
                 sperrBild.padding(dead ? 7 : 11)
             }
             .widgetURL(AppLink.page("knubbel"))
         case .systemSmall:
-            VStack(spacing: 3) {
+            VStack(spacing: 4) {
                 bild
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 1) {
+                HStack(alignment: .bottom, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(laune.kurz).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
                         if laune == .krank {
-                            DeathCountdown(entry: entry).font(.caption2.weight(.semibold)).foregroundStyle(.red)
+                            DeathCountdown(entry: entry).font(.system(size: 12)).foregroundStyle(Pur.muted)
                         } else {
-                            Text(laune.text).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                            Leise("\(entry.ageText) alt", size: 12)
                         }
-                        Text("Alter: \(entry.ageText)").font(.caption2).foregroundStyle(.secondary)
                     }
-                    Spacer(minLength: 2)
-                    PetButton(dead: dead, compact: true).buttonStyle(.plain).foregroundStyle(dead ? .gray : .red)
+                    Spacer(minLength: 0)
+                    PetButton(dead: dead, compact: true, round: 34)
                 }
             }
         default:
             VStack(spacing: 6) {
                 bild
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(laune.text).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                HStack(alignment: .bottom, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        PurSatz("\(laune.text).", dead ? "Mit \(entry.ageText)." : "\(entry.ageText) alt.", size: 16, lines: 1)
                         if laune == .krank {
-                            DeathCountdown(entry: entry).font(.caption.weight(.bold)).foregroundStyle(.red)
-                        } else if !dead {
-                            Gauge(value: entry.fullness) { EmptyView() }
-                                .gaugeStyle(.accessoryLinearCapacity)
-                                .tint(laune.color)
+                            DeathCountdown(entry: entry).font(.system(size: 13)).foregroundStyle(Pur.muted)
+                        } else if dead {
+                            Leise("\(entry.meals) Mahlzeiten")
+                        } else {
+                            PurStrecke(share: entry.fullness, dot: 10)
                         }
-                        Text(dead ? "Wurde \(entry.ageText) alt · \(entry.meals) Mahlzeiten" : "Alter: \(entry.ageText) · \(entry.meals) Mahlzeiten")
-                            .font(.caption2).foregroundStyle(.secondary)
                     }
-                    PetButton(dead: dead).buttonStyle(.borderedProminent)
+                    PetButton(dead: dead)
                 }
             }
         }
@@ -360,7 +339,7 @@ struct HaustierView: View {
 struct HaustierWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSHaustier", provider: HaustierProvider()) { entry in
-            HaustierView(entry: entry).widgetBackground(.haustier)
+            HaustierView(entry: entry).widgetBackground()
         }
         .configurationDisplayName("Haustier")
         .description("Knubbel, dein Tamagotchi. Füttere ihn direkt im Widget, sonst wird er hungrig, krank und stirbt.")

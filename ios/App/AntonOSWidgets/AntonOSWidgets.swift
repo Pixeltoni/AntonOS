@@ -119,43 +119,36 @@ struct CountdownProvider: AppIntentTimelineProvider {
     }
 }
 
-/* ---------- Bausteine ---------- */
+/* ---------- Bausteine ----------
+   Look „Pur“ wie in der App: ein Satz, eine Linie, ein oranger Punkt. Weiße bzw. fast schwarze Fläche,
+   alles andere ist Schriftfarbe in Stufen. Die Stufen sind absichtlich Deckkraft und keine festen Grautöne:
+   In den Homescreen-Modi „Klar“ und „Getönt“ behält iOS nur die Deckkraft, feste Grautöne würden dort alle
+   gleich weiß. Der Punkt ist dort die Akzentfarbe (`widgetAccentable`). */
 
-/// Bereich eines Widgets: bestimmt den Farbverlauf (Look „Verlauf“)
-enum WidgetArea {
-    case wecker, ringe, kalender, gewohnheit, gruen, lernen, geld, rauchen, haustier
-    /// Ruhiges Graphit für das große Widget „Übersicht“ (das helle Grün wirkt auf der großen Fläche zu grell)
-    case graphit
-
-    /// Von oben links nach unten rechts, jeweils in eine Nachbarfarbe
-    var colors: [Color] {
-        switch self {
-        case .wecker: return [Color(hex: "#FFA23C"), Color(hex: "#FF4E6B")]
-        case .ringe: return [Color(hex: "#1FB86A"), Color(hex: "#0B8C8E")]
-        case .kalender: return [Color(hex: "#3D82FF"), Color(hex: "#5B3BE8")]
-        case .gewohnheit: return [Color(hex: "#FF6FA0"), Color(hex: "#FF8E5A")]
-        case .gruen: return [Color(hex: "#34D07A"), Color(hex: "#0E9FA0")]
-        case .lernen: return [Color(hex: "#7B5CFF"), Color(hex: "#C553E6")]
-        case .geld: return [Color(hex: "#FFE65A"), Color(hex: "#FF9C2A")]
-        case .rauchen: return [Color(hex: "#4B5BD6"), Color(hex: "#2A2F7A")]
-        case .haustier: return [Color(hex: "#2EC4B6"), Color(hex: "#1B8FD1")]
-        case .graphit: return [Color(hex: "#2C3136"), Color(hex: "#171A1E")]
+enum Pur {
+    private static func farbe(_ hell: UInt32, _ dunkel: UInt32) -> Color {
+        func ui(_ v: UInt32) -> UIColor {
+            UIColor(red: CGFloat((v >> 16) & 0xFF) / 255, green: CGFloat((v >> 8) & 0xFF) / 255, blue: CGFloat(v & 0xFF) / 255, alpha: 1)
         }
+        return Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? ui(dunkel) : ui(hell) })
     }
 
-    /// Helle Verläufe (Gelb) brauchen dunkle Schrift
-    var darkText: Bool { self == .geld }
+    /// Fläche des Widgets
+    static let paper = farbe(0xFFFFFF, 0x161618)
+    /// Jetzt, neu, wartet: die einzige Farbe
+    static let dot = farbe(0xF56300, 0xFF7A1A)
+    /// Schrift auf einer Fläche in Schriftfarbe
+    static let inkText = farbe(0xFFFFFF, 0x000000)
+    static let muted = Color.primary.opacity(0.6)
+    static let faint = Color.primary.opacity(0.36)
+    static let line = Color.primary.opacity(0.17)
+    static let fill = Color.primary.opacity(0.08)
 }
 
-/// Hintergrund nur auf dem Homescreen; auf dem Sperrbildschirm zeichnet iOS selbst.
-/// Look „Verlauf“: jeder Bereich ist eine Farbfläche, die in eine Nachbarfarbe übergeht,
-/// Schrift weiß (auf Gelb dunkel), große Zahlen rund und fett. In den Modi „Getönt“ und
-/// „Klar“ ersetzt iOS die Fläche durch Glas (`widgetAccentable` hebt die Zahlen hervor).
-struct WidgetBackground: ViewModifier {
+/// Hintergrund nur auf dem Homescreen; auf dem Sperrbildschirm zeichnet iOS selbst
+struct WidgetBackground<Grund: View>: ViewModifier {
     @Environment(\.widgetFamily) private var family
-    /// Eigene Flächenfarbe (nur noch der Baukasten-Look „Grün“)
-    var color: Color? = nil
-    var area: WidgetArea = .gruen
+    let grund: Grund
 
     @ViewBuilder
     func body(content: Content) -> some View {
@@ -163,152 +156,434 @@ struct WidgetBackground: ViewModifier {
         case .accessoryCircular, .accessoryRectangular, .accessoryInline:
             content.containerBackground(for: .widget) { Color.clear }
         default:
-            if let color {
-                content.environment(\.colorScheme, .dark).containerBackground(for: .widget) { color }
-            } else {
-                content
-                    .environment(\.colorScheme, area.darkText ? .light : .dark)
-                    .containerBackground(for: .widget) { GradientBackground(area: area) }
-            }
+            content.containerBackground(for: .widget) { grund }
         }
     }
 }
 
-/// Farbverlauf eines Bereichs mit leichtem Glanz oben links
-struct GradientBackground: View {
-    let area: WidgetArea
-
-    var body: some View {
-        ZStack {
-            LinearGradient(colors: area.colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-            RadialGradient(colors: [Color.white.opacity(0.18), Color.white.opacity(0)], center: .topLeading, startRadius: 0, endRadius: 170)
-        }
-    }
-}
-
-/// Große Zahl: rund, sehr fett, in Schriftfarbe der Fläche
+/// Große Zahl in Schriftfarbe, eng gesetzt
 struct BigNumber: ViewModifier {
     var size: CGFloat
 
     func body(content: Content) -> some View {
         content
-            .font(.system(size: size, weight: .black, design: .rounded))
+            .font(.system(size: size, weight: .semibold).monospacedDigit())
+            .tracking(-size * 0.03)
             .foregroundStyle(.primary)
             .minimumScaleFactor(0.5)
             .lineLimit(1)
-            .widgetAccentable()
     }
 }
 
 extension View {
-    func widgetBackground(_ area: WidgetArea = .gruen) -> some View { modifier(WidgetBackground(area: area)) }
-    func widgetBackground(color: Color) -> some View { modifier(WidgetBackground(color: color)) }
+    func widgetBackground() -> some View { modifier(WidgetBackground(grund: Pur.paper)) }
+    func widgetBackground<Grund: View>(@ViewBuilder _ grund: () -> Grund) -> some View { modifier(WidgetBackground(grund: grund())) }
     func bigNumber(_ size: CGFloat) -> some View { modifier(BigNumber(size: size)) }
+    /// Füllt das Widget, Inhalt oben links
+    func purFrame() -> some View { frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
 }
 
-struct Caption: View {
-    let text: String
-    var icon: String? = nil
-    var color: Color = .secondary
+extension String {
+    /// Texte aus der App ohne „·“, Gedankenstriche und Emojis
+    var pur: String {
+        let plain = unicodeScalars.filter { s in
+            !(s.properties.isEmojiPresentation || (s.properties.isEmoji && s.value > 0x2380) || s.value == 0xFE0F || s.value == 0x200D)
+        }
+        return String(String.UnicodeScalarView(plain))
+            .replacingOccurrences(of: " · ", with: ", ")
+            .replacingOccurrences(of: " – ", with: ", ")
+            .replacingOccurrences(of: "  ", with: " ")
+            .trimmingCharacters(in: .whitespaces)
+    }
+}
+
+/// Erst was ist (Schriftfarbe), dann leiser, was es heißt
+struct PurSatz: View {
+    let first: String
+    var rest = ""
+    var size: CGFloat = 18
+    var lines = 2
+
+    init(_ first: String, _ rest: String = "", size: CGFloat = 18, lines: Int = 2) {
+        self.first = first
+        self.rest = rest
+        self.size = size
+        self.lines = lines
+    }
 
     var body: some View {
-        HStack(spacing: 4) {
-            // Auf dem Farbverlauf ginge die Bereichsfarbe unter: Symbol und Text in Schriftfarbe
-            if let icon { Image(systemName: icon).foregroundStyle(.primary) }
-            Text(text).foregroundStyle(.primary.opacity(0.85))
+        satz
+            .font(.system(size: size, weight: .semibold))
+            .tracking(-size * 0.018)
+            .lineLimit(lines)
+            .minimumScaleFactor(0.65)
+            .multilineTextAlignment(.leading)
+    }
+
+    private var satz: Text {
+        if rest.isEmpty { return Text(first) }
+        return Text("\(Text(first)) \(Text(rest).foregroundStyle(Pur.muted))")
+    }
+}
+
+/// Zahl mit kleiner Einheit daneben: „26 Tage“
+struct PurZahl: View {
+    let value: String
+    var unit = ""
+    var size: CGFloat = 40
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(value).bigNumber(size).layoutPriority(1)
+            if !unit.isEmpty {
+                Text(unit).font(.system(size: max(13, size * 0.38), weight: .semibold)).foregroundStyle(Pur.muted).lineLimit(1).minimumScaleFactor(0.6)
+            }
         }
-        .font(.system(size: 12, weight: .bold, design: .rounded))
-        .lineLimit(1)
+    }
+}
+
+/// Leise Zeile unter oder über dem Satz
+struct Leise: View {
+    let text: String
+    var size: CGFloat = 13
+    var lines = 1
+
+    init(_ text: String, size: CGFloat = 13, lines: Int = 1) {
+        self.text = text
+        self.size = size
+        self.lines = lines
+    }
+
+    var body: some View {
+        Text(text).font(.system(size: size)).foregroundStyle(Pur.muted).lineLimit(lines).minimumScaleFactor(0.75)
+    }
+}
+
+/// Haarlinie, quer oder hochkant
+struct Haarlinie: View {
+    var vertical = false
+
+    var body: some View {
+        if vertical {
+            Rectangle().fill(Pur.line).frame(width: 0.7)
+        } else {
+            Rectangle().fill(Pur.line).frame(height: 0.7)
+        }
+    }
+}
+
+/// Der orange Punkt; in „Getönt“ nimmt er die Akzentfarbe an
+struct Punkt: View {
+    var size: CGFloat = 12
+
+    var body: some View {
+        Circle().fill(Pur.dot).frame(width: size, height: size).widgetAccentable()
+    }
+}
+
+/// Strecke mit Punkt: bis dorthin ist sie dunkel, danach hell. Rund um den Punkt bleibt eine echte Lücke.
+struct PurStrecke: View {
+    let share: Double
+    /// Kleiner senkrechter Strich, z. B. der heutige Tag im Monat
+    var marker: Double? = nil
+    var dot: CGFloat = 12
+    /// Nur die helle Linie mit dem Punkt
+    var plain = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let r = dot / 2
+            let width = max(1, geo.size.width - dot)
+            let x = r + width * CGFloat(min(max(share, 0), 1))
+            let y = geo.size.height / 2
+            ZStack(alignment: .topLeading) {
+                Canvas { context, size in
+                    func line(_ to: CGFloat, _ color: Color) {
+                        var path = Path()
+                        path.move(to: CGPoint(x: 1.5, y: y))
+                        path.addLine(to: CGPoint(x: max(1.5, to), y: y))
+                        context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    }
+                    line(size.width - 1.5, Pur.line)
+                    if !plain { line(x, Color.primary) }
+                    if let marker {
+                        let mx = r + width * CGFloat(min(max(marker, 0), 1))
+                        context.fill(Path(CGRect(x: mx - 0.75, y: y - 7, width: 1.5, height: 14)), with: .color(Pur.muted))
+                    }
+                    context.blendMode = .clear
+                    context.fill(Path(ellipseIn: CGRect(x: x - r - 3, y: y - r - 3, width: dot + 6, height: dot + 6)), with: .color(.black))
+                }
+                Punkt(size: dot).position(x: x, y: y)
+            }
+        }
+        .frame(height: max(15, dot + 6))
+        .accessibilityHidden(true)
+    }
+}
+
+/// Der Tagesbogen aus „Heute“: flacher Bogen, Termine als dicke Striche, der Punkt ist jetzt
+struct PurBogen: View {
+    struct Strich {
+        /// Anteil am Bogen, 0…1
+        var from: Double
+        var to: Double
+        var past = false
+        /// Vorschlag, nur gepunktet
+        var idea = false
+    }
+
+    var strokes: [Strich] = []
+    var now: Double? = nil
+    var dot: CGFloat = 14
+    var line: CGFloat = 5
+
+    private func point(_ t: Double, _ size: CGSize) -> CGPoint {
+        let pad = dot / 2 + 2
+        let bottom = size.height - line
+        let top = dot / 2 + 4
+        let t = CGFloat(min(max(t, 0), 1))
+        return CGPoint(x: pad + (size.width - 2 * pad) * t, y: bottom - 4 * (bottom - top) * t * (1 - t))
+    }
+
+    private func path(_ from: Double, _ to: Double, _ size: CGSize) -> Path {
+        var path = Path()
+        path.move(to: point(from, size))
+        for i in 1...24 { path.addLine(to: point(from + (to - from) * Double(i) / 24, size)) }
+        return path
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                Canvas { context, size in
+                    context.stroke(path(0, 1, size), with: .color(Pur.line), style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+                    for s in strokes {
+                        let style = s.idea
+                            ? StrokeStyle(lineWidth: line * 0.6, lineCap: .round, dash: [0.1, line * 1.3])
+                            : StrokeStyle(lineWidth: line, lineCap: .round, lineJoin: .round)
+                        context.stroke(path(s.from, max(s.to, s.from + 0.004), size), with: .color(s.past || s.idea ? Pur.faint : Color.primary), style: style)
+                    }
+                    if let now {
+                        let p = point(now, size)
+                        let r = dot / 2 + 3.5
+                        context.blendMode = .clear
+                        context.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: 2 * r, height: 2 * r)), with: .color(.black))
+                    }
+                }
+                if let now { Punkt(size: dot).position(point(now, geo.size)) }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Ein Ring in Schriftfarbe, auf Wunsch mit dem Punkt am Ende
+struct PurRing<Inhalt: View>: View {
+    let share: Double
+    var line: CGFloat = 3
+    var dot = false
+    @ViewBuilder var inhalt: Inhalt
+
+    var body: some View {
+        GeometryReader { geo in
+            let part = min(max(share, 0), 1)
+            let rand = line / 2 + (dot ? 2 : 0)
+            let radius = min(geo.size.width, geo.size.height) / 2 - rand
+            let angle = part * 2 * Double.pi - Double.pi / 2
+            ZStack {
+                Circle().stroke(Pur.line, lineWidth: line).padding(rand)
+                if part > 0 {
+                    Circle()
+                        .trim(from: 0, to: CGFloat(part))
+                        .stroke(Color.primary, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .padding(rand)
+                }
+                if dot && part < 1 {
+                    Punkt(size: line + 4).offset(x: radius * CGFloat(cos(angle)), y: radius * CGFloat(sin(angle)))
+                }
+                inhalt
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+    }
+}
+
+/// Kurze Striche nebeneinander: getan, jetzt dran, noch offen
+struct PurSegmente: View {
+    let count: Int
+    let done: Int
+    /// Dieser Strich ist orange
+    var current: Int? = nil
+
+    var body: some View {
+        HStack(spacing: count > 12 ? 2 : 4) {
+            ForEach(0..<max(count, 0), id: \.self) { i in
+                if i == current {
+                    Capsule().fill(Pur.dot).widgetAccentable()
+                } else {
+                    Capsule().fill(i < done ? Color.primary : Pur.line)
+                }
+            }
+        }
+        .frame(height: 4)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Knopf als Pille; der Hauptknopf ist gefüllt. In „Klar“/„Getönt“ zählt nur die Deckkraft,
+/// dort bleibt die Fläche durchscheinend, sonst wäre die Schrift darauf unsichtbar.
+struct PurPille<Inhalt: View>: View {
+    @Environment(\.widgetRenderingMode) private var mode
+    var main = false
+    var height: CGFloat = 34
+    var width: CGFloat? = nil
+    @ViewBuilder var inhalt: Inhalt
+
+    var body: some View {
+        let solid = main && mode == .fullColor
+        inhalt
+            .font(.system(size: height * 0.44, weight: .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .foregroundStyle(solid ? Pur.inkText : Color.primary)
+            .padding(.horizontal, width == nil ? 10 : 0)
+            .frame(maxWidth: width == nil ? .infinity : nil)
+            .frame(width: width, height: height)
+            .background(solid ? Color.primary : Color.primary.opacity(main ? 0.26 : 0.08), in: Capsule())
+            .contentShape(Capsule())
+    }
+}
+
+/// Kreis zum Abhaken; der Haken ist ausgestanzt und bleibt so in jedem Homescreen-Modus sichtbar
+struct PurKreis: View {
+    let done: Bool
+    var size: CGFloat = 18
+
+    var body: some View {
+        if done {
+            Image(systemName: "checkmark.circle.fill").resizable().frame(width: size, height: size).foregroundStyle(Color.primary)
+        } else {
+            Circle().strokeBorder(Pur.faint, lineWidth: 1.5).frame(width: size, height: size)
+        }
     }
 }
 
 /// Hinweis, solange die App noch keinen Stand abgelegt hat
 struct EmptyHint: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: "arrow.up.forward.app").font(.title3).foregroundStyle(Color(hex: "#2BB85D"))
-            Text("Daywerk einmal öffnen").font(.caption.weight(.semibold))
-            Text("Dann erscheinen hier deine Daten.").font(.caption2).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        PurSatz("Daywerk einmal öffnen.", "Dann steht hier dein Stand.", size: 17, lines: 5).purFrame()
     }
 }
 
-/// Ringfarben auf dem grünen Verlauf: Weiß, Dunkelgrün, Limette (außen nach innen)
-enum RingOnGradient {
-    static let colors = ["#FFFFFF", "#0B4D24", "#D8FF6A"]
-    static let tracks = [Color.white.opacity(0.25), Color.black.opacity(0.15), Color.white.opacity(0.22)]
-    static func color(_ index: Int) -> Color { Color(hex: colors[min(index, colors.count - 1)]) }
-}
-
+/// Drei Ringe ineinander, außen der kräftigste; am äußeren sitzt der Punkt
 struct RingsView: View {
     let rings: [WRing]
-    var lineWidth: CGFloat = 10
-    var monochrome = false
-    /// Farben für den grünen Verlauf statt der Ringfarben der App
-    var onGradient = false
+    var lineWidth: CGFloat = 7
+    var gap: CGFloat = 4
+    var dot = false
+
+    private static let tones: [Double] = [1, 0.62, 0.4]
 
     var body: some View {
-        ZStack {
-            ForEach(Array(rings.prefix(3).enumerated()), id: \.offset) { index, ring in
-                let inset = CGFloat(index) * (lineWidth + 2) + lineWidth / 2
-                Circle()
-                    .stroke(monochrome ? Color.primary.opacity(0.2) : onGradient ? RingOnGradient.tracks[min(index, 2)] : Color(hex: ring.track), lineWidth: lineWidth)
-                    .padding(inset)
-                Circle()
-                    .trim(from: 0, to: CGFloat(min(max(ring.share, 0), 1)))
-                    .stroke(monochrome ? Color.primary : onGradient ? RingOnGradient.color(index) : Color(hex: ring.color), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .padding(inset)
+        GeometryReader { geo in
+            let side = min(geo.size.width, geo.size.height)
+            let rand: CGFloat = dot ? 2 : 0
+            ZStack {
+                ForEach(Array(rings.prefix(3).enumerated()), id: \.offset) { index, ring in
+                    let inset = CGFloat(index) * (lineWidth + gap) + lineWidth / 2 + rand
+                    let share = min(max(ring.share, 0), 1)
+                    Circle().stroke(Pur.line, lineWidth: lineWidth).padding(inset)
+                    if share > 0 {
+                        Circle()
+                            .trim(from: 0, to: CGFloat(share))
+                            .stroke(Color.primary.opacity(Self.tones[min(index, 2)]), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .padding(inset)
+                    }
+                    if dot && index == 0 && share < 1 {
+                        let angle = share * 2 * Double.pi - Double.pi / 2
+                        let radius = side / 2 - inset
+                        Punkt(size: lineWidth + 4).offset(x: radius * CGFloat(cos(angle)), y: radius * CGFloat(sin(angle)))
+                    }
+                }
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
         .aspectRatio(1, contentMode: .fit)
+        .accessibilityHidden(true)
     }
 }
 
 struct TaskRow: View {
     let task: WTask
+    var size: CGFloat = 15
+    /// Rechts steht, dass sie überfällig ist; sonst nur der Punkt
+    var note = false
 
     var body: some View {
         Button(intent: ToggleItemIntent(kind: "task", id: task.id, done: !task.done)) {
-            HStack(spacing: 7) {
-                Image(systemName: task.done ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 17))
-                    .foregroundStyle(task.done ? Color.primary : (task.overdue ? Color(hex: "#FF5C7A") : Color.secondary))
+            HStack(spacing: size > 14 ? 9 : 7) {
+                PurKreis(done: task.done, size: size + 4)
                 Text(task.title)
-                    .font(.caption.weight(.medium))
-                    .strikethrough(task.done)
-                    .foregroundStyle(task.done ? Color.secondary : Color.primary)
+                    .font(.system(size: size, weight: .medium))
+                    .foregroundStyle(task.done ? Pur.muted : Color.primary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
+                if task.overdue && !task.done {
+                    if note { Leise("überfällig") }
+                    Punkt(size: 6)
+                }
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(task.overdue && !task.done ? "\(task.title), überfällig" : task.title)
     }
 }
 
+/// Uhrzeit, Titel und Ort nebeneinander
 struct AgendaRow: View {
     let item: WAgenda
     let now: Date
+    var size: CGFloat = 15
+    var place = false
 
     var body: some View {
-        HStack(spacing: 7) {
-            RoundedRectangle(cornerRadius: 2).fill(Color(hex: item.color)).frame(width: 3)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.title).font(.caption.weight(.semibold)).lineLimit(1)
-                Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-            }
+        let today = item.day == WidgetStore.dayString(now)
+        HStack(spacing: 6) {
+            Text(item.time.isEmpty ? (today ? "Heute" : "Morgen") : item.time)
+                .font(.system(size: item.time.isEmpty ? size - 2 : size).monospacedDigit())
+                .foregroundStyle(Pur.muted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: size * 2.95, alignment: .leading)
+            Text(item.title).font(.system(size: size, weight: .medium)).lineLimit(1)
             Spacer(minLength: 0)
+            if !today && !item.time.isEmpty {
+                Leise("morgen", size: size - 2).fixedSize()
+            } else if place && !item.location.isEmpty {
+                Leise(item.location).frame(maxWidth: 90, alignment: .trailing).fixedSize(horizontal: true, vertical: false)
+            }
         }
-        .fixedSize(horizontal: false, vertical: true)
     }
+}
 
-    private var subtitle: String {
-        var parts: [String] = []
-        if item.day != WidgetStore.dayString(now) { parts.append("Morgen") }
-        parts.append(item.timeText)
-        if !item.location.isEmpty { parts.append(item.location) }
-        return parts.joined(separator: " · ")
+/// Zeilen untereinander, dazwischen Haarlinien; jede bekommt gleich viel Platz
+struct PurListe<Daten: RandomAccessCollection, Zeile: View>: View {
+    let items: Daten
+    var ruled = true
+    /// Höchste Zeile; wenige Zeilen stehen sonst weit auseinander
+    var maxRow: CGFloat = 40
+    @ViewBuilder let row: (Daten.Element) -> Zeile
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                if ruled && index > 0 { Haarlinie() }
+                row(item).frame(maxWidth: .infinity, maxHeight: maxRow, alignment: .leading)
+            }
+        }
     }
 }
 
@@ -324,59 +599,78 @@ struct AlarmView: View {
         switch family {
         case .accessoryInline:
             if let next {
-                Label(Fmt.time(next), systemImage: "alarm.fill")
+                Label(Fmt.time(next), systemImage: "alarm")
             } else {
                 Label("Kein Wecker", systemImage: "alarm")
             }
         case .accessoryCircular:
-            ZStack {
-                AccessoryWidgetBackground()
-                VStack(spacing: 1) {
-                    Image(systemName: "alarm.fill").font(.system(size: 12)).widgetAccentable()
-                    Text(next.map { Fmt.time($0) } ?? "Aus")
-                        .font(.system(size: 15, weight: .semibold, design: .rounded))
-                        .minimumScaleFactor(0.6)
-                        .lineLimit(1)
-                }
-                .padding(4)
+            PurRing(share: next.map { nearness($0) } ?? 0, line: 4) {
+                Text(next.map { Fmt.time($0) } ?? "Aus").bigNumber(17).padding(8)
             }
+            .padding(2)
         case .accessoryRectangular:
-            VStack(alignment: .leading, spacing: 0) {
-                Label("Wecker", systemImage: "alarm.fill").font(.caption.weight(.semibold)).widgetAccentable()
-                Text(next.map { Fmt.time($0) } ?? "Aus").font(.system(size: 26, weight: .semibold, design: .rounded))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(next.map { Fmt.time($0) } ?? "Kein Wecker").bigNumber(next == nil ? 18 : 28)
                 if let next, let alarm = ring {
-                    Text("\(Fmt.dayLabel(next, now: entry.date)) · \(alarm.title)").font(.caption).lineLimit(1)
+                    Leise(detail(next, alarm), size: 14)
+                    PurSegment(share: nearness(next))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         default:
-            VStack(alignment: .leading, spacing: 2) {
-                Caption(text: "Wecker", icon: "alarm.fill", color: .orange)
-                Spacer(minLength: 0)
-                if entry.empty {
-                    EmptyHint()
-                } else if let next, let alarm = ring {
-                    Text(Fmt.time(next)).bigNumber(46)
-                    Text("\(Fmt.dayLabel(next, now: entry.date)) · \(alarm.repeatText)")
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            if entry.empty {
+                EmptyHint()
+            } else if let next, let alarm = ring {
+                VStack(alignment: .leading, spacing: 0) {
+                    PurBogen(now: nearness(next), dot: 11).frame(height: 44)
                     Spacer(minLength: 0)
-                    Label(alarm.sound, systemImage: "music.note")
-                        .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                } else {
-                    Text("Kein Wecker").font(.headline)
-                    Text("Tippen zum Stellen").font(.caption).foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
+                    Text(Fmt.time(next)).bigNumber(42)
+                    Leise(detail(next, alarm))
                 }
+                .purFrame()
+            } else {
+                PurSatz("Kein Wecker an.", "Antippen stellt einen.", size: 20, lines: 4).purFrame()
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+    }
+
+    /// Wie weit der letzte Tag vor dem Klingeln schon vorbei ist, 0…1
+    private func nearness(_ date: Date) -> Double {
+        1 - min(max(date.timeIntervalSince(entry.date) / 86_400, 0), 1)
+    }
+
+    /// „in 8 Std., werktags“
+    private func detail(_ date: Date, _ alarm: WAlarmRing) -> String {
+        let hours = Int((date.timeIntervalSince(entry.date) / 3600).rounded())
+        let lead = hours < 1 ? "gleich" : hours < 24 ? "in \(hours) Std." : Fmt.dayLabel(date, now: entry.date)
+        switch alarm.repeatText {
+        case "", "Einmalig": return lead
+        case "Werktags", "Täglich": return "\(lead), \(alarm.repeatText.lowercased())"
+        default: return "\(lead), \(alarm.repeatText)"
+        }
+    }
+}
+
+/// Schlichter Balken für den Sperrbildschirm
+struct PurSegment: View {
+    let share: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Pur.line)
+                Capsule().fill(Color.primary).frame(width: geo.size.width * CGFloat(min(max(share, 0), 1)))
+            }
+        }
+        .frame(height: 4)
+        .accessibilityHidden(true)
     }
 }
 
 struct AlarmWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "AntonOSAlarm", provider: SnapshotProvider()) { entry in
-            AlarmView(entry: entry).widgetBackground(.wecker).widgetURL(AppLink.page("wecker"))
+        StaticConfiguration(kind: "AntonOSAlarm", provider: TaktProvider()) { entry in
+            AlarmView(entry: entry).widgetBackground().widgetURL(AppLink.page("wecker"))
         }
         .configurationDisplayName("Nächster Wecker")
         .description("Wann dein nächster Daywerk-Wecker klingelt.")
@@ -395,60 +689,68 @@ struct AlarmListView: View {
         switch family {
         case .accessoryInline:
             if let first = active.first {
-                Label(active.count > 1 ? "\(Fmt.time(first.date)) +\(active.count - 1)" : Fmt.time(first.date), systemImage: "alarm.fill")
+                Label(active.count > 1 ? "\(Fmt.time(first.date)) und \(active.count - 1) weitere" : Fmt.time(first.date), systemImage: "alarm")
             } else {
                 Label("Kein Wecker an", systemImage: "alarm")
             }
         case .accessoryRectangular:
-            VStack(alignment: .leading, spacing: 0) {
-                Label(active.isEmpty ? "Kein Wecker an" : "\(active.count) Wecker an", systemImage: "alarm.fill")
-                    .font(.caption.weight(.semibold)).widgetAccentable()
+            VStack(alignment: .leading, spacing: 1) {
+                if active.isEmpty { Text("Kein Wecker an").font(.system(size: 16, weight: .semibold)) }
                 ForEach(Array(active.prefix(3).enumerated()), id: \.offset) { _, a in
-                    HStack(spacing: 4) {
-                        Text(Fmt.time(a.date)).font(.system(size: 15, weight: .semibold, design: .rounded))
-                        Text(line(a.item, a.date)).font(.caption).lineLimit(1)
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text(Fmt.time(a.date)).font(.system(size: 16, weight: .semibold).monospacedDigit())
+                        Leise(line(a.item, a.date), size: 13)
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         default:
-            VStack(alignment: .leading, spacing: 3) {
-                Caption(text: "Aktive Wecker", icon: "alarm.fill", color: .orange)
-                if entry.empty {
-                    Spacer(minLength: 0)
-                    EmptyHint()
-                } else if active.isEmpty {
-                    Spacer(minLength: 0)
-                    Text("Kein Wecker an").font(.headline)
-                    Text("Tippen zum Stellen").font(.caption).foregroundStyle(.secondary)
-                } else {
-                    ForEach(Array(active.prefix(family == .systemSmall ? 3 : 4).enumerated()), id: \.offset) { _, a in
+            if entry.empty {
+                EmptyHint()
+            } else if active.isEmpty {
+                PurSatz("Kein Wecker an.", "Antippen stellt einen.", size: 20, lines: 4).purFrame()
+            } else if family == .systemSmall {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(active.prefix(3).enumerated()), id: \.offset) { _, a in
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(Fmt.time(a.date)).font(.system(size: 20, weight: .semibold, design: .rounded))
-                            Text(line(a.item, a.date)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                            Text(Fmt.time(a.date)).bigNumber(21)
+                            Leise(line(a.item, a.date), size: 12)
+                        }
+                        .frame(maxHeight: .infinity, alignment: .leading)
+                    }
+                }
+                .purFrame()
+            } else {
+                VStack(alignment: .leading, spacing: 8) {
+                    PurSatz("\(Fmt.dayLabel(active[0].date, now: entry.date)) um \(Fmt.time(active[0].date)).", active.count > 1 ? "\(Fmt.wort(active.count, capital: true)) Wecker sind an." : "Sonst ist kein Wecker an.", size: 18, lines: 1)
+                    Spacer(minLength: 0)
+                    PurListe(items: active.prefix(3), maxRow: 30) { a in
+                        HStack {
+                            Text(Fmt.time(a.date)).font(.system(size: 15, weight: .semibold).monospacedDigit())
+                            Spacer(minLength: 8)
+                            Leise(line(a.item, a.date))
                         }
                     }
                 }
-                Spacer(minLength: 0)
+                .purFrame()
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 
-    /// „Morgen · Schütteln“ bzw. „Werktags · Rechnen“
+    /// „Morgen, Schütteln“ bzw. „Werktags, Rechnen“
     private func line(_ item: WAlarmItem, _ date: Date) -> String {
         let day = item.repeatText == "Einmalig" ? Fmt.dayLabel(date, now: entry.date) : item.repeatText
-        return [day, item.task].filter { !$0.isEmpty }.joined(separator: " · ")
+        return [day, item.task].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
 
 struct AlarmListWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSAlarmList", provider: SnapshotProvider()) { entry in
-            AlarmListView(entry: entry).widgetBackground(.wecker).widgetURL(AppLink.page("wecker"))
+            AlarmListView(entry: entry).widgetBackground().widgetURL(AppLink.page("wecker"))
         }
         .configurationDisplayName("Aktive Wecker")
-        .description("Alle eingeschalteten Daywerk-Wecker – auch auf dem Sperrbildschirm.")
+        .description("Alle eingeschalteten Daywerk-Wecker, auch auf dem Sperrbildschirm.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
     }
 }
@@ -459,46 +761,45 @@ struct RingsWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: SnapshotEntry
 
+    private var closed: Int { entry.snapshot.rings.filter { $0.share >= 1 }.count }
+
+    private var status: String {
+        if entry.snapshot.ringsClosed { return "Alle Ringe zu." }
+        return closed == 0 ? "Noch keiner zu." : closed == 1 ? "Einer zu." : "\(Fmt.wort(closed, capital: true)) zu."
+    }
+
+    /// Der erste offene Ring: „Lernen 90 von 120 Min.“
+    private var open: String {
+        guard !entry.snapshot.ringsClosed, let ring = entry.snapshot.rings.first(where: { $0.share < 1 }) else { return "" }
+        guard ring.text != "–" else { return "" }
+        return "\(ring.label) \(ring.text.replacingOccurrences(of: "/", with: " von "))"
+    }
+
     var body: some View {
         let rings = entry.snapshot.rings
         switch family {
         case .accessoryCircular:
-            ZStack {
-                AccessoryWidgetBackground()
-                RingsView(rings: rings, lineWidth: 5, monochrome: true).padding(3).widgetAccentable()
-            }
+            RingsView(rings: rings, lineWidth: 5, gap: 2).padding(2)
         case .accessoryRectangular:
-            HStack(spacing: 8) {
-                RingsView(rings: rings, lineWidth: 5, monochrome: true).widgetAccentable()
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(rings.prefix(3).enumerated()), id: \.offset) { _, ring in
-                        Text("\(ring.label) \(ring.text)").font(.caption2).lineLimit(1)
-                    }
+            HStack(spacing: 9) {
+                RingsView(rings: rings, lineWidth: 5, gap: 2)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(status).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                    if !open.isEmpty { Leise(open, lines: 2) }
                 }
                 Spacer(minLength: 0)
             }
         default:
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 10) {
-                    RingsView(rings: rings, lineWidth: 11, onGradient: true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(Array(rings.prefix(3).enumerated()), id: \.offset) { index, ring in
-                            Text(ring.text)
-                                .font(.system(size: 12, weight: .heavy, design: .rounded))
-                                .foregroundStyle(RingOnGradient.color(index))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.7)
-                        }
-                    }
+            if entry.empty {
+                EmptyHint()
+            } else {
+                VStack(alignment: .leading, spacing: 0) {
+                    RingsView(rings: rings, lineWidth: 7, gap: 5, dot: true).frame(width: 84, height: 84)
+                    Spacer(minLength: 0)
+                    PurSatz(status, open, size: 15)
                 }
-                Spacer(minLength: 0)
-                Text(entry.snapshot.ringsClosed ? "Alle Ringe geschlossen 🎉" : rings.map(\.label).joined(separator: " · "))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                .purFrame()
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 }
@@ -506,7 +807,7 @@ struct RingsWidgetView: View {
 struct RingsWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSRings", provider: SnapshotProvider()) { entry in
-            RingsWidgetView(entry: entry).widgetBackground(.ringe).widgetURL(AppLink.page("gewohnheiten"))
+            RingsWidgetView(entry: entry).widgetBackground().widgetURL(AppLink.page("gewohnheiten"))
         }
         .configurationDisplayName("Aktivitätsringe")
         .description("Deine drei Ringe mit dem Stand von heute.")
@@ -516,85 +817,111 @@ struct RingsWidget: Widget {
 
 /* ---------- 3 Heute: Termine und Aufgaben ---------- */
 
+extension Snapshot {
+    /// „Drei Aufgaben sind noch offen.“
+    var openTasksText: String {
+        tasksOpen == 0 ? "Alles erledigt." : tasksOpen == 1 ? "Eine Aufgabe ist noch offen." : "\(Fmt.wort(tasksOpen, capital: true)) Aufgaben sind noch offen."
+    }
+
+    /// „Drei offen.“
+    var openTasksShort: String {
+        tasksOpen == 0 ? "Alles erledigt." : tasksOpen == 1 ? "Eine offen." : "\(Fmt.wort(tasksOpen, capital: true)) offen."
+    }
+}
+
 struct TodayView: View {
     @Environment(\.widgetFamily) private var family
     let entry: SnapshotEntry
 
     var body: some View {
+        let snap = entry.snapshot
         let large = family == .systemLarge
-        let agenda = Array(entry.snapshot.upcoming(at: entry.date).prefix(large ? 5 : 3))
-        let tasks = Array(entry.snapshot.tasks.prefix(large ? 6 : 3))
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("\(Fmt.weekday(entry.date)), \(Fmt.longDay(entry.date))")
-                    .font(.system(.subheadline, design: .rounded, weight: .bold))
-                    .lineLimit(1)
-                Spacer()
-                Text("HEUTE").font(.system(size: 11, weight: .bold)).foregroundStyle(.primary)
-            }
-            if entry.empty {
-                EmptyHint()
-            } else if large {
-                Caption(text: "Termine", icon: "calendar", color: .red)
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(agenda.enumerated()), id: \.offset) { _, item in AgendaRow(item: item, now: entry.date) }
-                    if agenda.isEmpty { Text("Keine Termine mehr").font(.caption).foregroundStyle(.secondary) }
-                }
-                Divider()
-                Caption(text: "Aufgaben · \(entry.snapshot.tasksOpen) offen", icon: "checklist", color: Color(hex: "#2BB85D"))
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(tasks, id: \.id) { TaskRow(task: $0) }
-                    if tasks.isEmpty { Text("Alles erledigt 🎉").font(.caption).foregroundStyle(.secondary) }
-                }
-                Spacer(minLength: 0)
-            } else {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(agenda.enumerated()), id: \.offset) { _, item in AgendaRow(item: item, now: entry.date) }
-                        if agenda.isEmpty { Text("Keine Termine mehr").font(.caption).foregroundStyle(.secondary) }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Divider()
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(tasks, id: \.id) { TaskRow(task: $0) }
-                        if tasks.isEmpty { Text("Alles erledigt 🎉").font(.caption).foregroundStyle(.secondary) }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+        let status = BandStatus(snapshot: snap, now: entry.date)
+        // Wenige Termine geben den Aufgaben Platz und umgekehrt
+        let agenda = Array(snap.upcoming(at: entry.date).prefix(large ? max(3, 7 - snap.tasks.count) : 3))
+        let tasks = Array(snap.tasks.prefix(large ? max(4, 7 - agenda.count) : 3))
+        if entry.empty {
+            EmptyHint()
+        } else if large {
+            VStack(alignment: .leading, spacing: 10) {
+                PurSatz(status.first, snap.openTasksText, size: 21)
+                VStack(spacing: 0) {
+                    PurListe(items: agenda) { AgendaRow(item: $0, now: entry.date, place: true) }
+                    if !agenda.isEmpty && !tasks.isEmpty { Haarlinie().padding(.vertical, 7) }
+                    PurListe(items: tasks) { TaskRow(task: $0, note: true) }
                 }
                 Spacer(minLength: 0)
             }
+            .purFrame()
+        } else {
+            HStack(alignment: .top, spacing: 16) {
+                column(status.first, empty: agenda.isEmpty ? "Keine Termine mehr" : nil) {
+                    PurListe(items: agenda, ruled: false, maxRow: 30) { AgendaRow(item: $0, now: entry.date, size: 14) }
+                }
+                column(snap.openTasksShort, empty: tasks.isEmpty ? "Nichts mehr zu tun" : nil) {
+                    PurListe(items: tasks, ruled: false, maxRow: 30) { TaskRow(task: $0, size: 14) }
+                }
+            }
+            .purFrame()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func column<Inhalt: View>(_ title: String, empty: String?, @ViewBuilder _ inhalt: () -> Inhalt) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            PurSatz(title, size: 18, lines: 1)
+            if let empty { Leise(empty) } else { inhalt() }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
     }
 }
 
 struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSToday", provider: SnapshotProvider(stack: .event)) { entry in
-            TodayView(entry: entry).widgetBackground(.kalender).widgetURL(AppLink.page("kalender"))
+            TodayView(entry: entry).widgetBackground().widgetURL(AppLink.page("kalender"))
         }
         .configurationDisplayName("Heute")
-        .description("Nächste Termine und Aufgaben für heute – zum Abhaken.")
+        .description("Nächste Termine und Aufgaben für heute, zum Abhaken.")
         .supportedFamilies([.systemMedium, .systemLarge])
     }
 }
 
 /* ---------- 4 Gewohnheiten ---------- */
 
-/// Farbe der Gewohnheiten wie in der App (Mini-Ringe auf der Gewohnheiten-Seite)
 enum HabitStyle {
-    /// Weiß auf dem Verlauf (Look „Verlauf“), Haken in der Bereichsfarbe
-    static let accent = Color.white
-    static let track = Color.white.opacity(0.3)
-    static let ink = Color(hex: "#F0567E")
-    /// Wochentage der letzten 7 Tage, heute zuletzt („M D M D F S S“)
+    /// Wochentage der letzten 7 Tage, heute zuletzt („Di Mi Do …“)
     static func weekLetters(_ now: Date) -> [String] {
-        let letters = ["S", "M", "D", "M", "D", "F", "S"]
+        let letters = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"]
         let cal = Calendar.current
         return (0..<7).map { i in
             let day = cal.date(byAdding: .day, value: i - 6, to: now) ?? now
             return letters[(cal.component(.weekday, from: day) - 1) % 7]
         }
+    }
+
+    /// Linien-Symbol zum Emoji einer Gewohnheit (wie `EMOJI_ICONS` in src/components/icons.tsx)
+    static let symbols: [String: String] = [
+        "📖": "book", "📚": "books.vertical", "💊": "pills", "💧": "drop", "🧘": "figure.mind.and.body", "🤸": "figure.flexibility",
+        "🏋": "dumbbell", "💪": "dumbbell", "🏃": "figure.run", "🚶": "figure.walk", "👟": "shoeprints.fill", "🚴": "bicycle", "🚲": "bicycle",
+        "🏊": "figure.pool.swim", "🌊": "water.waves", "⚽": "soccerball", "🏐": "volleyball", "🥗": "carrot", "🥦": "carrot", "🥕": "carrot",
+        "🍎": "carrot", "🍏": "carrot", "🍳": "frying.pan", "🍽": "fork.knife", "☕": "cup.and.saucer", "🍺": "mug", "🍷": "wineglass",
+        "😴": "bed.double", "🛏": "bed.double", "💤": "bed.double", "🎸": "guitars", "🎵": "music.note", "🎧": "headphones", "🎬": "film",
+        "🎮": "gamecontroller", "🧹": "sparkles", "🪥": "mouth", "🚿": "shower", "🛁": "bathtub", "🧴": "drop.circle", "🧺": "washer",
+        "👕": "tshirt", "🚭": "nosign", "🚬": "smoke", "📵": "iphone.slash", "📱": "iphone", "📞": "phone", "✉": "envelope", "💻": "laptopcomputer",
+        "🖥": "desktopcomputer", "🏠": "house", "🚗": "car", "🎒": "backpack", "🎨": "paintpalette", "❤": "heart", "🎓": "graduationcap",
+        "⏱": "timer", "⏰": "alarm", "🐷": "banknote", "💰": "banknote", "💸": "banknote", "💶": "eurosign", "⭐": "star", "🌟": "star", "✨": "sparkles",
+        "💡": "lightbulb", "📝": "square.and.pencil", "✏": "pencil", "✅": "checkmark", "☑": "checkmark", "✓": "checkmark", "🧠": "brain",
+        "📷": "camera", "📸": "camera", "🛒": "cart", "🔥": "flame", "🎯": "target", "☀": "sun.max", "🌅": "sunrise", "🌤": "cloud.sun", "🌙": "moon",
+        "🌱": "leaf", "🌿": "leaf", "🌸": "camera.macro", "🌻": "camera.macro", "⚡": "bolt", "👥": "person.2", "👤": "person", "🗣": "bubble",
+        "🐕": "dog", "🐶": "dog", "🐱": "cat", "🐾": "pawprint", "🧩": "puzzlepiece", "⚖": "scalemass", "🙂": "face.smiling", "😄": "face.smiling",
+        "📺": "tv", "🧊": "snowflake", "❄": "snowflake", "🌬": "wind", "🎁": "gift", "🏆": "trophy", "🏅": "medal", "📊": "chart.bar", "🧮": "plus.forwardslash.minus",
+    ]
+
+    static func symbol(_ icon: String) -> String? {
+        // Variantenzeichen und Zusätze (Hautton, Geschlecht) weg, nur das erste Zeichen zählt
+        guard let first = icon.unicodeScalars.first else { return nil }
+        return symbols[String(first)]
     }
 }
 
@@ -608,120 +935,89 @@ extension Snapshot {
         if habits.count <= count { return habits }
         return Array((habits.filter { !$0.done } + habits.filter(\.done)).prefix(count))
     }
+
+    /// „Zwei von fünf.“
+    var habitsText: String {
+        if habitsDone == habits.count { return "Alles geschafft." }
+        return "\(habitsDone == 0 ? "Null" : habitsDone == 1 ? "Eine" : Fmt.wort(habitsDone, capital: true)) von \(Fmt.wort(habits.count))."
+    }
+
+    /// „Als Nächstes Trinken.“
+    var habitsNext: String { habits.first { !$0.done }.map { "Als Nächstes \($0.name)." } ?? "" }
 }
 
-/// Runder Knopf: Ring zeigt den Tagesstand, erledigt ist er gefüllt mit Haken
+/// Runder Knopf: der Ring zeigt den Tagesstand, erledigt ist er ein voller Kreis mit Haken
 struct HabitCheck: View {
     let habit: WHabit
-    var size: CGFloat = 30
+    var size: CGFloat = 38
 
     var body: some View {
-        let line = max(2.5, size / 11)
-        ZStack {
+        Group {
             if habit.done {
-                Circle().fill(HabitStyle.accent)
-                Image(systemName: "checkmark").font(.system(size: size * 0.42, weight: .heavy)).foregroundStyle(HabitStyle.ink)
+                PurKreis(done: true, size: size)
             } else {
-                Circle().stroke(HabitStyle.track, lineWidth: line)
-                if habit.share > 0 {
-                    Circle()
-                        .trim(from: 0, to: CGFloat(habit.share))
-                        .stroke(HabitStyle.accent, style: StrokeStyle(lineWidth: line, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
+                PurRing(share: habit.share, line: max(2.2, size / 16)) {
+                    if let symbol = HabitStyle.symbol(habit.icon) {
+                        Image(systemName: symbol).font(.system(size: size * 0.38, weight: .medium))
+                    } else {
+                        Text(habit.name.prefix(1).uppercased()).font(.system(size: size * 0.4, weight: .semibold))
+                    }
                 }
-                Text(habit.icon.isEmpty ? "•" : habit.icon).font(.system(size: size * 0.46))
             }
         }
         .frame(width: size, height: size)
+        .contentShape(Circle())
+        .accessibilityLabel(habit.done ? "\(habit.name) erledigt" : habit.isAmount ? "\(habit.name) \(habit.amountText)" : "\(habit.name) offen")
     }
 }
 
-/// Punkte der letzten 7 Tage, heute zuletzt und umrandet
+/// Punkte der letzten 7 Tage, heute zuletzt; heute und noch offen ist orange
 struct WeekDots: View {
     let week: [Bool]
-    var dot: CGFloat = 6
+    var dot: CGFloat = 13
 
     var body: some View {
-        HStack(spacing: dot * 0.55) {
+        HStack(spacing: 5) {
             ForEach(Array(week.suffix(7).enumerated()), id: \.offset) { index, on in
-                Circle()
-                    .fill(on ? HabitStyle.accent : Color.secondary.opacity(0.2))
-                    .frame(width: dot, height: dot)
-                    .overlay {
-                        if index == min(week.count, 7) - 1 {
-                            Circle().stroke(HabitStyle.accent.opacity(0.8), lineWidth: 1).frame(width: dot + 3, height: dot + 3)
-                        }
+                ZStack {
+                    if on {
+                        Circle().fill(Color.primary)
+                    } else {
+                        Circle().strokeBorder(Pur.line, lineWidth: 1.5)
+                        if index == min(week.count, 7) - 1 { Punkt(size: 6) }
                     }
-                    .frame(width: dot + 3, height: dot + 3)
+                }
+                .frame(width: dot, height: dot)
             }
         }
+        .accessibilityHidden(true)
     }
 }
 
-/// Zeile mit Knopf, Name, Stand und Woche – der ganze Streifen ist zum Tippen
+/// Zeile mit Knopf, Name, Stand und Woche; der ganze Streifen ist zum Tippen
 struct HabitLine: View {
     let habit: WHabit
-    var check: CGFloat = 28
-    var showWeek = true
 
-    var detail: String {
-        var parts: [String] = []
-        if habit.isAmount { parts.append(habit.amountText) } else if habit.done { parts.append("Erledigt") } else { parts.append("Offen") }
-        if habit.streak > 0 { parts.append("🔥 \(habit.streak)") }
-        return parts.joined(separator: " · ")
+    private var detail: String {
+        if habit.isAmount && !habit.done { return habit.amountText.replacingOccurrences(of: "/", with: " von ") }
+        if habit.streak > 0 { return habit.streak == 1 ? "1 Tag" : "\(habit.streak) Tage" }
+        return habit.done ? "erledigt" : "offen"
     }
 
     var body: some View {
         Button(intent: habit.tapIntent) {
-            HStack(spacing: 8) {
-                HabitCheck(habit: habit, size: check)
+            HStack(spacing: 11) {
+                HabitCheck(habit: habit, size: 36)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(habit.done && !habit.icon.isEmpty ? "\(habit.icon) \(habit.name)" : habit.name)
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(habit.done ? Color.secondary : Color.primary)
-                        .lineLimit(1)
-                    Text(detail)
-                        .font(.system(size: 10.5, weight: .medium, design: .rounded))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    Text(habit.name).font(.system(size: 15, weight: .medium)).lineLimit(1)
+                    Leise(detail, size: 12)
                 }
                 Spacer(minLength: 4)
-                if showWeek, let week = habit.week, !week.isEmpty {
-                    WeekDots(week: week)
-                }
+                if let week = habit.week, !week.isEmpty { WeekDots(week: week) }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-    }
-}
-
-/// Großer Ring „3/5“ für den Tagesstand
-struct HabitSummaryRing: View {
-    let done: Int
-    let total: Int
-    var size: CGFloat = 76
-
-    var body: some View {
-        let line = size / 8.5
-        let share = total > 0 ? Double(done) / Double(total) : 0
-        ZStack {
-            Circle().stroke(HabitStyle.track, lineWidth: line)
-            Circle()
-                .trim(from: 0, to: CGFloat(share))
-                .stroke(HabitStyle.accent, style: StrokeStyle(lineWidth: line, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            if total > 0 && done == total {
-                Image(systemName: "checkmark").font(.system(size: size * 0.32, weight: .heavy)).foregroundStyle(HabitStyle.accent)
-            } else {
-                Text("\(done)/\(total)")
-                    .font(.system(size: size * 0.26, weight: .bold, design: .rounded))
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
-                    .padding(line)
-            }
-        }
-        .frame(width: size, height: size)
     }
 }
 
@@ -731,210 +1027,132 @@ struct HabitsView: View {
 
     var snap: Snapshot { entry.snapshot }
 
-    var statusText: String {
-        let open = snap.habits.count - snap.habitsDone
-        if open == 0 { return "Alles erledigt 🎉" }
-        return open == 1 ? "Noch 1 offen" : "Noch \(open) offen"
-    }
-
     var body: some View {
         switch family {
         case .accessoryCircular:
-            if entry.empty {
-                ZStack { AccessoryWidgetBackground(); Image(systemName: "checkmark.seal.fill").font(.title3) }
-            } else {
-                circular
-            }
-        case .accessoryRectangular:
-            if entry.empty {
-                VStack(alignment: .leading, spacing: 1) {
-                    Label("Gewohnheiten", systemImage: "checkmark.seal.fill").font(.headline).widgetAccentable()
-                    Text("Daywerk einmal öffnen").font(.caption)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                rectangular
-            }
-        case .accessoryInline:
-            Text(entry.empty ? "Daywerk öffnen" : snap.habits.isEmpty ? "Keine Gewohnheiten" : "✓ \(snap.habitsDone)/\(snap.habits.count) Gewohnheiten")
-        default:
-            VStack(alignment: .leading, spacing: 8) {
-                header
+            PurRing(share: snap.habits.isEmpty ? 0 : Double(snap.habitsDone) / Double(snap.habits.count), line: 4) {
                 if entry.empty {
-                    EmptyHint()
-                } else if snap.habits.isEmpty {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Noch keine Gewohnheiten").font(.caption.weight(.semibold))
-                        Text("In Daywerk anlegen – dann hakst du sie hier ab.").font(.caption2).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 0)
-                } else if family == .systemSmall {
-                    small
-                } else if family == .systemLarge {
-                    large
+                    Image(systemName: "checkmark").font(.title3)
                 } else {
-                    medium
+                    HStack(alignment: .firstTextBaseline, spacing: 0) {
+                        Text("\(snap.habitsDone)").font(.system(size: 20, weight: .semibold))
+                        Text("/\(snap.habits.count)").font(.system(size: 12, weight: .semibold))
+                    }
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        }
-    }
-
-    var header: some View {
-        HStack {
-            Caption(text: "Gewohnheiten", icon: "checkmark.seal.fill", color: HabitStyle.accent)
-            Spacer(minLength: 4)
-            if !entry.empty && !snap.habits.isEmpty && family != .systemMedium {
-                Text("\(snap.habitsDone)/\(snap.habits.count)")
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .foregroundStyle(snap.habitsDone == snap.habits.count ? HabitStyle.accent : Color.secondary)
+            .padding(2)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(snap.habitsDone) von \(snap.habits.count) Gewohnheiten")
+        case .accessoryRectangular:
+            VStack(alignment: .leading, spacing: 2) {
+                Text(entry.empty ? "Daywerk einmal öffnen" : snap.habits.isEmpty ? "Keine Gewohnheiten" : String(snap.habitsText.dropLast()))
+                    .font(.system(size: 16, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                if !entry.empty && !snap.habits.isEmpty {
+                    if !snap.habitsNext.isEmpty { Leise(String(snap.habitsNext.dropLast()), size: 14) }
+                    PurSegmente(count: snap.habits.count, done: snap.habitsDone).padding(.top, 4)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        case .accessoryInline:
+            Text(entry.empty ? "Daywerk öffnen" : snap.habits.isEmpty ? "Keine Gewohnheiten" : "\(snap.habitsDone) von \(snap.habits.count) Gewohnheiten")
+        default:
+            if entry.empty {
+                EmptyHint()
+            } else if snap.habits.isEmpty {
+                PurSatz("Noch keine Gewohnheiten.", "In Daywerk anlegen, dann hakst du sie hier ab.", size: 18, lines: 5).purFrame()
+            } else if family == .systemSmall {
+                small
+            } else if family == .systemLarge {
+                large
+            } else {
+                medium
             }
         }
     }
 
-    /// Bis zu 6 Knöpfe im Raster, darunter die beste Serie
-    var small: some View {
+    /// Bis zu 6 Knöpfe im Raster, darunter der Stand
+    private var small: some View {
         let more = snap.habits.count > 6
         let shown = snap.habitSlots(more ? 5 : 6)
-        let rows = stride(from: 0, to: max(shown.count + (more ? 1 : 0), 1), by: 3).map { $0 }
-        return VStack(alignment: .leading, spacing: 0) {
-            Spacer(minLength: 0)
-            VStack(spacing: 8) {
-                ForEach(rows, id: \.self) { start in
-                    HStack(spacing: 0) {
-                        ForEach(start..<start + 3, id: \.self) { i in
-                            Group {
-                                if i < shown.count {
-                                    Button(intent: shown[i].tapIntent) { HabitCheck(habit: shown[i], size: 38) }.buttonStyle(.plain)
-                                } else if more && i == shown.count {
-                                    Text("+\(snap.habits.count - shown.count)")
-                                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                                        .foregroundStyle(.secondary)
-                                        .frame(width: 38, height: 38)
-                                        .background(Circle().fill(Color.secondary.opacity(0.12)))
-                                } else {
-                                    Color.clear.frame(width: 38, height: 38)
-                                }
+        let rows = Array(stride(from: 0, to: max(shown.count + (more ? 1 : 0), 1), by: 3))
+        return VStack(alignment: .leading, spacing: 8) {
+            ForEach(rows, id: \.self) { start in
+                HStack(spacing: 0) {
+                    ForEach(start..<start + 3, id: \.self) { i in
+                        Group {
+                            if i < shown.count {
+                                Button(intent: shown[i].tapIntent) { HabitCheck(habit: shown[i]) }.buttonStyle(.plain)
+                            } else if more && i == shown.count {
+                                Text("+\(snap.habits.count - shown.count)")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(Pur.muted)
+                                    .frame(width: 38, height: 38)
+                            } else {
+                                Color.clear.frame(width: 38, height: 38)
                             }
-                            .frame(maxWidth: .infinity)
                         }
+                        if i < start + 2 { Spacer(minLength: 0) }
                     }
                 }
             }
             Spacer(minLength: 0)
-            Group {
-                if let best = snap.bestHabit, snap.habitsDone < snap.habits.count {
-                    Text("🔥 \(best.streak) Tage \(best.name)")
-                } else {
-                    Text(statusText)
-                }
-            }
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
+            PurSatz(snap.habitsText, size: 15, lines: 1)
         }
+        .purFrame()
     }
 
-    /// Ring mit Tagesstand links, vier Gewohnheiten mit Woche rechts
-    var medium: some View {
-        HStack(alignment: .center, spacing: 14) {
-            VStack(spacing: 6) {
-                HabitSummaryRing(done: snap.habitsDone, total: snap.habits.count, size: 72)
-                Text(statusText)
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .frame(width: 84)
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(snap.habitSlots(4), id: \.id) { HabitLine(habit: $0, check: 24) }
-                Spacer(minLength: 0)
-            }
-        }
-        .frame(maxHeight: .infinity)
-    }
-
-    /// Ring, Fortschritt und bis zu 6 Gewohnheiten mit Wochenübersicht
-    var large: some View {
-        let shown = snap.habitSlots(6)
-        let rest = snap.habits.count - shown.count
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                HabitSummaryRing(done: snap.habitsDone, total: snap.habits.count, size: 58)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(statusText).font(.system(.subheadline, design: .rounded, weight: .bold))
-                    if let best = snap.bestHabit {
-                        Text("🔥 Beste Serie: \(best.icon) \(best.name), \(best.streak) Tage").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                    } else {
-                        Text("Tippe auf eine Gewohnheit zum Abhaken").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+    /// Satz, darunter fünf Knöpfe mit Namen
+    private var medium: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PurSatz(snap.habitsText, snap.habitsNext, size: 18, lines: 1)
+            Spacer(minLength: 0)
+            HStack(alignment: .top, spacing: 4) {
+                ForEach(snap.habitSlots(5), id: \.id) { habit in
+                    Button(intent: habit.tapIntent) {
+                        VStack(spacing: 5) {
+                            HabitCheck(habit: habit, size: 48)
+                            Text(habit.name).font(.system(size: 12)).lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        .frame(maxWidth: .infinity)
                     }
+                    .buttonStyle(.plain)
                 }
-                Spacer(minLength: 0)
             }
-            HStack {
-                Text("HEUTE").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
-                Spacer()
-                HStack(spacing: 6 * 0.55) {
+        }
+        .purFrame()
+    }
+
+    /// Bis zu sechs Gewohnheiten mit ihrer Woche
+    private var large: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                PurSatz(snap.habitsText, size: 21, lines: 1)
+                Spacer(minLength: 4)
+                HStack(spacing: 5) {
                     ForEach(Array(HabitStyle.weekLetters(entry.date).enumerated()), id: \.offset) { index, letter in
                         Text(letter)
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(index == 6 ? HabitStyle.accent : Color.secondary)
-                            .frame(width: 9)
+                            .font(.system(size: 10, weight: index == 6 ? .semibold : .regular))
+                            .foregroundStyle(index == 6 ? Color.primary : Pur.muted)
+                            .fixedSize()
+                            .frame(width: 13)
                     }
                 }
             }
-            .padding(.bottom, -6)
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(shown, id: \.id) { HabitLine(habit: $0, check: 30) }
-            }
+            PurListe(items: snap.habitSlots(6), ruled: false, maxRow: 56) { HabitLine(habit: $0) }
             Spacer(minLength: 0)
-            if rest > 0 {
-                Text("+ \(rest) weitere in der App").font(.caption2).foregroundStyle(.secondary)
-            }
+            if snap.habits.count > 6 { Leise("\(snap.habits.count - 6) weitere in der App", size: 12) }
         }
-    }
-
-    var circular: some View {
-        let total = max(snap.habits.count, 1)
-        return Gauge(value: Double(snap.habitsDone), in: 0...Double(total)) {
-            Image(systemName: "checkmark.seal.fill")
-        } currentValueLabel: {
-            Text("\(snap.habitsDone)/\(snap.habits.count)").font(.system(size: 13, weight: .bold, design: .rounded))
-        }
-        .gaugeStyle(.accessoryCircularCapacity)
-        .widgetAccentable()
-    }
-
-    var rectangular: some View {
-        let open = snap.habits.filter { !$0.done }
-        return VStack(alignment: .leading, spacing: 1) {
-            HStack(spacing: 4) {
-                Image(systemName: "checkmark.seal.fill")
-                Text("Gewohnheiten \(snap.habitsDone)/\(snap.habits.count)")
-            }
-            .font(.headline)
-            .widgetAccentable()
-            if open.isEmpty {
-                Text(snap.habits.isEmpty ? "Noch keine angelegt" : "Alles erledigt 🎉").font(.caption)
-            } else {
-                Text(open.prefix(3).map { $0.icon.isEmpty ? $0.name : "\($0.icon) \($0.name)" }.joined(separator: " · "))
-                    .font(.caption)
-                    .lineLimit(2)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .purFrame()
     }
 }
 
 struct HabitsWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSHabits", provider: SnapshotProvider()) { entry in
-            HabitsView(entry: entry).widgetBackground(.gewohnheit).widgetURL(AppLink.page("gewohnheiten"))
+            HabitsView(entry: entry).widgetBackground().widgetURL(AppLink.page("gewohnheiten"))
         }
         .configurationDisplayName("Gewohnheiten")
-        .description("Tagesstand, Serien und die letzten 7 Tage – mit einem Tipp abhaken, Mengen Portion für Portion.")
+        .description("Tagesstand und die letzten 7 Tage. Mit einem Tipp abhaken, Mengen Portion für Portion.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }
@@ -945,44 +1163,28 @@ struct TrainingView: View {
     let entry: SnapshotEntry
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Caption(text: "Training", icon: "dumbbell.fill", color: .green)
-            if entry.empty {
-                EmptyHint()
-            } else if let t = entry.snapshot.training {
-                Spacer(minLength: 0)
-                Text(t.title).font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
-                if !t.detail.isEmpty {
-                    Text(t.detail).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-                }
-                if t.doneToday {
-                    Label("Erledigt", systemImage: "checkmark.circle.fill").font(.caption2.weight(.bold)).foregroundStyle(.primary)
-                } else if t.fromPlan {
-                    Text("Als Nächstes laut Plan").font(.caption2).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 0)
+        if entry.empty {
+            EmptyHint()
+        } else if let t = entry.snapshot.training {
+            VStack(alignment: .leading, spacing: 0) {
+                PurSatz("\(t.title).", t.doneToday ? "Für heute geschafft." : t.detail.pur, size: 19, lines: 4)
+                Spacer(minLength: 6)
                 if t.weekGoal > 0 {
-                    HStack(spacing: 3) {
-                        ForEach(0..<min(t.weekGoal, 7), id: \.self) { i in
-                            Capsule().fill(i < t.weekDone ? Color.primary : Color.primary.opacity(0.25)).frame(height: 6)
-                        }
-                    }
-                    Text("\(t.weekDone) von \(t.weekGoal) diese Woche").font(.caption2).foregroundStyle(.secondary)
+                    PurSegmente(count: min(t.weekGoal, 7), done: t.weekDone, current: t.doneToday || t.weekDone >= t.weekGoal ? nil : t.weekDone)
+                    Leise("\(Fmt.wort(t.weekDone, capital: true)) von \(Fmt.wort(t.weekGoal)) diese Woche").padding(.top, 7)
                 }
-            } else {
-                Spacer(minLength: 0)
-                Text("Kein Training geplant").font(.subheadline.weight(.semibold))
-                Spacer(minLength: 0)
             }
+            .purFrame()
+        } else {
+            PurSatz("Kein Training geplant.", "Antippen öffnet den Plan.", size: 19, lines: 4).purFrame()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
 struct TrainingWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSTraining", provider: SnapshotProvider(stack: .training)) { entry in
-            TrainingView(entry: entry).widgetBackground(.gruen).widgetURL(AppLink.page("training"))
+            TrainingView(entry: entry).widgetBackground().widgetURL(AppLink.page("training"))
         }
         .configurationDisplayName("Training heute")
         .description("Was im Training dran ist und dein Wochenstand.")
@@ -1008,57 +1210,62 @@ struct CountdownView: View {
         }
     }
 
+    /// Die letzten 60 Tage davor als Strecke
+    private func nearness(_ days: Int) -> Double { 1 - Double(min(max(days, 0), 60)) / 60 }
+
+    /// „23. Januar um 9:00“
+    private func when(_ item: WCountdown) -> String {
+        guard let date = WidgetStore.date(fromDay: item.date) else { return "" }
+        guard !item.time.isEmpty else { return Fmt.longDay(date) }
+        return "\(Fmt.longDay(date)) um \(item.time.hasPrefix("0") ? String(item.time.dropFirst()) : item.time)"
+    }
+
     var body: some View {
         let item = self.item
         let days = item.flatMap { WidgetStore.daysUntil($0.date, from: entry.date) }
-        let isTrip = item?.kind == "trip"
-        let label = isTrip ? "Nächste Reise" : "Nächste Prüfung"
-        let number = days.map { $0 <= 0 ? "Heute" : "\($0)" } ?? "–"
         switch family {
         case .accessoryInline:
             if let item, let days {
-                Text(days <= 0 ? "\(item.title) heute" : "\(item.title) in \(days) T.")
+                Text(days <= 0 ? "\(item.title) heute" : days == 1 ? "\(item.title) morgen" : "\(item.title) in \(days) Tagen")
             } else {
                 Text("Kein Countdown")
             }
         case .accessoryCircular:
-            ZStack {
-                AccessoryWidgetBackground()
-                VStack(spacing: 0) {
-                    Text(number).font(.system(size: (days ?? 1) <= 0 ? 12 : 20, weight: .semibold, design: .rounded)).minimumScaleFactor(0.5)
-                    Text((days ?? 0) == 1 ? "Tag" : "Tage").font(.system(size: 9, weight: .semibold))
+            PurRing(share: days.map { nearness($0) } ?? 0, line: 4) {
+                if let days, days > 0 {
+                    VStack(spacing: -1) {
+                        Text("\(days)").font(.system(size: 20, weight: .semibold)).minimumScaleFactor(0.5).lineLimit(1)
+                        Text(days == 1 ? "Tag" : "Tage").font(.system(size: 10, weight: .medium))
+                    }
+                } else {
+                    Text(days == nil ? "Aus" : "Heute").font(.system(size: 14, weight: .semibold))
                 }
             }
+            .padding(2)
         case .accessoryRectangular:
-            VStack(alignment: .leading, spacing: 0) {
-                Text(label).font(.caption.weight(.semibold)).widgetAccentable()
-                Text(item?.title ?? "Nichts geplant").font(.headline).lineLimit(1)
-                if let days { Text(days <= 0 ? "Heute" : "in \(days) \(days == 1 ? "Tag" : "Tagen")").font(.caption) }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item?.title ?? "Nichts geplant").font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                if let item, let days {
+                    Leise(days <= 0 ? "Heute" : days == 1 ? "Morgen" : "In \(days) Tagen, \(when(item))", size: 14)
+                    PurSegment(share: nearness(days)).padding(.top, 4)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         default:
-            VStack(alignment: .leading, spacing: 2) {
-                Caption(text: label, icon: isTrip ? "airplane" : "graduationcap.fill", color: item.map { Color(hex: $0.color) } ?? .orange)
-                if entry.empty {
-                    EmptyHint()
-                } else if let item, let days {
+            if entry.empty {
+                EmptyHint()
+            } else if let item, let days {
+                VStack(alignment: .leading, spacing: 0) {
+                    PurZahl(value: days <= 0 ? "Heute" : "\(days)", unit: days <= 0 ? "" : days == 1 ? "Tag" : "Tage", size: days <= 0 ? 34 : 46)
+                    Text(item.title).font(.system(size: 15, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.85)
                     Spacer(minLength: 0)
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text(number).bigNumber(50)
-                        if days > 0 { Text(days == 1 ? "Tag" : "Tage").font(.headline) }
-                    }
-                    Text(item.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                    if let date = WidgetStore.date(fromDay: item.date) {
-                        Text(item.time.isEmpty ? Fmt.dayMonth(date) : "\(Fmt.dayMonth(date)) · \(item.time)")
-                            .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                } else {
-                    Spacer(minLength: 0)
-                    Text("Nichts geplant").font(.subheadline.weight(.semibold))
-                    Spacer(minLength: 0)
+                    PurStrecke(share: nearness(days))
+                    Leise(when(item)).padding(.top, 4)
                 }
+                .purFrame()
+            } else {
+                PurSatz("Nichts geplant.", "Prüfungen und Reisen zählen hier herunter.", size: 19, lines: 5).purFrame()
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 }
@@ -1066,7 +1273,7 @@ struct CountdownView: View {
 struct CountdownWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "AntonOSCountdown", intent: CountdownConfigIntent.self, provider: CountdownProvider()) { entry in
-            CountdownView(entry: entry).widgetBackground(entry.snapshot.exam != nil && entry.target != .trip ? .lernen : .gruen).widgetURL(AppLink.page(entry.snapshot.exam != nil && entry.target != .trip ? "pruefungen" : "reisen"))
+            CountdownView(entry: entry).widgetBackground().widgetURL(AppLink.page(entry.snapshot.exam != nil && entry.target != .trip ? "pruefungen" : "reisen"))
         }
         .configurationDisplayName("Countdown")
         .description("Tage bis zur nächsten Prüfung oder Reise. Lange drücken zum Auswählen.")
@@ -1080,44 +1287,50 @@ struct BudgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: SnapshotEntry
 
+    /// Wie weit der Monat ist, 0…1
+    private var month: Double {
+        let cal = Calendar.current
+        let length = cal.range(of: .day, in: .month, for: entry.date)?.count ?? 30
+        return Double(cal.component(.day, from: entry.date)) / Double(length)
+    }
+
+    private func detail(_ b: WBudget) -> String {
+        if b.budget <= 0 { return "Saldo im \(b.month)" }
+        return b.available < 0 ? "über dem Budget" : "übrig, \(Fmt.money(b.perDay)) am Tag"
+    }
+
     var body: some View {
         let b = entry.snapshot.budget
         let share = (b?.budget ?? 0) > 0 ? min(max((b?.spent ?? 0) / (b?.budget ?? 1), 0), 1) : 0
         switch family {
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 1) {
-                Text("Budget \(b?.month ?? "")").font(.caption.weight(.semibold)).widgetAccentable()
-                Text(b.map { Fmt.money($0.available) } ?? "–").font(.headline)
-                if let b, b.budget > 0 { ProgressView(value: share).tint(Color.primary) }
+                if let b {
+                    Text(b.budget > 0 && b.available >= 0 ? "\(Fmt.money(b.available)) übrig" : Fmt.money(b.available)).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                    Leise(b.budget > 0 && b.available >= 0 ? "\(Fmt.money(b.perDay)) am Tag" : detail(b), size: 14)
+                    if b.budget > 0 { PurSegment(share: share).padding(.top, 4) }
+                } else {
+                    Text("Kein Budget").font(.system(size: 16, weight: .semibold))
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         default:
-            VStack(alignment: .leading, spacing: 2) {
-                Caption(text: b?.month ?? "Budget", icon: "eurosign.circle.fill", color: .orange)
-                if entry.empty {
-                    EmptyHint()
-                } else if let b {
-                    Spacer(minLength: 0)
+            if entry.empty {
+                EmptyHint()
+            } else if let b {
+                VStack(alignment: .leading, spacing: 0) {
                     Text(Fmt.money(b.available)).bigNumber(36)
-                    Text(b.budget > 0 ? "übrig von \(Fmt.money(b.budget))" : "Saldo diesen Monat").font(.caption).foregroundStyle(.secondary)
+                    Leise(detail(b), lines: 2)
                     Spacer(minLength: 0)
                     if b.budget > 0 {
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(Color.secondary.opacity(0.2))
-                                Capsule().fill(share >= 0.9 ? Color.red : Color.orange).frame(width: geo.size.width * share)
-                            }
-                        }
-                        .frame(height: 8)
-                        Text("≈ \(Fmt.money(b.perDay)) pro Tag").font(.caption2).foregroundStyle(.secondary)
+                        PurStrecke(share: share, marker: month)
+                        Leise("\(Fmt.money(b.spent)) von \(Fmt.money(b.budget))").padding(.top, 4)
                     }
-                } else {
-                    Spacer(minLength: 0)
-                    Text("Kein Budget").font(.subheadline.weight(.semibold))
-                    Spacer(minLength: 0)
                 }
+                .purFrame()
+            } else {
+                PurSatz("Kein Budget.", "In Daywerk unter Finanzen festlegen.", size: 19, lines: 5).purFrame()
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
     }
 }
@@ -1125,10 +1338,10 @@ struct BudgetView: View {
 struct BudgetWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSBudget", provider: SnapshotProvider()) { entry in
-            BudgetView(entry: entry).widgetBackground(.geld).widgetURL(AppLink.page("finanzen"))
+            BudgetView(entry: entry).widgetBackground().widgetURL(AppLink.page("finanzen"))
         }
         .configurationDisplayName("Budget")
-        .description("Wie viel vom Monatsbudget noch übrig ist.")
+        .description("Wie viel vom Monatsbudget noch übrig ist. Der kleine Strich ist der heutige Tag im Monat.")
         .supportedFamilies([.systemSmall, .accessoryRectangular])
     }
 }
@@ -1137,20 +1350,19 @@ struct BudgetWidget: Widget {
 
 struct ShoppingRow: View {
     let item: WShopping
+    var size: CGFloat = 14
 
     var body: some View {
         Button(intent: ToggleItemIntent(kind: "shopping", id: item.id, done: !item.done)) {
-            HStack(spacing: 6) {
-                Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
-                    .font(.system(size: 17))
-                    .foregroundStyle(item.done ? Color.primary : Color.secondary)
+            HStack(spacing: 7) {
+                PurKreis(done: item.done, size: size + 4)
                 Text(item.amount.isEmpty ? item.name : "\(item.amount) \(item.name)")
-                    .font(.caption)
-                    .strikethrough(item.done)
-                    .foregroundStyle(item.done ? Color.secondary : Color.primary)
+                    .font(.system(size: size, weight: .medium))
+                    .foregroundStyle(item.done ? Pur.muted : Color.primary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
             }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -1160,34 +1372,35 @@ struct ShoppingView: View {
     @Environment(\.widgetFamily) private var family
     let entry: SnapshotEntry
 
+    private var title: String {
+        let n = entry.snapshot.shoppingOpen
+        return n == 0 ? "Alles eingekauft." : n == 1 ? "Eine Sache fehlt." : "\(Fmt.wort(n, capital: true)) Sachen fehlen."
+    }
+
     var body: some View {
-        let items = Array(entry.snapshot.shopping.prefix(family == .systemLarge ? 12 : 6))
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Caption(text: "Einkaufsliste", icon: "cart.fill", color: .green)
-                Spacer()
-                Text("\(entry.snapshot.shoppingOpen) offen").font(.caption2).foregroundStyle(.secondary)
-            }
-            if entry.empty {
-                EmptyHint()
-            } else if items.isEmpty {
-                Text("Liste ist leer").font(.caption).foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-            } else {
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], alignment: .leading, spacing: family == .systemLarge ? 10 : 7) {
-                    ForEach(items, id: \.id) { ShoppingRow(item: $0) }
+        let large = family == .systemLarge
+        let items = Array(entry.snapshot.shopping.prefix(large ? 16 : 6))
+        if entry.empty {
+            EmptyHint()
+        } else if items.isEmpty {
+            PurSatz("Die Liste ist leer.", "Antippen schreibt etwas auf.", size: 19, lines: 3).purFrame()
+        } else {
+            VStack(alignment: .leading, spacing: large ? 12 : 8) {
+                PurSatz(title, size: large ? 21 : 18, lines: 1)
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], alignment: .leading, spacing: large ? 14 : 10) {
+                    ForEach(items, id: \.id) { ShoppingRow(item: $0, size: large ? 15 : 14) }
                 }
                 Spacer(minLength: 0)
             }
+            .purFrame()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 }
 
 struct ShoppingWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSShopping", provider: SnapshotProvider()) { entry in
-            ShoppingView(entry: entry).widgetBackground(.gruen).widgetURL(AppLink.page("einkauf"))
+            ShoppingView(entry: entry).widgetBackground().widgetURL(AppLink.page("einkauf"))
         }
         .configurationDisplayName("Einkaufsliste")
         .description("Offene Einträge zum Abhaken im Laden.")
@@ -1201,23 +1414,36 @@ struct NextEventView: View {
     @Environment(\.widgetFamily) private var family
     let entry: SnapshotEntry
 
+    /// „Morgen, HS 3“ bzw. „bis 11:45, HS 3“
+    private func detail(_ next: WAgenda) -> String {
+        var parts: [String] = []
+        if next.day != WidgetStore.dayString(entry.date) {
+            parts.append("Morgen")
+        } else if next.time.isEmpty {
+            parts.append("Heute, ganztägig")
+        } else if !next.endTime.isEmpty {
+            parts.append("Bis \(next.endTime)")
+        }
+        if !next.location.isEmpty { parts.append(next.location) }
+        return parts.joined(separator: ", ")
+    }
+
     var body: some View {
         let next = entry.snapshot.upcoming(at: entry.date).first { !$0.time.isEmpty } ?? entry.snapshot.upcoming(at: entry.date).first
-        let prefix = next.map { $0.day == WidgetStore.dayString(entry.date) ? "" : "Morgen " } ?? ""
         switch family {
         case .accessoryInline:
             if let next {
+                let prefix = next.day == WidgetStore.dayString(entry.date) ? "" : "Morgen "
                 Label("\(prefix)\(next.time.isEmpty ? "" : next.time + " ")\(next.title)", systemImage: "calendar")
             } else {
                 Label("Keine Termine", systemImage: "calendar")
             }
         default:
-            VStack(alignment: .leading, spacing: 0) {
-                Label(next.map { "\(prefix)\($0.timeText)" } ?? "Kalender", systemImage: "calendar")
-                    .font(.caption.weight(.semibold))
-                    .widgetAccentable()
-                Text(next?.title ?? "Keine Termine mehr").font(.headline).lineLimit(1)
-                if let next, !next.location.isEmpty { Text(next.location).font(.caption).lineLimit(1) }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(next.map { $0.time.isEmpty ? $0.title : "\($0.time) \($0.title)" } ?? "Keine Termine mehr")
+                    .font(.system(size: 16, weight: .semibold))
+                    .lineLimit(2)
+                if let next, !detail(next).isEmpty { Leise(detail(next), size: 14) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -1227,7 +1453,7 @@ struct NextEventView: View {
 struct NextEventWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSNextEvent", provider: SnapshotProvider(stack: .event)) { entry in
-            NextEventView(entry: entry).widgetBackground(.kalender).widgetURL(AppLink.page("kalender"))
+            NextEventView(entry: entry).widgetBackground().widgetURL(AppLink.page("kalender"))
         }
         .configurationDisplayName("Nächster Termin")
         .description("Der nächste Termin auf dem Sperrbildschirm, auch über der Uhr.")

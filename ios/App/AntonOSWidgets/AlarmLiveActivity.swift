@@ -43,13 +43,13 @@ private struct AlarmTime: View {
 @available(iOS 26.0, *)
 private func fireText(_ state: AlarmPresentationState) -> String? {
     guard case .countdown(let countdown) = state.mode else { return nil }
-    return "klingelt um " + countdown.fireDate.formatted(date: .omitted, time: .shortened)
+    return "Klingelt um " + countdown.fireDate.formatted(date: .omitted, time: .shortened)
 }
 
 @available(iOS 26.0, *)
-private func headline(_ attributes: AlarmAttrs) -> Text {
-    if let title = attributes.presentation.countdown?.title { return Text(title) }
-    return Text("Schlummern")
+private func headline(_ attributes: AlarmAttrs) -> String {
+    if let title = attributes.presentation.countdown?.title { return String(localized: title) }
+    return "Schlummern"
 }
 
 /// Ohne Aufgabe: „Aus“ beendet das Schlummern gleich hier. Mit Aufgabe: Daywerk öffnen.
@@ -60,20 +60,12 @@ private struct AlarmActionButton: View {
 
     var body: some View {
         if meta(attributes)?.withTask == true {
-            Link(destination: AppLink.page("wecker")) {
-                Label("Aufgabe", systemImage: "brain.head.profile")
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(Capsule().fill(Color.white.opacity(0.18)))
-            }
+            Link(destination: AppLink.page("wecker")) { PurPille(main: true) { Text("Aufgabe lösen") } }
         } else {
             Button(intent: AntonAlarmEndCountdownIntent(alarmID: state.alarmID.uuidString)) {
-                Label("Aus", systemImage: "stop.fill")
-                    .font(.caption.weight(.semibold))
+                PurPille(main: true) { Text("Aus") }
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.orange)
+            .buttonStyle(.plain)
         }
     }
 }
@@ -84,28 +76,8 @@ private struct AlarmLockView: View {
     let state: AlarmPresentationState
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Label {
-                    headline(attributes)
-                } icon: {
-                    Image(systemName: "zzz")
-                }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.orange)
-                AlarmTime(state: state)
-                    .font(.system(size: 40, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                if let fire = fireText(state) {
-                    Text([meta(attributes)?.label, fire].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.7))
-                        .lineLimit(1)
-                }
-            }
-            Spacer(minLength: 8)
+        VStack(alignment: .leading, spacing: 12) {
+            LiveKopf(first: "\(headline(attributes)).", rest: fireText(state) ?? meta(attributes)?.label ?? "") { AlarmTime(state: state) }
             AlarmActionButton(attributes: attributes, state: state)
         }
         .padding(16)
@@ -117,51 +89,31 @@ struct AlarmLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: AlarmAttributes<AntonAlarmMetadata>.self) { context in
             AlarmLockView(attributes: context.attributes, state: context.state)
-                .activityBackgroundTint(Color.black.opacity(0.6))
+                .environment(\.colorScheme, .dark)
+                .activityBackgroundTint(liveGround)
                 .activitySystemActionForegroundColor(.white)
                 .widgetURL(AppLink.page("wecker"))
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) {
-                    Label {
-                        headline(context.attributes)
-                    } icon: {
-                        Image(systemName: "zzz")
-                    }
-                    .font(.headline)
-                    .foregroundStyle(.orange)
-                    .lineLimit(1)
-                    .padding(.leading, 4)
-                }
-                DynamicIslandExpandedRegion(.trailing) {
-                    AlarmTime(state: context.state)
-                        .font(.title2.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(.orange)
-                        .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: 90, alignment: .trailing)
-                }
                 DynamicIslandExpandedRegion(.bottom) {
-                    HStack {
-                        Text(fireText(context.state) ?? "")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        Spacer()
+                    VStack(spacing: 12) {
+                        LiveKopf(first: "\(headline(context.attributes)).", rest: fireText(context.state) ?? "", size: 16) { AlarmTime(state: context.state) }
                         AlarmActionButton(attributes: context.attributes, state: context.state)
                     }
+                    .environment(\.colorScheme, .dark)
                 }
             } compactLeading: {
-                Image(systemName: "zzz").foregroundStyle(.orange)
+                Punkt(size: 11).padding(.leading, 4)
             } compactTrailing: {
                 AlarmTime(state: context.state)
-                    .monospacedDigit()
-                    .foregroundStyle(.orange)
+                    .font(.system(size: 15, weight: .semibold).monospacedDigit())
+                    .multilineTextAlignment(.trailing)
                     .frame(maxWidth: 46)
             } minimal: {
-                Image(systemName: "alarm.fill").foregroundStyle(.orange)
+                Punkt(size: 11)
             }
             .widgetURL(AppLink.page("wecker"))
-            .keylineTint(.orange)
+            .keylineTint(Pur.dot)
         }
     }
 }

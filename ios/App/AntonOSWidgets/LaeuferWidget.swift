@@ -43,7 +43,6 @@ struct SekundenBild: View {
                 .lineLimit(1)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(color)
-                .widgetAccentable()
                 .frame(width: geo.size.width, height: geo.size.height)
         }
         .accessibilityElement()
@@ -56,16 +55,23 @@ struct LaeuferView: View {
     let entry: LaeuferEntry
 
     var body: some View {
-        SekundenBild(font: "AntonLaeufer-Regular", date: entry.date,
-                     color: family == .accessoryRectangular ? .primary : .orange,
-                     label: "Laufendes Strichmännchen")
+        let bild = SekundenBild(font: "AntonLaeufer-Regular", date: entry.date, label: "Laufendes Strichmännchen")
+        if family == .accessoryRectangular {
+            bild
+        } else {
+            VStack(spacing: 0) {
+                bild
+                // Ziellinie: der Punkt wartet rechts auf ihn
+                PurStrecke(share: 1, dot: 10, plain: true)
+            }
+        }
     }
 }
 
 struct LaeuferWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "AntonOSLaeufer", provider: LaeuferProvider()) { entry in
-            LaeuferView(entry: entry).widgetBackground(.gruen)
+            LaeuferView(entry: entry).widgetBackground()
         }
         .configurationDisplayName("Läufer")
         .description("Ein Strichmännchen, das über deinen Sperrbildschirm läuft.")

@@ -6,6 +6,43 @@ import WidgetKit
 
 private typealias FocusState = FocusActivityAttributes.ContentState
 
+/// Fläche der Live-Aktivitäten: immer dunkel, wie die Dynamic Island
+let liveGround = Color(hex: "#101214")
+
+/// Kopf jeder Live-Aktivität: oranger Punkt (läuft gerade), Satz, rechts groß die Zeit
+struct LiveKopf<Zeit: View>: View {
+    let first: String
+    var rest = ""
+    var size: CGFloat = 17
+    @ViewBuilder var zeit: Zeit
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 9) {
+            Punkt(size: 10)
+            PurSatz(first, rest, size: size)
+            Spacer(minLength: 8)
+            zeit
+                .font(.system(size: 28, weight: .semibold).monospacedDigit())
+                .tracking(-0.6)
+                .multilineTextAlignment(.trailing)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(maxWidth: 92, alignment: .trailing)
+        }
+    }
+}
+
+/// Knopf, der über einen Link Daywerk öffnet und dort schaltet
+private struct LiveLink: View {
+    let text: String
+    let url: URL
+    var main = false
+
+    var body: some View {
+        Link(destination: url) { PurPille(main: main, height: 34) { Text(text) } }
+    }
+}
+
 /// Restzeit: läuft von selbst herunter, pausiert als feste Zahl
 private struct FocusTime: View {
     let state: FocusState
@@ -19,29 +56,30 @@ private struct FocusTime: View {
     }
 }
 
-/// Fortschritt der Phase
+/// Fortschritt der Phase. Ein mitlaufender Punkt geht hier nicht: iOS bewegt nur seinen eigenen Balken von selbst.
 private struct FocusProgress: View {
     let state: FocusState
-    let color: Color
 
     var body: some View {
-        if state.paused {
-            let total = max(1, state.endAt.timeIntervalSince(state.startAt))
-            ProgressView(value: max(0, min(1, 1 - Double(state.leftSeconds) / total)))
-                .tint(color)
-        } else {
-            ProgressView(timerInterval: state.startAt...max(state.startAt, state.endAt), countsDown: false) {
-                EmptyView()
-            } currentValueLabel: {
-                EmptyView()
+        Group {
+            if state.paused {
+                let total = max(1, state.endAt.timeIntervalSince(state.startAt))
+                ProgressView(value: max(0, min(1, 1 - Double(state.leftSeconds) / total)))
+            } else {
+                ProgressView(timerInterval: state.startAt...max(state.startAt, state.endAt), countsDown: false) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
+                }
             }
-            .tint(color)
         }
+        .progressViewStyle(.linear)
+        .tint(Color.primary)
     }
 }
 
 private func roundText(_ s: FocusState) -> String {
-    s.phase == "fokus" ? "Runde \(s.round)/\(s.rounds)" : (s.phase == "pause" ? "Kurze Pause" : "Lange Pause")
+    s.phase == "fokus" ? "Runde \(s.round) von \(s.rounds)" : (s.phase == "pause" ? "Kurze Pause" : "Lange Pause")
 }
 
 private let pauseLink = URL(string: "antonos://fokus-pause")!
@@ -75,22 +113,9 @@ private struct FocusButtons: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Link(destination: state.paused ? startLink : pauseLink) {
-                Label(state.paused ? "Weiter" : "Pause", systemImage: state.paused ? "play.fill" : "pause.fill")
-                    .font(.caption.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .background(Color.white.opacity(0.18), in: Capsule())
-            }
-            Link(destination: stopLink) {
-                Label("Beenden", systemImage: "stop.fill")
-                    .font(.caption.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .background(Color.white.opacity(0.18), in: Capsule())
-            }
+            LiveLink(text: state.paused ? "Weiter" : "Pause", url: state.paused ? startLink : pauseLink, main: state.paused)
+            LiveLink(text: "Beenden", url: stopLink)
         }
-        .foregroundStyle(.white)
     }
 }
 
@@ -98,22 +123,9 @@ private struct FocusButtons: View {
 private struct RestButtons: View {
     var body: some View {
         HStack(spacing: 8) {
-            Link(destination: restPlusLink) {
-                Label("+30 s", systemImage: "plus")
-                    .font(.caption.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .background(Color.white.opacity(0.18), in: Capsule())
-            }
-            Link(destination: restSkipLink) {
-                Label("Überspringen", systemImage: "forward.fill")
-                    .font(.caption.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .background(Color.white.opacity(0.18), in: Capsule())
-            }
+            LiveLink(text: "+ 30 s", url: restPlusLink)
+            LiveLink(text: "Überspringen", url: restSkipLink)
         }
-        .foregroundStyle(.white)
     }
 }
 
@@ -123,24 +135,9 @@ private struct RoutineButtons: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            if !isUntimed(state) {
-                Link(destination: routinePlusLink) {
-                    Label("+1 Min.", systemImage: "plus")
-                        .font(.caption.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                        .background(Color.white.opacity(0.18), in: Capsule())
-                }
-            }
-            Link(destination: routineNextLink) {
-                Label("Erledigt", systemImage: "checkmark")
-                    .font(.caption.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .background(Color.white.opacity(0.18), in: Capsule())
-            }
+            if !isUntimed(state) { LiveLink(text: "+ 1 Min.", url: routinePlusLink) }
+            LiveLink(text: "Erledigt", url: routineNextLink, main: true)
         }
-        .foregroundStyle(.white)
     }
 }
 
@@ -151,53 +148,31 @@ private struct RoutineLockView: View {
     let stale: Bool
 
     var body: some View {
-        let color = Color(hex: state.colorHex)
-        let untimed = isUntimed(state)
+        let running = !stale && !isUntimed(state)
         let lines = routineLines(state)
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(state.icon)
-                Text(state.label).font(.headline).lineLimit(1)
-                Spacer()
-                Text("Schritt \(state.round)/\(state.rounds)").font(.caption).foregroundStyle(.white.opacity(0.7))
+        VStack(alignment: .leading, spacing: 10) {
+            LiveKopf(first: stale ? "Die Zeit ist um." : "\((filled(state.goal) ?? state.label).pur).", rest: "Schritt \(state.round) von \(state.rounds)") {
+                if running { FocusTime(state: state) }
             }
-            HStack(alignment: .firstTextBaseline) {
-                Text(stale ? "Zeit um – weiter nach Plan" : (filled(state.goal) ?? state.label))
-                    .font(.title3.weight(.semibold))
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                if !stale && !untimed {
-                    FocusTime(state: state)
-                        .font(.system(size: 30, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(color)
-                        .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: 110, alignment: .trailing)
-                }
-            }
-            if !stale && !untimed {
-                FocusProgress(state: state, color: color)
-            }
+            if running { FocusProgress(state: state) }
             if !lines.isEmpty {
                 VStack(alignment: .leading, spacing: 1) {
-                    ForEach(Array(lines.prefix(3).enumerated()), id: \.offset) { _, line in
-                        Text(line).font(.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
-                    }
+                    ForEach(Array(lines.prefix(3).enumerated()), id: \.offset) { _, line in Leise(line.pur) }
                 }
             }
             RoutineButtons(state: state)
         }
-        .foregroundStyle(.white)
-        .padding(14)
+        .padding(16)
     }
 }
 
-/// Restzeit in der Dynamic Island – bei Routinen-Schritten ohne Uhr ein Haken
+/// Restzeit in der Dynamic Island, bei Routinen-Schritten ohne Uhr ein Haken
 private struct IslandTime: View {
     let state: FocusState
 
     var body: some View {
         if isRoutine(state) && isUntimed(state) {
-            Text("✓")
+            Image(systemName: "checkmark")
         } else {
             FocusTime(state: state)
         }
@@ -210,31 +185,15 @@ private struct RestLockView: View {
     let stale: Bool
 
     var body: some View {
-        let color = Color(hex: state.colorHex)
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(state.icon)
-                Text(state.label).font(.headline).lineLimit(1)
-                Spacer()
-                if let goal = filled(state.goal) {
-                    Text(goal).font(.caption.weight(.semibold)).foregroundStyle(color).lineLimit(1)
-                }
+        VStack(alignment: .leading, spacing: 10) {
+            LiveKopf(first: stale ? "Weiter geht es." : "\(state.label).", rest: filled(state.goal)?.pur ?? "") {
+                if !stale { FocusTime(state: state) }
             }
-            if stale {
-                Text("Pause vorbei – nächster Satz!").font(.title3.weight(.semibold))
-            } else {
-                FocusTime(state: state)
-                    .font(.system(size: 34, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(color)
-            }
-            if let detail = filled(state.detail) {
-                Text(detail).font(.subheadline).lineLimit(1)
-            }
-            FocusProgress(state: state, color: color)
+            if !stale { FocusProgress(state: state) }
+            if let detail = filled(state.detail) { Leise(detail.pur, size: 15) }
             RestButtons()
         }
-        .foregroundStyle(.white)
-        .padding(14)
+        .padding(16)
     }
 }
 
@@ -243,26 +202,14 @@ private struct FocusLockView: View {
     let stale: Bool
 
     var body: some View {
-        let color = Color(hex: state.colorHex)
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(state.icon)
-                Text(state.label).font(.headline).lineLimit(1)
-                Spacer()
-                Text(roundText(state)).font(.caption).foregroundStyle(.white.opacity(0.7))
+        VStack(alignment: .leading, spacing: 10) {
+            LiveKopf(first: stale ? "Die Zeit ist um." : "\(state.label).", rest: stale ? "Antippen öffnet Daywerk" : state.paused ? "Angehalten" : roundText(state)) {
+                if !stale { FocusTime(state: state) }
             }
-            if stale {
-                Text("Phase vorbei – öffne Daywerk").font(.title3.weight(.semibold))
-            } else {
-                FocusTime(state: state)
-                    .font(.system(size: 34, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundStyle(color)
-            }
-            FocusProgress(state: state, color: color)
+            if !stale { FocusProgress(state: state) }
             FocusButtons(state: state)
         }
-        .foregroundStyle(.white)
-        .padding(14)
+        .padding(16)
     }
 }
 
@@ -283,83 +230,46 @@ struct FocusLiveActivity: Widget {
                     FocusLockView(state: context.state, stale: context.isStale)
                 }
             }
-            .activityBackgroundTint(Color.black.opacity(0.6))
+            .environment(\.colorScheme, .dark)
+            .activityBackgroundTint(liveGround)
             .activitySystemActionForegroundColor(.white)
             .widgetURL(AppLink.page(pageFor(context.state)))
         } dynamicIsland: { context in
             let state = context.state
-            let color = Color(hex: state.colorHex)
             let rest = isRest(state)
             let routine = isRoutine(state)
             return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) {
-                    HStack(spacing: 6) {
-                        Text(state.icon)
-                        Text(state.label).font(.headline).lineLimit(1)
-                    }
-                    .padding(.leading, 4)
-                }
-                DynamicIslandExpandedRegion(.trailing) {
-                    IslandTime(state: state)
-                        .font(.title2.weight(.semibold).monospacedDigit())
-                        .foregroundStyle(color)
-                        .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: 90, alignment: .trailing)
-                }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if routine {
-                        VStack(spacing: 8) {
-                            HStack {
-                                Text(filled(state.goal) ?? "").font(.caption.weight(.semibold)).lineLimit(1)
-                                Spacer()
-                                Text("\(state.round)/\(state.rounds)").font(.caption).foregroundStyle(.secondary)
-                            }
-                            if let next = routineLines(state).first {
-                                HStack {
-                                    Text(next).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                                    Spacer()
-                                }
-                            }
-                            if !isUntimed(state) {
-                                FocusProgress(state: state, color: color)
-                            }
+                    VStack(spacing: 10) {
+                        LiveKopf(
+                            first: "\((routine ? filled(state.goal) ?? state.label : state.label).pur).",
+                            rest: routine ? "Schritt \(state.round) von \(state.rounds)" : rest ? filled(state.goal)?.pur ?? "" : state.paused ? "Angehalten" : roundText(state),
+                            size: 16
+                        ) { IslandTime(state: state) }
+                        if !(routine && isUntimed(state)) { FocusProgress(state: state) }
+                        if rest, let detail = filled(state.detail) { Leise(detail.pur).frame(maxWidth: .infinity, alignment: .leading) }
+                        if routine {
                             RoutineButtons(state: state)
-                        }
-                    } else if rest {
-                        VStack(spacing: 8) {
-                            HStack {
-                                Text(filled(state.detail) ?? "Gleich geht's weiter").font(.caption).lineLimit(1)
-                                Spacer()
-                                if let goal = filled(state.goal) {
-                                    Text(goal).font(.caption.weight(.semibold)).foregroundStyle(color).lineLimit(1)
-                                }
-                            }
-                            FocusProgress(state: state, color: color)
+                        } else if rest {
                             RestButtons()
-                        }
-                    } else {
-                        VStack(spacing: 8) {
-                            HStack {
-                                Text(roundText(state)).font(.caption).foregroundStyle(.secondary)
-                                Spacer()
-                            }
-                            FocusProgress(state: state, color: color)
+                        } else {
                             FocusButtons(state: state)
                         }
                     }
+                    .environment(\.colorScheme, .dark)
                 }
             } compactLeading: {
-                Text(state.icon)
+                Punkt(size: 11).padding(.leading, 4)
             } compactTrailing: {
                 IslandTime(state: state)
-                    .monospacedDigit()
-                    .foregroundStyle(color)
+                    .font(.system(size: 15, weight: .semibold).monospacedDigit())
+                    .multilineTextAlignment(.trailing)
                     .frame(maxWidth: 46)
             } minimal: {
-                Text(state.icon)
+                Punkt(size: 11)
             }
             .widgetURL(AppLink.page(pageFor(state)))
-            .keylineTint(color)
+            .keylineTint(Pur.dot)
         }
     }
 }

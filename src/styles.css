@@ -290,7 +290,7 @@ main.wide { max-width: none; }
 /* ---------- Leiste unten: eine Linie mit dem Punkt, wie der Tagesbogen. Beim Scrollen sinkt sie bis auf das Wort ---------- */
 .tabbar, .plus-fab { display: none; }
 @media (max-width: 800px) {
-  :root { --bar-bottom: max(6px, calc(env(safe-area-inset-bottom) - 14px)); --tabbar-space: calc(54px + var(--bar-bottom)); --bar: color-mix(in srgb, var(--bg) 88%, transparent); --bar-blur: blur(20px) saturate(180%); }
+  :root { --bar-bottom: max(6px, calc(env(safe-area-inset-bottom) - 14px)); --tabbar-space: calc(54px + var(--bar-bottom)); }
   main { padding-top: env(safe-area-inset-top); padding-bottom: calc(var(--tabbar-space) + 28px); }
   .page-tools > .segmented { flex: 1; }
   .topbar { top: 0; padding-top: 6px; }
@@ -298,7 +298,7 @@ main.wide { max-width: none; }
   body::before { content: ''; position: fixed; z-index: 29; inset: 0 0 auto; height: env(safe-area-inset-top); background: var(--bg); pointer-events: none; }
   .tabbar {
     display: block; position: fixed; z-index: 42; left: 0; right: 0; bottom: 0; height: var(--tabbar-space); container-type: inline-size; border-top: 1.5px solid var(--border);
-    background: var(--bar); -webkit-backdrop-filter: var(--bar-blur); backdrop-filter: var(--bar-blur); transition: transform 0.5s var(--ease);
+    background: var(--bg); transition: transform 0.5s var(--ease);
   }
   /* Was unter die Linie läuft, wird vorher leiser: So steht der Punkt immer frei */
   .tabbar::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 26px; margin-bottom: 1.5px; background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
@@ -512,7 +512,7 @@ main.wide { max-width: none; }
   .spotlight-field {
     /* Die Leiste wird zum Feld und steigt mit der Tastatur */
     position: fixed; z-index: 1; left: 0; right: 0; bottom: var(--kb, 0px); height: auto; min-height: 0; padding: 0 66px max(0px, calc(var(--bar-bottom) - var(--kb, 0px))) 20px; border: 0; border-top: 1.5px solid var(--border); border-radius: 0;
-    background: var(--bar); -webkit-backdrop-filter: var(--bar-blur); backdrop-filter: var(--bar-blur); box-shadow: none; transition: bottom 0.3s var(--ease);
+    background: var(--bg); box-shadow: none; transition: bottom 0.3s var(--ease);
   }
   .spotlight-field > * { animation: field-in 0.5s var(--ease) backwards; }
   /* Der Punkt kommt vom Tab „Suche“ mit herüber */
@@ -1707,7 +1707,7 @@ strong > .dot { margin-left: 8px; vertical-align: 1px; }
 .notes .format-bar { position: sticky; left: auto; width: max-content; max-width: 100%; margin: 24px auto 0; translate: none; }
 @media (max-width: 800px) {
   body:has(.format-bar) :is(.tabbar, .plus-fab) { opacity: 0; pointer-events: none; }
-  .format-bar { left: 0; right: 0; bottom: 0; max-width: none; padding-bottom: var(--bar-bottom); border-top: 1.5px solid var(--border); border-radius: 0; background: var(--bar); -webkit-backdrop-filter: var(--bar-blur); backdrop-filter: var(--bar-blur); box-shadow: none; translate: none; animation: rise-in 0.35s var(--ease); }
+  .format-bar { left: 0; right: 0; bottom: 0; max-width: none; padding-bottom: var(--bar-bottom); border-top: 1.5px solid var(--border); border-radius: 0; background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; translate: none; animation: rise-in 0.35s var(--ease); }
   .format-bar > div { justify-content: safe center; border-radius: 0; }
   [data-kb] .format-bar { bottom: var(--kb); padding-bottom: 0; }
 }

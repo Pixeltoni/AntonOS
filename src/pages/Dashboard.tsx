@@ -17,7 +17,7 @@ import { TaskForm, TaskList } from '../components/TaskList';
 import { Agenda, Clock, Cover, ImageInput, PeriodBars } from '../components/widgets';
 import { CalendarCard } from '../components/calviews';
 import { useCalendarEntries } from '../components/calendar';
-import { SpotifyPlayer } from '../components/spotify';
+import { MusicWidget } from '../components/spotify';
 import { RingsWidget } from '../components/rings';
 import { FocusWidget, useFocus } from '../components/focus';
 import { CountdownWidget, SmartStack, TodayWidget, useDragReorder, WidgetGallery } from '../components/homescreen';
@@ -151,7 +151,7 @@ function useWidgets(): Record<WidgetId, WidgetDef> {
         <ul className="list">{notes.slice(0, pick(v, 3, 6, 8)).map((n) => <Row key={n.id} href={`#/notizen/${n.id}`} title={noteTitle(n)} sub={v === 'detail' ? dayMonth(n.updated.slice(0, 10), t) : undefined} />)}</ul>
       ),
     },
-    music: { title: null, render: (v) => <SpotifyPlayer compact variant={v} /> },
+    music: { title: 'Musik', link: '#/musik', render: (v) => <MusicWidget variant={v} /> },
     tools: { title: 'Links', link: '#/tools', render: (v) => <ToolLinks tools={v === 'detail' ? data.tools : data.tools.slice(0, pick(v, 4, 8, 8))} /> },
     tasks: {
       title: 'Aufgaben',
@@ -291,9 +291,9 @@ function TileSheet({ widget, def, layout, onChange, onClose }: { widget: WidgetC
   const index = layout.findIndex((w) => w.id === widget.id);
   return (
     <Sheet title={WIDGET_LABELS[widget.id]} submitLabel="Fertig" onSubmit={onClose} onClose={onClose}>
-      <Choice label="Breite" value={widget.size} onChange={(size) => set({ size })} options={SIZES.map((s) => [s.size, s.label] as const)} />
-      <Choice label="Höhe" value={widget.height} onChange={(height) => set({ height })} options={HEIGHTS.map((h) => [h.height, h.label] as const)} />
-      {variants.length > 1 && <Choice label="Ansicht" value={variants.includes(widget.variant) ? widget.variant : 'standard'} onChange={(variant) => set({ variant })} options={variants.map((v) => [v, VARIANT_LABELS[v]] as const)} />}
+      <Field title="Breite" wrap><Choice label="Breite" value={widget.size} onChange={(size) => set({ size })} options={SIZES.map((s) => [s.size, s.label] as const)} /></Field>
+      <Field title="Höhe" wrap><Choice label="Höhe" value={widget.height} onChange={(height) => set({ height })} options={HEIGHTS.map((h) => [h.height, h.label] as const)} /></Field>
+      {variants.length > 1 && <Field title="Ansicht" wrap><Choice label="Ansicht" value={variants.includes(widget.variant) ? widget.variant : 'standard'} onChange={(variant) => set({ variant })} options={variants.map((v) => [v, VARIANT_LABELS[v]] as const)} /></Field>}
       <div className="grid-2 fixed">
         <button type="button" className="with-icon" onClick={() => onChange(moveItem(layout, index, -1))}><ArrowLeft size={18} aria-hidden />Nach vorn</button>
         <button type="button" className="with-icon" onClick={() => onChange(moveItem(layout, index, 1))}>Nach hinten<ArrowRight size={18} aria-hidden /></button>

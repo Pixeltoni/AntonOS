@@ -273,28 +273,11 @@ export function pickDevice(devices: Device[], preferPhone = false): Device | nul
   );
 }
 
-/** Symbol für eine Geräteart von Spotify. */
-export function deviceIcon(type: string): string {
-  switch (type.toLowerCase()) {
-    case 'smartphone':
-      return '📱';
-    case 'computer':
-      return '💻';
-    case 'tablet':
-      return '📲';
-    case 'speaker':
-    case 'avr':
-    case 'stb':
-      return '🔈';
-    case 'tv':
-    case 'castvideo':
-      return '📺';
-    case 'automobile':
-      return '🚗';
-    default:
-      return '🎧';
-  }
-}
+export type DeviceKind = 'handy' | 'computer' | 'tablet' | 'box' | 'tv' | 'auto' | 'andere';
+const DEVICE_KINDS: Record<string, DeviceKind> = { smartphone: 'handy', computer: 'computer', tablet: 'tablet', speaker: 'box', avr: 'box', stb: 'box', tv: 'tv', castvideo: 'tv', automobile: 'auto' };
+
+/** Geräteart von Spotify in den Arten, für die Daywerk ein Symbol hat */
+export const deviceKind = (type: string): DeviceKind => DEVICE_KINDS[type.toLowerCase()] ?? 'andere';
 
 /** Öffnet-Adresse für die Spotify-App, z. B. spotify:playlist:… (sonst einfach die App). */
 export function spotifyAppUri(uri?: string | null): string {

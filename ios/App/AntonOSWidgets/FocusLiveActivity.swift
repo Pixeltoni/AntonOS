@@ -27,7 +27,7 @@ struct LiveKopf<Zeit: View>: View {
                 .multilineTextAlignment(.trailing)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .frame(maxWidth: 112, alignment: .trailing)
+                .frame(maxWidth: 92, alignment: .trailing)
         }
     }
 }

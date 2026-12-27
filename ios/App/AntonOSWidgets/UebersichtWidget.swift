@@ -93,6 +93,7 @@ struct UebersichtView: View {
                 TagesbogenView(status: status, height: isTall || isWide ? 56 : 46)
                 PurSatz(status.first, status.rest, size: size)
             }
+            .foregroundStyle(Color.primary)
             .contentShape(Rectangle())
         }
     }

@@ -234,9 +234,9 @@ struct PurZahl: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text(value).bigNumber(size)
+            Text(value).bigNumber(size).layoutPriority(1)
             if !unit.isEmpty {
-                Text(unit).font(.system(size: max(13, size * 0.38), weight: .semibold)).foregroundStyle(Pur.muted).lineLimit(1)
+                Text(unit).font(.system(size: max(13, size * 0.38), weight: .semibold)).foregroundStyle(Pur.muted).lineLimit(1).minimumScaleFactor(0.6)
             }
         }
     }
@@ -462,7 +462,7 @@ struct PurKreis: View {
 
     var body: some View {
         if done {
-            Image(systemName: "checkmark.circle.fill").resizable().frame(width: size, height: size).foregroundStyle(.primary)
+            Image(systemName: "checkmark.circle.fill").resizable().frame(width: size, height: size).foregroundStyle(Color.primary)
         } else {
             Circle().strokeBorder(Pur.faint, lineWidth: 1.5).frame(width: size, height: size)
         }

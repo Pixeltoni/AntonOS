@@ -35,7 +35,7 @@ jobs:
           codesign -s - --force $W/App.app
           xcrun simctl bootstatus $UDID -b >/dev/null
           xcrun simctl install $UDID $W/App.app
-          for m in hell dunkel klar; do for s in 0 1 2 3 4 5 6 7 8 9 10; do
+          for m in hell klar; do for s in 1 2 8 10; do
             SIMCTL_CHILD_MODUS=$m SIMCTL_CHILD_SEITE=$s xcrun simctl launch --terminate-running-process $UDID de.vorschau.bilder >/dev/null
             sleep 1.5
             xcrun simctl io $UDID screenshot $W/$m-$s.png >/dev/null 2>&1

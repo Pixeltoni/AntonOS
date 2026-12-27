@@ -139,7 +139,7 @@ struct BaukastenView: View {
                     HStack(spacing: 0) {
                         ForEach(Array(row.enumerated()), id: \.offset) { index, block in
                             if index > 0 { Haarlinie(vertical: true) }
-                            BlockCell(block: block, lines: w.lines, now: entry.date, compact: small || row.count > 1, linked: !small)
+                            BlockCell(block: block, lines: w.lines, now: entry.date, compact: small || row.count > 1, tight: small && row.count > 1, linked: !small)
                                 .padding(.leading, index > 0 ? 12 : 0)
                                 .padding(.trailing, index < row.count - 1 ? 12 : 0)
                         }
@@ -164,6 +164,8 @@ struct BlockCell: View {
     let now: Date
     /// Halbe Breite oder kleines Widget
     let compact: Bool
+    /// Halbe Breite im kleinen Widget
+    let tight: Bool
     /// Eigene Links gehen nur im mittleren und großen Widget
     let linked: Bool
 
@@ -171,7 +173,7 @@ struct BlockCell: View {
         if block.kind == "knopf" {
             button
         } else if linked, let url = block.link {
-            Link(destination: url) { content.contentShape(Rectangle()) }
+            Link(destination: url) { content.foregroundStyle(Color.primary).contentShape(Rectangle()) }
         } else {
             content
         }
@@ -190,7 +192,22 @@ struct BlockCell: View {
         .purFrame()
     }
 
+    @ViewBuilder
     private var ring: some View {
+        if tight {
+            VStack(alignment: .leading, spacing: 3) {
+                Leise(block.label, size: 11)
+                PurRing(share: block.share, line: 3.5, dot: true) {
+                    Text(block.text).font(.system(size: 12, weight: .semibold)).minimumScaleFactor(0.5).lineLimit(1).padding(7)
+                }
+                .aspectRatio(1, contentMode: .fit)
+            }
+        } else {
+            wideRing
+        }
+    }
+
+    private var wideRing: some View {
         HStack(spacing: 10) {
             PurRing(share: block.share, line: 4, dot: true) {
                 if compact { Text(block.text).font(.system(size: 14, weight: .semibold)).minimumScaleFactor(0.5).lineLimit(1).padding(8) }
@@ -212,8 +229,13 @@ struct BlockCell: View {
     private var number: some View {
         VStack(alignment: .leading, spacing: 0) {
             Leise(block.label, size: 12.5)
-            Text(block.text).bigNumber(compact ? 24 : 30)
-            if !block.sub.isEmpty { Leise(block.sub.pur, size: 12.5) }
+            if compact && block.share >= 0 {
+                // Mit Balken ist es für drei Zeilen zu eng
+                PurZahl(value: block.text, unit: block.sub.pur, size: 24)
+            } else {
+                Text(block.text).bigNumber(compact ? 24 : 30)
+                if !block.sub.isEmpty { Leise(block.sub.pur, size: 12.5) }
+            }
             Spacer(minLength: 0)
             if block.share >= 0 { PurStrecke(share: block.share, dot: 9) }
         }
@@ -273,7 +295,9 @@ struct BlockCell: View {
     }
 
     private var button: some View {
-        let label = PurPille(main: true, height: compact ? 36 : 40) { Text(block.text) }
+        let label = PurPille(main: true, height: compact ? 36 : 40) {
+            Text(block.text).font(.system(size: tight ? 12 : compact ? 15 : 17, weight: .semibold)).minimumScaleFactor(0.6)
+        }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         return Group {
             if linked, let url = block.link { Link(destination: url) { label } } else { label }

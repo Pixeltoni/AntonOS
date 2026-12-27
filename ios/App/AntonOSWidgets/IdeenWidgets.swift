@@ -229,6 +229,8 @@ struct PurKennzahl: View {
                 Text(value).bigNumber(size)
                 if !detail.isEmpty { Leise(detail, size: 12.5) }
             }
+            // Links färben Text sonst blau
+            .foregroundStyle(Color.primary)
             .contentShape(Rectangle())
         }
     }

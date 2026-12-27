@@ -350,7 +350,7 @@ function useWidgets(): Record<WidgetId, WidgetDef> {
               <a key={c.id} className="course-card" href={`#/kurse/${c.id}`} style={{ ['--c' as string]: c.color }}>
                 <strong>{c.name}</strong>
                 <span className="muted">{c.code} · {c.ects} ECTS</span>
-                <Progress value={tasks.length ? (done / tasks.length) * 100 : 0} color={c.color} />
+                <Progress value={tasks.length ? (done / tasks.length) * 100 : 0} />
                 <span className="muted small">{done} von {tasks.length} Aufgaben erledigt</span>
                 {v === 'detail' && (
                   <span className="small">
@@ -369,7 +369,7 @@ function useWidgets(): Record<WidgetId, WidgetDef> {
       link: ['#/alben', 'Alle →'],
       render: (v) => albums.length === 0 ? <Empty>Noch keine Alben.</Empty> : v === 'kompakt' ? (
         <div className="thumbs">
-          {albums.slice(0, 6).map((a) => <a key={a.id} href="#/alben" title={a.title}><Cover src={a.cover} seed={a.id} emoji="📸" /></a>)}
+          {albums.slice(0, 6).map((a) => <a key={a.id} href="#/alben" title={a.title}><Cover src={a.cover} emoji="📸" /></a>)}
         </div>
       ) : (
         <div className="gallery">{albums.slice(0, v === 'detail' ? 12 : 4).map((a) => <AlbumCard key={a.id} album={a} />)}</div>

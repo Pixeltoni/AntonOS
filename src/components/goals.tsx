@@ -5,6 +5,7 @@ import { today } from '../lib/dates';
 import { defaultTarget, measureResult, RESULT_KINDS, weekContributions } from '../lib/goals';
 import { TARGET_STEPS, formatGrade } from '../lib/grades';
 import { Sheet } from './sheet';
+import { Meter, Stepper } from './ui';
 
 const parse = (v: string) => {
   const n = Number(v.replace(',', '.'));
@@ -22,11 +23,11 @@ function ResultSheet({ goal, result, onClose }: { goal: Goal; result?: KeyResult
   const [label, setLabel] = useState(result?.label ?? '');
 
   const options: { id: string; name: string }[] =
-    kind === 'spartopf' ? data.pots.map((p) => ({ id: p.id, name: `${p.icon} ${p.name}` }))
+    kind === 'spartopf' ? data.pots.map((p) => ({ id: p.id, name: p.name }))
     : kind === 'karten' ? [{ id: '', name: 'Alle Lernkarten' }, ...data.courses.map((c) => ({ id: c.id, name: c.name }))]
     : kind === 'note' ? data.courses.map((c) => ({ id: c.id, name: c.name }))
     : kind === 'projekt' ? data.projects.map((p) => ({ id: p.id, name: p.title }))
-    : kind === 'gewohnheit' ? data.habits.map((h) => ({ id: h.id, name: `${h.icon} ${h.name}` }))
+    : kind === 'gewohnheit' ? data.habits.map((h) => ({ id: h.id, name: h.name }))
     : [];
   const needsRef = ['spartopf', 'note', 'projekt', 'gewohnheit'].includes(kind);
   const ref = options.some((o) => o.id === refId) ? refId : options[0]?.id ?? '';
@@ -54,17 +55,15 @@ function ResultSheet({ goal, result, onClose }: { goal: Goal; result?: KeyResult
   };
 
   return (
-    <Sheet title={result ? 'Messgröße bearbeiten' : 'Ziel messbar machen'} submitLabel={result ? 'Sichern' : 'Hinzufügen'} submitDisabled={missingRef} onClose={onClose} onSubmit={save}>
-      <p className="muted small">Daywerk liest den Stand aus deinen Daten, der Fortschritt von „{goal.title}“ rechnet sich dann selbst.</p>
-      <div className="kr-kinds" role="radiogroup" aria-label="Woran misst sich das Ziel?">
-        {RESULT_KINDS.map((k) => (
-          <button key={k.kind} type="button" role="radio" aria-checked={kind === k.kind} className={kind === k.kind ? 'on' : ''} onClick={() => pick(k.kind)}>
-            <span aria-hidden>{k.icon}</span>
-            <strong>{k.label}</strong>
-            <small>{k.hint}</small>
-          </button>
-        ))}
-      </div>
+    <Sheet title={result ? 'Messgröße' : 'Woran misst es sich?'} submitLabel={result ? 'Sichern' : 'Hinzufügen'} submitDisabled={missingRef} onClose={onClose} onSubmit={save}>
+      <p className="muted">Den Stand liest Daywerk aus deinen Daten, der Fortschritt von „{goal.title}“ rechnet sich selbst.</p>
+      <label>
+        Messen an
+        <select value={kind} onChange={(e) => pick(e.target.value as KeyResultKind)}>
+          {RESULT_KINDS.map((k) => <option key={k.kind} value={k.kind}>{k.label}</option>)}
+        </select>
+        <small className="muted">{RESULT_KINDS.find((k) => k.kind === kind)?.hint}</small>
+      </label>
       {options.length > 0 && (
         <label>
           {kind === 'spartopf' ? 'Spartopf' : kind === 'projekt' ? 'Projekt' : kind === 'gewohnheit' ? 'Gewohnheit' : 'Kurs'}
@@ -73,7 +72,7 @@ function ResultSheet({ goal, result, onClose }: { goal: Goal; result?: KeyResult
           </select>
         </label>
       )}
-      {missingRef && <p className="danger small">{emptyText[kind]}</p>}
+      {missingRef && <p className="alert">{emptyText[kind]}</p>}
       {(kind === 'note' || kind === 'schnitt') && (
         <label>
           Wunschnote
@@ -86,15 +85,15 @@ function ResultSheet({ goal, result, onClose }: { goal: Goal; result?: KeyResult
         <label>{kind === 'training' ? 'Trainings pro Woche' : 'Tage pro Woche'}<input inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value)} /></label>
       )}
       {kind === 'manuell' && (
-        <div className="modal-grid">
+        <>
           <label>Stand<input inputMode="decimal" value={current} onChange={(e) => setCurrent(e.target.value)} /></label>
           <label>Ziel<input inputMode="decimal" value={target} onChange={(e) => setTarget(e.target.value)} /></label>
           <label>Einheit<input value={unit} placeholder="z. B. Bücher" onChange={(e) => setUnit(e.target.value)} /></label>
-        </div>
+        </>
       )}
-      <label>Name (optional)<input value={label} placeholder="z. B. Portugiesisch A2" onChange={(e) => setLabel(e.target.value)} /></label>
+      <label>Eigener Name<input value={label} placeholder="z. B. Portugiesisch A2" onChange={(e) => setLabel(e.target.value)} /></label>
       {result && (
-        <button type="button" className="danger" onClick={() => {
+        <button type="button" className="row-button ruled danger" onClick={() => {
           update('goals', goal.id, { results: (goal.results ?? []).filter((r) => r.id !== result.id) });
           onClose();
         }}>Messgröße entfernen</button>
@@ -103,7 +102,7 @@ function ResultSheet({ goal, result, onClose }: { goal: Goal; result?: KeyResult
   );
 }
 
-/** Schlüsselergebnisse eines Ziels mit Stand, Beitrag dieser Woche und Bearbeiten */
+/** Messgrößen eines Ziels mit Stand und dem, was diese Woche dazukam */
 export function GoalResults({ goal }: { goal: Goal }) {
   const { data, update } = useStore();
   const [sheet, setSheet] = useState<{ result?: KeyResult } | null>(null);
@@ -113,32 +112,27 @@ export function GoalResults({ goal }: { goal: Goal }) {
     update('goals', goal.id, { results: results.map((x) => (x.id === r.id ? { ...x, current: Math.max(0, Math.round(((x.current ?? 0) + by) * 100) / 100) } : x)) });
 
   return (
-    <div className="kr">
-      {results.map((r) => {
-        const m = measureResult(r, data, t);
-        return (
-          <div key={r.id} className={`kr-row ${m.missing ? 'missing' : ''}`}>
-            <button type="button" className="kr-main" onClick={() => setSheet({ result: r })} aria-label={`${m.label} bearbeiten`}>
-              <span className="kr-top">
-                <span className="kr-label">{m.label}</span>
-                <span className="kr-pct">{Math.round(m.share * 100)} %</span>
-              </span>
-              <span className="kr-bar" aria-hidden><i style={{ width: `${m.share * 100}%` }} /></span>
-              <span className="kr-text muted small">{m.text}</span>
-            </button>
-            {m.week && <span className="kr-week">Diese Woche: {m.week}</span>}
-            {r.kind === 'manuell' && (
-              <span className="kr-steps">
-                <button type="button" className="icon" aria-label="Eins weniger" onClick={() => step(r, -1)}>−</button>
-                <button type="button" className="icon" aria-label="Eins mehr" onClick={() => step(r, 1)}>+</button>
-              </span>
-            )}
-          </div>
-        );
-      })}
-      <button type="button" className="link kr-add" onClick={() => setSheet({})}>{results.length ? '+ Weitere Messgröße' : 'Messbar machen'}</button>
+    <>
+      {results.length > 0 && (
+        <ul className="meters">
+          {results.map((r) => {
+            const m = measureResult(r, data, t);
+            return (
+              <Meter key={r.id} name={m.label} text={m.text} share={m.share} onClick={() => setSheet({ result: r })}>
+                {(m.week || r.kind === 'manuell') && (
+                  <div className="row between">
+                    <span className="note">{m.week ? `Diese Woche: ${m.week}` : ''}</span>
+                    {r.kind === 'manuell' && <Stepper label={m.label} value={String(r.current ?? 0).replace('.', ',')} onStep={(d) => step(r, d)} canDown={(r.current ?? 0) > 0} />}
+                  </div>
+                )}
+              </Meter>
+            );
+          })}
+        </ul>
+      )}
+      <button type="button" className="link" onClick={() => setSheet({})}>{results.length ? 'Weitere Messgröße' : 'Messbar machen'}</button>
       {sheet && <ResultSheet goal={goal} result={sheet.result} onClose={() => setSheet(null)} />}
-    </div>
+    </>
   );
 }
 
@@ -147,19 +141,5 @@ export function GoalsThisWeek() {
   const { data } = useStore();
   const list = weekContributions(data.goals, data, today());
   if (!list.length) return null;
-  return (
-    <ul className="ios-group today-list goals-week">
-      {list.slice(0, 4).map((c) => (
-        <li key={c.goalId}>
-          <a href="#/ziele">
-            <span className="today-ico" aria-hidden>🎯</span>
-            <span className="grow goals-week-text">
-              <strong>{c.title}</strong>
-              <small className="muted">{c.items.join(' · ')}</small>
-            </span>
-          </a>
-        </li>
-      ))}
-    </ul>
-  );
+  return <ul className="list">{list.slice(0, 4).map((c) => <li key={c.goalId}><span className="grow"><strong>{c.title}</strong><small>{c.items.join(', ')}</small></span></li>)}</ul>;
 }

@@ -85,7 +85,7 @@ function TripCard({ trip }: { trip: Trip }) {
   const phase = tripPhase(trip, t).phase;
   return (
     <a className={`gallery-card ${phase === 'vorbei' ? 'past' : ''}`} href={`#/reisen/${trip.id}`}>
-      <Cover src={trip.cover} seed={trip.id} emoji="✈️" />
+      <Cover src={trip.cover} emoji="✈️" />
       <div className="gallery-body">
         <strong>{trip.title}</strong>
         <div className="meta"><span>{range(trip)}</span><span className="tag">{phaseLabel(trip, t)}</span></div>
@@ -253,7 +253,7 @@ function TripSpending({ trip }: { trip: Trip }) {
   const date = t < trip.start ? t : t > trip.end ? trip.end : t;
   return (
     <Panel title="Ausgaben">
-      {trip.budget > 0 && <Progress value={(b.spent / trip.budget) * 100} color={b.left < 0 ? 'var(--danger)' : '#0A84A8'} />}
+      {trip.budget > 0 && <Progress value={(b.spent / trip.budget) * 100} />}
       <form
         className="inline-form"
         onSubmit={(e) => {
@@ -299,7 +299,7 @@ export function TripDetail({ id }: { id: ID }) {
   return (
     <>
       <div className="trip-hero">
-        <Cover src={trip.cover} seed={trip.id} emoji="✈️" className="banner" />
+        <Cover src={trip.cover} emoji="✈️" className="banner" />
         <div className="trip-hero-title">
           <span>{range(trip)}{nights > 0 ? ` · ${nights} ${nights === 1 ? 'Nacht' : 'Nächte'}` : ''}</span>
           <h1>{trip.title}</h1>

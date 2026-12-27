@@ -13,7 +13,7 @@ export function AlbumCard({ album, onOpen }: { album: Album; onOpen?: (a: Album)
   const link = /^https?:\/\//.test(album.description.trim()) ? safeHttpUrl(album.description.trim()) : null;
   const inner = (
     <>
-      <Cover src={album.cover} seed={album.id} emoji="📸" className="album-cover" />
+      <Cover src={album.cover} emoji="📸" className="album-cover" />
       <span className="album-shade" aria-hidden />
       <span className="album-text">
         <strong>{album.title}</strong>

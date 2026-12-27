@@ -10,7 +10,7 @@ import { RoutineProvider } from './components/routine';
 import { DialogHost } from './components/dialog';
 import { TaskUIProvider } from './components/taskui';
 import { setupPwa } from './lib/pwa';
-import { disableZoom, lockScrollBehindOverlays } from './lib/mobile';
+import { disableZoom, followKeyboard, lockScrollBehindOverlays } from './lib/mobile';
 import { followTextSize } from './lib/textsize';
 import { isNativeApp } from './lib/native';
 import './styles.css';
@@ -18,6 +18,7 @@ import './styles.css';
 setupPwa();
 disableZoom();
 lockScrollBehindOverlays();
+followKeyboard();
 if (isNativeApp()) followTextSize();
 
 createRoot(document.getElementById('root')!).render(

@@ -453,7 +453,7 @@ export function TrainingPlanPanel() {
         </div>
       ) : (
         <div className="lift-days">
-          {!sheet && <RestBar compact />}
+          {!sheet && <RestBar />}
           {plan.map((d) => {
             const last = lastSessionOf(data.workouts, d.id);
             const running = draft?.dayId === d.id ? draft : null;

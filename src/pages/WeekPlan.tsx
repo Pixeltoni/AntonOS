@@ -15,7 +15,7 @@ import {
 import { useCalendarEntries } from '../components/calendar';
 import { dayColor } from '../components/lifting';
 import { useToast } from '../components/toast';
-import { PageHeader } from '../components/ui';
+import { PageHeader, Panel } from '../components/ui';
 import { MealWeek } from './Meals';
 import { Sym } from '../components/icons';
 
@@ -453,7 +453,7 @@ function StepBody({ days, t }: { days: DateStr[]; t: DateStr }) {
           );
         })}
       </div>
-      <MealWeek anchor={days[0]} title="Essen" compact />
+      <Panel title="Essen"><MealWeek anchor={days[0]} /></Panel>
     </>
   );
 }

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { transitionTo } from './lib/navigation';
+import { navDirection, trackHistory, transitionTo } from './lib/navigation';
 import { useRingReminder } from './components/rings';
-import { FocusPill } from './components/focus';
+import { FocusOverlay } from './components/focus';
 import { openSpotlight, SHORTCUT, Spotlight } from './components/spotlight';
 import { ASSISTANT_SHORTCUT, Assistant, openAssistant, useTaskReminders } from './components/assistant';
 import { BrainDump } from './components/braindump';
@@ -16,11 +16,11 @@ import { listTasks } from './lib/tasks';
 import { isDue } from './lib/srs';
 import { isHabitDone } from './lib/life';
 import { groupNav } from './lib/layout';
-import { pageColor } from './lib/areas';
-import { SidebarEditor } from './components/navedit';
-import { PlusButton, TabBar, useNavItems, useSheetSwipe } from './components/shell';
+import { NavEditor } from './components/navedit';
+import { PlusButton, TabBar, useScrollState, useSheetSwipe } from './components/shell';
+import { rememberPage, useNavItems, useTabs } from './components/nav';
 import { Today } from './pages/Today';
-import { Areas, rememberPage } from './pages/Areas';
+import { Areas } from './pages/Areas';
 import { MiniPlayer, SpotifyProvider } from './components/spotify';
 import { AppearanceLayer } from './components/appearance';
 import { ConflictBanner, SyncBadge } from './components/sync';
@@ -74,11 +74,14 @@ import { useDailySnapshot, useMergeNotice } from './components/timemachine';
 import { LockGate, useNativeExtras } from './components/extras';
 import { ClaudeConsent } from './components/claude';
 
-function useRoute(): string[] {
+function useRoute(isTab: (page: string) => boolean): string[] {
   const read = () => location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const [route, setRoute] = useState(read);
   const last = useRef(route);
+  const tab = useRef(isTab);
+  tab.current = isTab;
   useEffect(() => {
+    trackHistory();
     // Wischt man in Safari am Rand zurück, animiert schon der Browser
     let swiped = false;
     const onPop = (e: PopStateEvent) => {
@@ -87,13 +90,14 @@ function useRoute(): string[] {
     const onChange = () => {
       const from = last.current;
       const to = read();
+      const back = trackHistory();
       last.current = to;
       const show = () => {
         flushSync(() => setRoute(read()));
         window.scrollTo(0, 0);
       };
       if (swiped) show();
-      else transitionTo(from.length ? from : [START], to.length ? to : [START], show);
+      else transitionTo(navDirection(from.length ? from : [START], to.length ? to : [START], tab.current, back), show);
       swiped = false;
     };
     window.addEventListener('popstate', onPop);
@@ -106,14 +110,16 @@ function useRoute(): string[] {
   return route;
 }
 
+const isPhone = () => typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 800px)').matches;
+
 /** Startseite: am iPhone „Heute“, am großen Bildschirm die Übersicht mit Widgets */
-const START = typeof window !== 'undefined' && window.matchMedia?.('(max-width: 800px)').matches ? 'heute' : 'dashboard';
+const START = isPhone() ? 'heute' : 'dashboard';
 
 function Page({ route }: { route: string[] }) {
   const [page = START, param = null] = route;
   switch (page) {
     case 'heute':
-      return <Today />;
+      return <Today param={param} />;
     case 'bereiche':
       return <Areas />;
     case 'kurse':
@@ -155,7 +161,7 @@ function Page({ route }: { route: string[] }) {
     case 'wochenplan':
       return <WeekPlanner key={param ?? ''} param={param} />;
     case 'abend':
-      return <Evening />;
+      return <>{START === 'heute' ? <Today /> : <Dashboard editing={false} />}<Evening /></>;
     case 'tagebuch':
       return <Journal />;
     case 'geteilt':
@@ -196,10 +202,10 @@ function Page({ route }: { route: string[] }) {
 }
 
 function Shell() {
-  const route = useRoute();
-  const { data, saveFailed, updateSettings } = useStore();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [editingSidebar, setEditingSidebar] = useState(false);
+  const tabs = useTabs();
+  // Am PC steht alles gleichrangig in der Leiste links
+  const route = useRoute((page) => !isPhone() || page === 'bereiche' || page === START || tabs.includes(page));
+  const { saveFailed } = useStore();
   const current = route[0] ?? START;
   const routeKey = route.join('/');
   useRingReminder();
@@ -221,89 +227,15 @@ function Shell() {
   useDayCloseReminder();
   useNativeExtras();
   useSheetSwipe();
+  useScrollState(routeKey);
 
-  // Auf dem Handy schließt sich das Menü bei jedem Seitenwechsel
-  useEffect(() => setMenuOpen(false), [routeKey]);
-  // Für „Zuletzt benutzt“ auf der Bereiche-Seite
+  // Für die Vorschläge in der Suche
   useEffect(() => rememberPage(current), [current]);
 
-  // Solange das Menü offen ist, schließt Escape (Scrollsperre dahinter: lib/mobile.ts)
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenuOpen(false);
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [menuOpen]);
-  const t = today();
-  const counts: Record<string, number> = {
-    aufgaben: listTasks(data.tasks).filter((x) => x.status !== 'erledigt' && x.due !== null && x.due <= t).length,
-    lernen: data.cards.filter((c) => isDue(c, t)).length,
-    gewohnheiten: data.habits.filter((h) => !isHabitDone(data.habitLogs, h, t)).length,
-  };
-  const items = useNavItems();
-
   return (
-    <div className="layout area-tint" style={{ ['--accent' as string]: pageColor(current, items) }}>
+    <div className="layout">
       <AppearanceLayer />
-      <aside className={`sidebar ${menuOpen ? 'open' : ''} ${editingSidebar ? 'editing' : ''}`}>
-        <div className="brand">
-          <span className="brand-name">
-            <span className="nav-icon" aria-hidden><Logo /></span>
-            <span className="nav-text">Daywerk</span>
-          </span>
-          <button className="icon search-toggle assistant-toggle" onClick={openAssistant} aria-label="Assistentin"><Icon icon={PAGE_ICONS.assistentin} size={22} /></button>
-          <button className="icon search-toggle" onClick={openSpotlight} aria-label="Suchen"><Icon icon={PAGE_ICONS.suche} size={22} /></button>
-          <button className="icon menu-toggle" onClick={() => setMenuOpen((o) => !o)} aria-label={menuOpen ? 'Menü schließen' : 'Menü öffnen'} aria-expanded={menuOpen}>
-            {menuOpen ? '✕' : '☰'}
-          </button>
-        </div>
-        <nav
-          onClick={(e) => {
-            // Jeder Link im Menü schließt es – auch wenn er auf die aktuelle Seite zeigt
-            if ((e.target as HTMLElement).closest('a')) setMenuOpen(false);
-          }}
-        >
-          {editingSidebar ? (
-            <SidebarEditor items={items} onChange={(sidebar) => updateSettings({ sidebar })} onDone={() => setEditingSidebar(false)} />
-          ) : (
-            groupNav(items.filter((i) => !i.hidden)).map((section, i) => (
-              <div key={i} className="nav-group" onClick={() => setMenuOpen(false)}>
-                {section.group && <span className="nav-label">{section.group}</span>}
-                {section.items.map((n) => (
-                  <a key={n.path} href={`#/${n.path}`} className={current === n.path ? 'active' : ''} title={n.label} style={{ ['--area' as string]: pageColor(n.path, items) }}>
-                    <span className="nav-icon" aria-hidden><NavIcon item={n} /></span>
-                    <span className="grow nav-text">{n.label}</span>
-                    {counts[n.path] > 0 && <span className="count">{counts[n.path]}</span>}
-                  </a>
-                ))}
-              </div>
-            ))
-          )}
-          {!editingSidebar && (
-            <div className="nav-group nav-footer">
-              <button className="nav-button" onClick={() => { setMenuOpen(false); openSpotlight(); }} title={`Suchen (${SHORTCUT})`}>
-                <span className="nav-icon" aria-hidden><Icon icon={PAGE_ICONS.suche} /></span>
-                <span className="nav-text grow">Suchen</span>
-                <kbd className="nav-kbd nav-text">{SHORTCUT}</kbd>
-              </button>
-              <button className="nav-button" onClick={() => { setMenuOpen(false); openAssistant(); }} title={`Assistentin (${ASSISTANT_SHORTCUT})`}>
-                <span className="nav-icon" aria-hidden><Icon icon={PAGE_ICONS.assistentin} /></span>
-                <span className="nav-text grow">Assistentin</span>
-                <kbd className="nav-kbd nav-text">{ASSISTANT_SHORTCUT}</kbd>
-              </button>
-              <SyncBadge />
-              <button className="nav-button" onClick={() => setEditingSidebar(true)} title="Sidebar bearbeiten">
-                <span className="nav-icon" aria-hidden><Icon icon={PAGE_ICONS.bearbeiten} /></span>
-                <span className="nav-text">Sidebar bearbeiten</span>
-              </button>
-              <a className="nav-button" href="#/dashboard/bearbeiten" onClick={() => setMenuOpen(false)} title="Dashboard bearbeiten">
-                <span className="nav-icon" aria-hidden><Icon icon={PAGE_ICONS['dashboard-bearbeiten']} /></span>
-                <span className="nav-text">Dashboard bearbeiten</span>
-              </a>
-            </div>
-          )}
-        </nav>
-      </aside>
+      <Sidebar current={current} />
       <main className={current === 'dashboard' ? 'wide' : ''}>
         {saveFailed && (
           <p className="alert" role="alert">
@@ -321,13 +253,58 @@ function Shell() {
       <TabBar current={current} />
       <PlusButton />
       <MiniPlayer hidden={current === 'musik' || current === 'dashboard'} />
-      <FocusPill hidden={current === 'fokus'} />
+      <FocusOverlay />
       <Spotlight />
       <Assistant />
       <BrainDump />
       <ShareSheet />
       <AlarmRinger />
     </div>
+  );
+}
+
+/** Leiste links am PC: alle Seiten in ihren Gruppen, darunter Suche, Assistentin und Abgleich */
+function Sidebar({ current }: { current: string }) {
+  const { data, updateSettings } = useStore();
+  const [editing, setEditing] = useState(false);
+  const items = useNavItems();
+  const t = today();
+  const counts: Record<string, number> = {
+    aufgaben: listTasks(data.tasks).filter((x) => x.status !== 'erledigt' && x.due !== null && x.due <= t).length,
+    lernen: data.cards.filter((c) => isDue(c, t)).length,
+    gewohnheiten: data.habits.filter((h) => !isHabitDone(data.habitLogs, h, t)).length,
+  };
+  return (
+    <aside className={`sidebar ${editing ? 'editing' : ''}`}>
+      <a className="brand" href="#/dashboard"><Logo /><b>Daywerk</b></a>
+      {editing ? (
+        <>
+          <button type="button" className="primary" onClick={() => setEditing(false)}>Fertig</button>
+          <NavEditor items={items} onChange={(sidebar) => updateSettings({ sidebar })} />
+        </>
+      ) : (
+        <nav aria-label="Seiten">
+          {groupNav(items.filter((i) => !i.hidden)).map((section, i) => (
+            <div key={i} className="nav-group">
+              {section.group && <span className="nav-label">{section.group}</span>}
+              {section.items.map((n) => (
+                <a key={n.path} href={`#/${n.path}`} className={`nav-link ${current === n.path ? 'on' : ''}`} aria-current={current === n.path ? 'page' : undefined}>
+                  <NavIcon item={n} size={20} />
+                  <span>{n.label}</span>
+                  {counts[n.path] > 0 && <small>{counts[n.path]}</small>}
+                </a>
+              ))}
+            </div>
+          ))}
+          <div className="nav-group nav-footer">
+            <button type="button" className="nav-link" onClick={openSpotlight}><Icon icon={PAGE_ICONS.suche} size={20} /><span>Suchen</span><kbd>{SHORTCUT}</kbd></button>
+            <button type="button" className="nav-link" onClick={() => openAssistant()}><Icon icon={PAGE_ICONS.assistentin} size={20} /><span>Eintragen</span><kbd>{ASSISTANT_SHORTCUT}</kbd></button>
+            <SyncBadge />
+            <button type="button" className="nav-link" onClick={() => setEditing(true)}><Icon icon={PAGE_ICONS.bearbeiten} size={20} /><span>Leiste bearbeiten</span></button>
+          </div>
+        </nav>
+      )}
+    </aside>
   );
 }
 

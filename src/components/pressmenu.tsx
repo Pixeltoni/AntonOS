@@ -1,11 +1,24 @@
-import { useCallback, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Share } from 'lucide-react';
-import { bump } from '../lib/haptics';
+import type { PeekRow } from '../lib/areas';
+import { bump, tap } from '../lib/haptics';
 import { shareText } from '../lib/share';
-import { ContextMenu, type MenuEntry } from './springboard';
+import { useLeave } from './leave';
 import { useToast } from './toast';
 
-/** Gedrückthalten auf einem Eintrag: Vorschau und Aktionen – überall dasselbe Menü wie bei den Bereichen */
+export interface MenuEntry {
+  label: string;
+  icon: ReactNode;
+  run: () => void;
+  danger?: boolean;
+  /** Trennlinie davor */
+  section?: boolean;
+  /** Steht als Symbol in der oberen Reihe – für die drei Dinge, die man am häufigsten will */
+  quick?: boolean;
+}
+
+/** Gedrückthalten auf einem Eintrag: Vorschau und Aktionen – überall dasselbe Menü */
 export interface PressMenu {
   title: string;
   /** Zeile unter dem Titel, z. B. „Morgen, 10:00“ */
@@ -13,6 +26,146 @@ export interface PressMenu {
   /** Mehr Einzelheiten in der Vorschau, z. B. die Notiz */
   detail?: ReactNode;
   entries: MenuEntry[];
+}
+
+const MENU_WIDTH = 278;
+const EDGE = 8;
+const safeTop = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--safe-top')) || 0;
+
+/**
+ * Der Eintrag hebt sich an seiner Stelle, der Rest wird milchig, darunter wächst das Menü. Ist unten kein Platz,
+ * klappt es nach oben auf. Wer den Finger liegen lässt, fährt auf eine Aktion und lässt dort los.
+ * `lifted` zeigt etwas anderes als die Zeile, z. B. ein Symbol vom Homescreen.
+ */
+export function ContextMenu({ rect, lifted, title, hint, detail, peek = [], entries, onClose }: PressMenu & {
+  rect: DOMRect;
+  lifted?: ReactNode;
+  peek?: PeekRow[];
+  onClose: () => void;
+}) {
+  const layer = useLeave<HTMLDivElement>(240);
+  const stack = useRef<HTMLDivElement>(null);
+  const outside = useRef(false);
+  const [place, setPlace] = useState<{ top: number; from: number; up: boolean } | null>(null);
+  const [at, setAt] = useState(-1);
+  const pick = (e: MenuEntry) => {
+    onClose();
+    e.run();
+  };
+  const latest = useRef({ at, pick, entries });
+  latest.current = { at, pick, entries };
+
+  useLayoutEffect(() => {
+    const el = stack.current;
+    if (!el) return;
+    const all = el.offsetHeight;
+    const own = (el.firstElementChild as HTMLElement).offsetHeight;
+    const min = safeTop() + EDGE;
+    const max = window.innerHeight - 14;
+    const up = rect.top + all > max && rect.top + own - all >= min;
+    const top = up ? rect.top + own - all : Math.max(min, Math.min(rect.top, max - all));
+    setPlace({ top, up, from: rect.top - (up ? rect.top : top) });
+    el.focus({ preventScroll: true });
+  }, [rect]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') return onClose();
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+      e.preventDefault();
+      const buttons = [...(stack.current?.querySelectorAll<HTMLElement>('[data-entry]') ?? [])];
+      const i = buttons.indexOf(document.activeElement as HTMLElement);
+      buttons[(i + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length]?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  // Der Finger, der das Menü geöffnet hat, liegt meist noch auf: auf eine Aktion fahren und loslassen wählt sie
+  useEffect(() => {
+    let start: { x: number; y: number } | null = null;
+    let moved = false;
+    const stay = (e: TouchEvent) => e.cancelable && e.preventDefault();
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') return;
+      start ??= { x: e.clientX, y: e.clientY };
+      if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 14) return;
+      moved = true;
+      const hit = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x instanceof HTMLElement && x.dataset.entry) as HTMLElement | undefined;
+      const next = hit ? Number(hit.dataset.entry) : -1;
+      if (next === latest.current.at) return;
+      if (next >= 0) tap();
+      setAt(next);
+    };
+    const onUp = (e: PointerEvent) => {
+      off();
+      const i = latest.current.at;
+      if (e.type === 'pointerup' && moved && i >= 0) latest.current.pick(latest.current.entries[i]);
+      else setAt(-1);
+    };
+    const off = () => {
+      document.removeEventListener('touchmove', stay);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+    document.addEventListener('touchmove', stay, { passive: false });
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return off;
+  }, []);
+
+  const screen = window.innerWidth;
+  const right = !!lifted && rect.left + MENU_WIDTH > screen - EDGE;
+  const side: CSSProperties = lifted
+    ? right ? { right: screen - rect.right } : { left: rect.left }
+    : { left: Math.max(EDGE, rect.left - 18), width: Math.min(rect.width + 36, 480, screen - Math.max(EDGE, rect.left - 18) - EDGE) };
+  const card = (!lifted || hint || peek.length > 0) && (
+    <div className="press-card">
+      <strong>{title}</strong>
+      {hint && <small>{hint}</small>}
+      {detail && <div className="press-detail">{detail}</div>}
+      {peek.length > 0 && <div className="press-peek">{peek.map((r, i) => <div key={i}><span>{r.title}</span><small>{r.detail}</small></div>)}</div>}
+    </div>
+  );
+  const quick = entries.filter((e) => e.quick).length === 3;
+
+  return createPortal(
+    <div
+      ref={layer} className="press"
+      // Erst beim Loslassen schließen, sonst trifft der Klick den Eintrag dahinter
+      onPointerDown={(e) => { outside.current = !(e.target as HTMLElement).closest('.press-menu, .press-card'); }}
+      onClick={(e) => { if (outside.current && !(e.target as HTMLElement).closest('.press-menu')) onClose(); }}
+    >
+      <div className="press-milk" aria-hidden="true" />
+      <div
+        ref={stack} tabIndex={-1} role="dialog" aria-modal="true" aria-label={`Aktionen für ${title}`}
+        className={`press-stack ${place?.up ? 'up' : ''} ${right ? 'right' : ''}`}
+        style={{ ...side, top: place?.top ?? rect.top, visibility: place ? undefined : 'hidden', ['--from' as string]: `${place?.from ?? 0}px` }}
+      >
+        {lifted && <div className="press-lift">{lifted}</div>}
+        {card}
+        <div className="press-menu">
+          {entries.map((e, i) => (
+            <MenuButton key={e.label} entry={e} index={i} tile={quick && !!e.quick} on={at === i} onPick={() => pick(e)} />
+          ))}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function MenuButton({ entry, index, tile, on, onPick }: { entry: MenuEntry; index: number; tile: boolean; on: boolean; onPick: () => void }) {
+  return (
+    <>
+      {entry.section && index > 0 && <hr />}
+      <button type="button" data-entry={index} className={`${tile ? 'tile' : ''} ${on ? 'at' : ''} ${entry.danger ? 'danger' : ''}`} onClick={onPick}>
+        {entry.icon}<span>{entry.label}</span>
+      </button>
+    </>
+  );
 }
 
 const HOLD_MS = 450;
@@ -69,23 +222,7 @@ export function usePressMenu() {
     };
   };
 
-  const element = menu && (
-    <ContextMenu
-      rect={menu.rect}
-      title={menu.title}
-      peek={[]}
-      entries={menu.entries}
-      onClose={close}
-      lifted={(
-        <div className="press-card">
-          <strong>{menu.title}</strong>
-          {menu.hint && <small>{menu.hint}</small>}
-          {menu.detail && <div className="press-detail">{menu.detail}</div>}
-        </div>
-      )}
-    />
-  );
-  return { press, open, show, element };
+  return { press, open, show, element: menu && <ContextMenu {...menu} onClose={close} /> };
 }
 
 /** Menüpunkt „Teilen“ */
@@ -93,8 +230,7 @@ export function useShareEntry() {
   const { show } = useToast();
   return (text: string): MenuEntry => ({
     label: 'Teilen',
-    icon: <Share size={18} />,
-    section: true,
+    icon: <Share size={22} />,
     run: () => void shareText(text).then((r) => {
       if (r === 'kopiert') show('In die Zwischenablage kopiert');
       else if (r === 'fehler') show('Teilen hat nicht geklappt');

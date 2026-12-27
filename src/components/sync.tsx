@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { User } from '@supabase/supabase-js';
+import { Cloud, CloudAlert, CloudOff, RefreshCw, type LucideIcon } from 'lucide-react';
 import { emptyData, normalize, useStore } from '../store';
 import type { Data } from '../types';
 import { decide, loadMeta, saveMeta, supabase, type SyncMeta } from '../lib/cloud';
@@ -386,15 +387,15 @@ export function SyncProvider({ children }: { children: ReactNode }) {
 
 /* ---------- Oberfläche ---------- */
 
-const STATUS_TEXT: Record<SyncStatus, [string, string]> = {
-  aus: ['☁️', 'Nur auf diesem Gerät'],
-  verbinde: ['🔄', 'Verbinde …'],
-  synchron: ['✅', 'Synchronisiert'],
-  speichert: ['🔄', 'Speichert …'],
-  offline: ['📴', 'Offline – wird später abgeglichen'],
-  konflikt: ['⚠️', 'Bitte Version wählen'],
-  fehler: ['⚠️', 'Sync-Fehler'],
-  veraltet: ['⬆️', 'Update nötig – bitte neu laden'],
+const STATUS_TEXT: Record<SyncStatus, [LucideIcon, string]> = {
+  aus: [CloudOff, 'Nur auf diesem Gerät'],
+  verbinde: [RefreshCw, 'Verbinde …'],
+  synchron: [Cloud, 'Alles synchron'],
+  speichert: [RefreshCw, 'Speichert …'],
+  offline: [CloudOff, 'Offline, wird später abgeglichen'],
+  konflikt: [CloudAlert, 'Bitte Version wählen'],
+  fehler: [CloudAlert, 'Abgleich hakt gerade'],
+  veraltet: [CloudAlert, 'Bitte neu laden'],
 };
 
 /** Kurzer Stand für die Zeile in den Einstellungen */
@@ -412,11 +413,11 @@ export function mergeText(m: MergeStats): string {
 
 export function SyncBadge() {
   const { status } = useSync();
-  const [icon, text] = STATUS_TEXT[status];
+  const [StatusIcon, text] = STATUS_TEXT[status];
   return (
-    <a className={`nav-button sync-badge ${status}`} href="#/einstellungen/sync" title={`Synchronisierung: ${text}`}>
-      <span className="nav-icon" aria-hidden>{icon}</span>
-      <span className="nav-text">{text}</span>
+    <a className="nav-link" href="#/einstellungen/sync">
+      <StatusIcon size={20} strokeWidth={1.9} aria-hidden="true" />
+      <span>{text}</span>
     </a>
   );
 }
@@ -426,15 +427,14 @@ export function ConflictBanner() {
   if (!conflict) return null;
   return (
     <div className="alert conflict" role="alert">
-      <strong>Zwei verschiedene Stände gefunden.</strong> Auf einem anderen Gerät wurde etwas geändert, und auf diesem Gerät gibt es
-      ebenfalls Änderungen, die noch nicht in der Cloud sind. Beim Zusammenführen bleibt alles von beiden Geräten erhalten;
-      wurde derselbe Eintrag auf beiden geändert, gilt dieses Gerät.
-      <div className="row wrap">
+      <strong>Zwei verschiedene Stände.</strong> Auf einem anderen Gerät wurde etwas geändert, und hier gibt es Änderungen, die noch nicht
+      in der Cloud sind. Beim Zusammenführen bleibt alles von beiden erhalten; wurde derselbe Eintrag auf beiden geändert, gilt dieses Gerät.
+      <div className="col">
         <button className="primary" onClick={() => void resolve('beides')}>
-          Beides zusammenführen (empfohlen)
+          Beides zusammenführen
         </button>
         <button onClick={() => void resolve('cloud')}>
-          Cloud-Version übernehmen (Stand {new Date(conflict.at).toLocaleString('de-DE')})
+          Cloud-Version nehmen (Stand {new Date(conflict.at).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})
         </button>
         <button onClick={() => void askConfirm({ title: 'Version dieses Geräts behalten?', message: 'Die Cloud-Version wird durch den Stand dieses Geräts ersetzt.', action: 'Cloud-Version ersetzen', danger: true }).then((ok) => { if (ok) void resolve('geraet'); })}>
           Version dieses Geräts behalten
@@ -487,14 +487,14 @@ export function CloudPanel() {
   }
 
   if (s.user) {
-    const [icon, text] = STATUS_TEXT[s.status];
+    const text = STATUS_TEXT[s.status][1];
     return (
       <div className="col">
         <p>
           Angemeldet als <strong>{s.user.email}</strong>
         </p>
         <p className={s.status === 'fehler' ? 'danger' : ''}>
-          {icon} {text}
+          {text}
           {s.lastSynced && s.status === 'synchron' && <span className="muted small"> · zuletzt {new Date(s.lastSynced).toLocaleString('de-DE')}</span>}
         </p>
         {s.error && <p className="danger small">{s.error}</p>}

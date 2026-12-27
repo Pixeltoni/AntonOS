@@ -1,14 +1,15 @@
 import type { Data, DateStr, MoodEntry } from '../types';
 import { addDays } from './dates';
+import { inline, word, type Line } from './headline';
 import { streak } from './life';
 import { defaultRingGoals, ringDay, weekOf } from './rings';
 
 export const MOODS = [
-  { value: 1, emoji: '😖', label: 'Schlecht', color: '#FF453A' },
-  { value: 2, emoji: '🙁', label: 'Nicht so gut', color: '#FF9F0A' },
-  { value: 3, emoji: '😐', label: 'Okay', color: '#FFD60A' },
-  { value: 4, emoji: '🙂', label: 'Gut', color: '#34C759' },
-  { value: 5, emoji: '😄', label: 'Super', color: '#30B0C7' },
+  { value: 1, label: 'Schwer' },
+  { value: 2, label: 'Zäh' },
+  { value: 3, label: 'Geht so' },
+  { value: 4, label: 'Gut' },
+  { value: 5, label: 'Richtig gut' },
 ] as const;
 
 export const moodOf = (value: number) => MOODS[Math.min(5, Math.max(1, Math.round(value))) - 1];
@@ -79,17 +80,17 @@ export function weekReview(data: Data, day: DateStr, until: DateStr): WeekReview
   };
 }
 
-/** Überschrift für die erste Karte – das Bemerkenswerteste der Woche */
-export function headline(week: WeekReview, previous: WeekReview[]): string {
+/** Der Satz über der Woche: das Bemerkenswerteste zuerst */
+export function weekLine(week: WeekReview, previous: WeekReview[]): Line {
   const prevLearn = previous.map((w) => w.learnMinutes);
-  if (week.learnMinutes >= 60 && prevLearn.length >= 2 && week.learnMinutes > Math.max(...prevLearn)) return `Stärkste Lernwoche seit ${prevLearn.length + 1} Wochen 🚀`;
-  if (week.ringsClosed >= 5) return `${week.ringsClosed} Tage alle Ringe geschlossen ⭕`;
-  if (week.tasksDone >= 10) return `${week.tasksDone} Aufgaben erledigt – starke Woche ✅`;
-  if (week.bestStreak && week.bestStreak.days >= 7) return `${week.bestStreak.icon} ${week.bestStreak.days} Tage am Stück: ${week.bestStreak.name}`;
-  if (week.workouts >= 3) return `${week.workouts} Trainings diese Woche 💪`;
-  if (prevLearn.length && week.learnMinutes > prevLearn[0] && week.learnMinutes > 0) return 'Mehr gelernt als letzte Woche 📈';
-  if (week.moodAvg !== null && week.moodAvg >= 4) return 'Eine richtig gute Woche 😄';
-  return 'Deine Woche im Überblick';
+  if (week.learnMinutes >= 60 && prevLearn.length >= 2 && week.learnMinutes > Math.max(...prevLearn)) return ['Deine stärkste Lernwoche.', `Seit ${prevLearn.length + 1} Wochen war es nicht so viel.`];
+  if (week.ringsClosed >= 5) return [`${word(week.ringsClosed)} Tage alle Ringe zu.`, 'Besser geht es kaum.'];
+  if (week.tasksDone >= 10) return [`${word(week.tasksDone)} Aufgaben erledigt.`, 'Eine starke Woche.'];
+  if (week.bestStreak && week.bestStreak.days >= 7) return [`${word(week.bestStreak.days)} Tage am Stück.`, `So lange hältst du ${inline(week.bestStreak.name)} schon durch.`];
+  if (week.workouts >= 3) return [`${word(week.workouts)} Trainings.`, 'So viel hast du dich diese Woche bewegt.'];
+  if (prevLearn.length && week.learnMinutes > prevLearn[0] && week.learnMinutes > 0) return ['Mehr gelernt.', 'Zumindest mehr als in der Woche davor.'];
+  if (week.moodAvg !== null && week.moodAvg >= 4) return ['Eine richtig gute Woche.'];
+  return ['Deine Woche.', 'Das ist passiert.'];
 }
 
 /** Veränderung in Prozent gegenüber dem Vorwert (null, wenn es keinen gibt) */

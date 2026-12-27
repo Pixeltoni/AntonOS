@@ -26,7 +26,7 @@ export function Pet() {
         ) : !dead ? (
           <div className="pet-full">
             <span>Satt</span>
-            <Progress value={petFullness(pet, t) * 100} color={info.color} />
+            <Progress value={petFullness(pet, t) * 100} />
           </div>
         ) : null}
         <div className="pet-facts">

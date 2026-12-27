@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal, flushSync } from 'react-dom';
+import { Plus, Search, X } from 'lucide-react';
 import { isLockedNow } from './extras';
-import { createPortal } from 'react-dom';
 import { useStore } from '../store';
 import { today } from '../lib/dates';
-import { DEFAULT_SIDEBAR, mergeWithDefaults } from '../lib/layout';
+import { areaBadges, areaHints } from '../lib/areas';
+import { homeSuggestions } from '../lib/homescreen';
 import { parseQuickAdd } from '../lib/quickadd';
 import { categorize, parseShopping } from '../lib/shopping';
 import { calculate, matchScore, searchAll, topHit, type SearchHit } from '../lib/search';
@@ -11,6 +13,9 @@ import { useFocus } from './focus';
 import { useToast } from './toast';
 import { NavIcon, Sym } from './icons';
 import { openAssistant } from './assistant';
+import { useLeave } from './leave';
+import { readRecent, useNavItems } from './nav';
+import { Headline } from './ui';
 
 const OPEN_EVENT = 'antonos:spotlight';
 
@@ -63,7 +68,11 @@ export function Spotlight() {
         setOpen(true);
       }
     };
-    const onOpen = () => setOpen(true);
+    // Sofort zeichnen und auswählen: Nur direkt beim Antippen öffnet das iPhone die Tastatur
+    const onOpen = () => {
+      flushSync(() => setOpen(true));
+      input.current?.focus();
+    };
     window.addEventListener('keydown', onKey);
     window.addEventListener(OPEN_EVENT, onOpen);
     return () => {
@@ -86,21 +95,26 @@ export function Spotlight() {
     else location.hash = href;
   };
 
-  const pages = mergeWithDefaults(data.settings.sidebar, DEFAULT_SIDEBAR, 'path', 'group').filter((p) => !p.hidden);
+  const pages = useNavItems().filter((p) => !p.hidden);
   const q = query.trim();
 
   const rows = useMemo<Row[]>(() => {
     const out: Row[] = [];
     if (!q) {
-      // Ohne Eingabe: schnelle Wege
+      // Ohne Eingabe: was zu Tageszeit und Stand passt, danach die schnellen Wege
+      const now = new Date();
+      const badges = areaBadges(data, t);
+      const hints = areaHints(data, t, now);
+      const fits = homeSuggestions(now.getHours(), Object.keys(badges), readRecent(), (path) => pages.some((p) => p.path === path), 5);
+      for (const path of fits) {
+        const p = pages.find((x) => x.path === path)!;
+        out.push({ key: `p-${path}`, group: 'Vorschläge', icon: <NavIcon item={p} size={22} />, title: p.label, hint: badges[path] ? `${badges[path].count} ${badges[path].text}` : hints[path], run: () => go(`#/${path}`) });
+      }
       out.push(
-        { key: 'a-assist', group: 'Vorschläge', icon: '🪄', title: 'Assistentin', hint: '„Erinnere mich morgen um 8 …“', run: () => { close(); openAssistant(); } },
-        { key: 'a-task', group: 'Vorschläge', icon: '✅', title: 'Neue Aufgabe', hint: 'z. B. „Blatt 4 morgen 10 Uhr“', run: () => go('#/aufgaben') },
-        { key: 'a-focus', group: 'Vorschläge', icon: '⏱️', title: focus.timer.active ? 'Zum laufenden Fokus' : 'Fokus starten', run: () => { if (!focus.timer.active) focus.start(); go('#/fokus'); } },
-        { key: 'a-note', group: 'Vorschläge', icon: '📝', title: 'Neue Notiz', run: () => { const id = add('notes', { title: '', courseId: null, content: '', updated: new Date().toISOString() }); go(`#/notizen/${id}`); } },
-        { key: 'a-shop', group: 'Vorschläge', icon: '🛒', title: 'Einkaufsliste', run: () => go('#/einkauf') },
+        { key: 'a-assist', group: 'Schnell', icon: '🪄', title: 'Eintragen', hint: '„Erinnere mich morgen um 8 …“', run: () => { close(); openAssistant(); } },
+        { key: 'a-focus', group: 'Schnell', icon: '⏱️', title: focus.timer.active ? 'Zum laufenden Fokus' : 'Fokus starten', run: () => { if (!focus.timer.active) focus.start(); go('#/fokus'); } },
+        { key: 'a-note', group: 'Schnell', icon: '📝', title: 'Neue Notiz', run: () => { const id = add('notes', { title: '', courseId: null, content: '', updated: new Date().toISOString() }); go(`#/notizen/${id}`); } },
       );
-      for (const p of pages.slice(0, 8)) out.push({ key: `p-${p.path}`, group: 'Seiten', icon: <NavIcon item={p} size={18} />, title: p.label, run: () => go(`#/${p.path}`) });
       return out;
     }
 
@@ -118,7 +132,7 @@ export function Spotlight() {
     const top = topHit(hits);
     const navIcon = (h: SearchHit) => {
       const page = h.key.startsWith('page-') ? pages.find((p) => `page-${p.path}` === h.key) : undefined;
-      return page ? <NavIcon item={page} size={18} /> : h.icon;
+      return page ? <NavIcon item={page} size={22} /> : h.icon;
     };
     const toRow = (h: SearchHit, group = h.group): Row => ({ key: `${group}-${h.key}`, group, icon: navIcon(h), title: h.title, subtitle: h.subtitle, run: () => go(h.href) });
     if (top && top.score >= 12) out.push(toRow(top, 'Top-Treffer'));
@@ -191,62 +205,71 @@ export function Spotlight() {
     else if (e.key === 'Escape') { e.preventDefault(); close(); }
   };
 
-  let lastGroup = '';
-  return createPortal(
-    <div className="spotlight-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="spotlight" role="dialog" aria-modal="true" aria-label="Suche">
-        <div className="spotlight-input">
-          <span aria-hidden>🔍</span>
-          <input
-            ref={input}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={onKeyDown}
-            placeholder="Suchen oder Befehl eingeben …"
-            aria-label="Suchen"
-            role="combobox"
-            aria-expanded="true"
-            aria-controls="spotlight-list"
-            aria-activedescendant={rows[index] ? `sp-${index}` : undefined}
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <kbd className="spotlight-kbd">{SHORTCUT}</kbd>
-          <button type="button" className="spotlight-close" onClick={close} aria-label="Schließen">Abbrechen</button>
-        </div>
-        <div className="spotlight-list" id="spotlight-list" role="listbox" ref={list}>
-          {rows.map((r, i) => {
-            const header = r.group !== lastGroup ? r.group : null;
-            lastGroup = r.group;
-            return (
-              <div key={r.key}>
-                {header && <div className="spotlight-group">{header}</div>}
-                <div
-                  id={`sp-${i}`}
-                  data-index={i}
-                  role="option"
-                  aria-selected={i === index}
-                  className={`spotlight-row ${i === index ? 'on' : ''}`}
-                  onMouseMove={() => i !== index && setIndex(i)}
-                  onClick={() => r.run()}
-                >
-                  <span className="spotlight-icon" aria-hidden>{typeof r.icon === 'string' ? <Sym emoji={r.icon} size={18} /> : r.icon}</span>
-                  <span className="spotlight-text">
-                    <span className="spotlight-title"><Highlight text={r.title} query={r.group === 'Aktionen' ? '' : q} /></span>
-                    {r.subtitle && <span className="spotlight-sub">{r.subtitle}</span>}
-                  </span>
-                  {r.hint && <span className="spotlight-hint">{r.hint}</span>}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        <div className="spotlight-foot">
-          <span><kbd>↑</kbd><kbd>↓</kbd> auswählen</span>
-          <span><kbd>↵</kbd> öffnen</span>
-          <span><kbd>esc</kbd> schließen</span>
-        </div>
+  const hits = rows.filter((r) => r.group !== 'Aktionen').length;
+  return (
+    <SpotlightPage typed={!!q} onClose={close}>
+      <div className="spotlight-field">
+        <Search size={21} aria-hidden="true" />
+        <input
+          ref={input}
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={onKeyDown}
+          placeholder="Alles in Daywerk"
+          aria-label="Suchen"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="spotlight-list"
+          aria-activedescendant={rows[index] ? `sp-${index}` : undefined}
+          autoComplete="off"
+          enterKeyHint="search"
+          spellCheck={false}
+        />
+        {query && <button type="button" className="icon" onClick={() => { setQuery(''); input.current?.focus(); }} aria-label="Eingabe löschen"><X size={20} aria-hidden="true" /></button>}
+        <kbd className="spotlight-kbd">{SHORTCUT}</kbd>
       </div>
+      <div className="spotlight-list" id="spotlight-list" role="listbox" ref={list}>
+        <Headline as="p" text={!q ? ['Was suchst du?', 'Das passt gerade.'] : hits ? [`${hits} Treffer.`] : ['Nichts gefunden.', 'Trag es gleich ein.']} />
+        {rows.map((r, i) => (
+          <div key={r.key}>
+            {r.group !== rows[i - 1]?.group && r.group !== 'Vorschläge' && <div className="spotlight-group">{r.group}</div>}
+            <div
+              id={`sp-${i}`}
+              data-index={i}
+              role="option"
+              aria-selected={i === index}
+              className={`spotlight-row ${i === index ? 'on' : ''}`}
+              style={{ ['--i' as string]: i }}
+              onMouseMove={() => i !== index && setIndex(i)}
+              onClick={() => r.run()}
+            >
+              <span className="spotlight-icon" aria-hidden>{typeof r.icon === 'string' ? <Sym emoji={r.icon} size={22} /> : r.icon}</span>
+              <span className="spotlight-text">
+                <span className="spotlight-title"><Highlight text={r.title} query={r.group === 'Aktionen' ? '' : q} /></span>
+                {r.subtitle && <span className="spotlight-sub">{r.subtitle}</span>}
+              </span>
+              {r.hint && <span className="spotlight-hint">{r.hint}</span>}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="spotlight-foot">
+        <span><kbd>↑</kbd><kbd>↓</kbd> auswählen</span>
+        <span><kbd>↵</kbd> öffnen</span>
+        <span><kbd>esc</kbd> schließen</span>
+      </div>
+    </SpotlightPage>
+  );
+}
+
+/** Am Handy eine ganze Seite, deren Feld an der Stelle der Leiste liegt und deren Plus zum X wird; am PC ein Blatt in der Mitte */
+function SpotlightPage({ typed, onClose, children }: { typed: boolean; onClose: () => void; children: ReactNode }) {
+  const ref = useLeave<HTMLDivElement>(260);
+  return createPortal(
+    <div ref={ref} className="spotlight-page" role="dialog" aria-modal="true" aria-label="Suche">
+      <div className="scrim" onMouseDown={onClose} aria-hidden="true" />
+      <div className={`spotlight ${typed ? 'typed' : ''}`}>{children}</div>
+      <button type="button" className="spotlight-x" onClick={onClose} aria-label="Suche schließen"><Plus size={26} aria-hidden="true" /></button>
     </div>,
     document.body,
   );

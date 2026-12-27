@@ -1,14 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useStore } from '../store';
-import type { FocusSession } from '../types';
+import { Pause, Play, SkipForward, X, Zap } from 'lucide-react';
+import { newId, useStore } from '../store';
+import type { Data, FocusSession } from '../types';
 import { toDateStr, today } from '../lib/dates';
 import {
   defaultFocusConfig, focusMode, idleTimer, mmss, pause as pauseTimer, phaseMinutes, remainingMs, skip as skipTimer,
   start as startTimer, stop as stopTimer, tick, type FocusConfig, type FocusTimer,
 } from '../lib/focus';
-import { useToast } from './toast';
+import { duration, word } from '../lib/headline';
 import { notify } from '../lib/notify';
-import { Sym } from './icons';
+import { Float } from './float';
+import { ClockRing, Full, FullDone, Key } from './full';
+import { useToast } from './toast';
+import { useUndoable } from './undo';
 
 const KEY = 'antonos:focus';
 
@@ -18,10 +22,17 @@ interface FocusCtx {
   left: number;
   /** Anteil der Phase, der schon vorbei ist (0–1) */
   progress: number;
+  /** Uhr im Vollbild; zu heißt: Kapsel über der Leiste unten */
+  open: boolean;
+  setOpen(open: boolean): void;
+  /** Alle Runden sind durch */
+  finished: { rounds: number; minutes: number } | null;
+  closeFinished(): void;
+  /** Starten öffnet das Vollbild, Fortsetzen lässt alles, wie es ist */
   start(): void;
   pause(): void;
-  /** Beenden; bei `save` wird die gelernte Zeit gespeichert */
-  stop(save: boolean): void;
+  /** Beenden; die schon gearbeitete Zeit bleibt erhalten und lässt sich im Hinweis widerrufen */
+  stop(): void;
   skip(): void;
   distract(): void;
   configure(patch: Partial<FocusConfig>): void;
@@ -70,16 +81,28 @@ export function chime() {
   }
 }
 
-const NEXT_TEXT = { fokus: 'Nächste Runde läuft', pause: 'Zeit für eine kurze Pause', 'lange-pause': 'Zeit für eine lange Pause', fertig: 'Alle Runden geschafft 🎉' };
+const NEXT_TEXT = { fokus: 'Nächste Runde läuft', pause: 'Zeit für eine kurze Pause', 'lange-pause': 'Zeit für eine lange Pause', fertig: 'Alle Runden geschafft' };
+
+type Session = Omit<FocusSession, 'id' | 'date'>;
+
+/** Runde speichern und die gearbeitete Zeit auch an der Aufgabe merken */
+const withSession = (d: Data, s: Session, date: string): Data => ({
+  ...d,
+  sessions: [...d.sessions, { ...s, id: newId(), date }],
+  tasks: s.taskId ? d.tasks.map((t) => (t.id === s.taskId ? { ...t, spent: (t.spent ?? 0) + s.minutes } : t)) : d.tasks,
+});
 
 /**
  * Der Fokus-Timer läuft global weiter – auch beim Seitenwechsel und nach dem Neuladen
  * (der Zustand liegt im Browser dieses Geräts).
  */
 export function FocusProvider({ children }: { children: ReactNode }) {
-  const { add, mutate } = useStore();
+  const { mutate } = useStore();
   const { show } = useToast();
+  const undoable = useUndoable();
   const [timer, setTimer] = useState<FocusTimer>(load);
+  const [open, setOpen] = useState(false);
+  const [finished, setFinished] = useState<FocusCtx['finished']>(null);
   const [now, setNow] = useState(() => Date.now());
   const timerRef = useRef(timer);
   timerRef.current = timer;
@@ -92,11 +115,7 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     }
   }, [timer]);
 
-  const save = useCallback((s: Omit<FocusSession, 'id' | 'date'>, date: string = today()) => {
-    add('sessions', { ...s, date });
-    // Gearbeitete Zeit auch an der Aufgabe merken
-    if (s.taskId) mutate((d) => ({ ...d, tasks: d.tasks.map((t) => (t.id === s.taskId ? { ...t, spent: (t.spent ?? 0) + s.minutes } : t)) }));
-  }, [add, mutate]);
+  const save = useCallback((s: Session, date: string) => mutate((d) => withSession(d, s, date)), [mutate]);
 
   // Takt: Restzeit aktualisieren und Phasenwechsel erkennen
   useEffect(() => {
@@ -112,7 +131,10 @@ export function FocusProvider({ children }: { children: ReactNode }) {
       setTimer(r.timer);
       const last = r.finished[r.finished.length - 1];
       chime();
-      show(`${focusMode(r.timer.config.mode).icon} ${NEXT_TEXT[last.next]}`, undefined, 6000);
+      if (last.next === 'fertig') {
+        setOpen(false);
+        setFinished({ rounds: r.timer.config.rounds, minutes: r.timer.config.rounds * r.timer.config.work });
+      } else show(NEXT_TEXT[last.next], undefined, 6000);
       if (document.hidden) void notify('Daywerk Fokus', NEXT_TEXT[last.next], 'fokus');
     };
     step();
@@ -133,16 +155,22 @@ export function FocusProvider({ children }: { children: ReactNode }) {
     timer,
     left,
     progress,
+    open,
+    setOpen,
+    finished,
+    closeFinished: () => setFinished(null),
     start: () => {
       const t = Date.now();
       setNow(t);
+      if (!timerRef.current.active) setOpen(true);
       setTimer((x) => startTimer(x, t));
     },
     pause: () => setTimer((x) => pauseTimer(x, Date.now())),
-    stop: (keep) => {
-      const r = stopTimer(timerRef.current, Date.now(), keep);
-      if (r.session) save(r.session);
+    stop: () => {
+      const r = stopTimer(timerRef.current, Date.now(), true);
+      setOpen(false);
       setTimer(r.timer);
+      if (r.session) undoable(`${duration(r.session.minutes)} gespeichert`, (d) => withSession(d, r.session!, today()));
     },
     skip: () => setTimer((x) => skipTimer(x, Date.now())),
     distract: () => setTimer((x) => ({ ...x, distractions: x.distractions + 1 })),
@@ -157,76 +185,72 @@ export function FocusProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-/** Großer runder Timer mit Fortschrittsring in der Modusfarbe */
-export function TimerRing({ size = 260, children }: { size?: number; children?: ReactNode }) {
-  const { timer, progress } = useFocus();
-  const sw = Math.round(size / 26);
-  const r = size / 2 - sw;
-  const c = 2 * Math.PI * r;
-  const color = timer.phase === 'fokus' ? 'var(--brand)' : '#5EE6C8';
-  return (
-    <div className="timer-ring" style={{ width: size, height: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--ring-track)" strokeWidth={sw} />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={r}
-          fill="none"
-          stroke={color}
-          strokeWidth={sw}
-          strokeLinecap="round"
-          strokeDasharray={`${Math.max(0, 1 - progress) * c} ${c}`}
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-          style={{ transition: 'stroke-dasharray 0.5s linear' }}
-        />
-      </svg>
-      <div className="timer-ring-inner">{children}</div>
-    </div>
-  );
-}
-
-/** Schwebende „Live-Aktivität“ auf allen Seiten, solange ein Timer aktiv ist */
-export function FocusPill({ hidden }: { hidden?: boolean }) {
-  const { timer, left, start, pause } = useFocus();
+/** Woran gerade gearbeitet wird, und wo man in den Runden steht */
+function useFocusText(): [what: string, where: string] {
+  const { timer } = useFocus();
   const { data } = useStore();
-  if (!timer.active || hidden) return null;
-  const mode = focusMode(timer.config.mode);
-  const course = data.courses.find((c) => c.id === timer.config.courseId);
-  const task = data.tasks.find((t) => t.id === timer.config.taskId);
-  const label = timer.phase === 'fokus' ? `Fokus · ${mode.label}` : timer.phase === 'pause' ? 'Kurze Pause' : 'Lange Pause';
+  const { config, phase, round } = timer;
+  const rounds = config.rounds > 1 ? `Runde ${round} von ${config.rounds}` : '';
+  if (phase !== 'fokus') return [phase === 'pause' ? 'Kurze Pause' : 'Lange Pause', rounds];
+  const task = data.tasks.find((t) => t.id === config.taskId);
+  const course = data.courses.find((c) => c.id === config.courseId);
+  const what = task?.title ?? course?.name ?? focusMode(config.mode).label;
+  return [what, [task && course?.name, rounds].filter(Boolean).join(', ')];
+}
+
+/** Läuft der Timer, füllt er den Bildschirm: wofür, die Uhr und drei Tasten */
+function FocusFull() {
+  const { timer, left, progress, start, pause, stop, skip, distract, setOpen } = useFocus();
+  const [what, where] = useFocusText();
+  const working = timer.phase === 'fokus';
   return (
-    <div className="focus-pill" role="status" style={{ ['--mode' as string]: timer.phase === 'fokus' ? 'var(--brand)' : '#5EE6C8' }}>
-      <a href="#/fokus" className="focus-pill-main">
-        <span className="focus-pill-icon" aria-hidden><Sym emoji={timer.phase === 'fokus' ? mode.icon : '☕'} size={16} /></span>
-        <span className="focus-pill-text">
-          <span className="focus-pill-label">{label}</span>
-          {(task || course) && timer.phase === 'fokus' && <span className="focus-pill-sub">{task?.title ?? course?.name}</span>}
-        </span>
-        <span className="focus-pill-time">{mmss(left)}</span>
-      </a>
-      <button type="button" className="focus-pill-btn" onClick={timer.running ? pause : start} aria-label={timer.running ? 'Pausieren' : 'Fortsetzen'}>
-        {timer.running ? '❚❚' : '▶'}
-      </button>
-    </div>
+    <Full label="Fokus" className="timer" onShrink={() => setOpen(false)}>
+      <p className="timer-what" key={what}><strong>{what}</strong><span>{where}</span></p>
+      <ClockRing share={progress} paused={!timer.running}><strong role="timer">{mmss(left)}</strong></ClockRing>
+      <div className="keys">
+        <Key icon={<X size={24} />} onClick={stop}>Beenden</Key>
+        <Key main icon={timer.running ? <Pause size={28} fill="currentColor" /> : <Play size={28} fill="currentColor" />} onClick={timer.running ? pause : start}>{timer.running ? 'Pause' : 'Weiter'}</Key>
+        {working
+          ? <Key icon={timer.distractions || <Zap size={24} />} onClick={distract}>Abgelenkt</Key>
+          : <Key icon={<SkipForward size={24} />} onClick={skip}>Auslassen</Key>}
+      </div>
+    </Full>
   );
 }
 
-/** Kleines Dashboard-Widget */
+/** Die Uhr im Vollbild bzw. als Kapsel über der Leiste unten, solange ein Timer aktiv ist */
+export function FocusOverlay() {
+  const { timer, left, open, setOpen, start, pause, finished, closeFinished } = useFocus();
+  const [what, where] = useFocusText();
+  if (finished) {
+    const { rounds, minutes } = finished;
+    return <FullDone label="Fokus geschafft" text={['Geschafft.', `${rounds === 1 ? 'Eine Runde' : `${word(rounds)} Runden`}, ${duration(minutes)}.`]} onClose={closeFinished} />;
+  }
+  if (!timer.active) return null;
+  if (open) return <FocusFull />;
+  return (
+    <Float label="Fokus">
+      <button type="button" className="float-main" onClick={() => setOpen(true)} aria-label={`${what}, Uhr öffnen`}>
+        <span><b>{what}</b><small>{where || 'Fokus'}</small></span>
+        <strong>{mmss(left)}</strong>
+      </button>
+      <button type="button" className="icon" onClick={timer.running ? pause : start} aria-label={timer.running ? 'Pausieren' : 'Fortsetzen'}>
+        {timer.running ? <Pause size={22} fill="currentColor" /> : <Play size={22} fill="currentColor" />}
+      </button>
+    </Float>
+  );
+}
+
+/** Kleine Uhr für die Übersicht */
 export function FocusWidget() {
-  const { timer, left, start, pause } = useFocus();
-  const mode = focusMode(timer.config.mode);
+  const { timer, left, progress, start, pause, setOpen } = useFocus();
+  const [what, where] = useFocusText();
   return (
     <div className="focus-widget">
-      <TimerRing size={120}>
-        <span className="focus-widget-time">{mmss(left)}</span>
-        <span className="muted small">{timer.active ? (timer.phase === 'fokus' ? `Runde ${timer.round}/${timer.config.rounds}` : 'Pause') : mode.label}</span>
-      </TimerRing>
-      <div className="row center">
-        <button type="button" className={`round-btn ${timer.running ? 'pause' : 'go'}`} onClick={timer.running ? pause : start}>
-          {timer.running ? 'Pause' : timer.active ? 'Weiter' : 'Start'}
-        </button>
-      </div>
+      <ClockRing size={132} share={progress} paused={timer.active && !timer.running}><strong>{mmss(left)}</strong></ClockRing>
+      <span className="grow"><strong>{what}</strong><small>{timer.active ? where : duration(timer.config.work)}</small></span>
+      <button type="button" className={timer.running ? '' : 'primary'} onClick={timer.running ? pause : start}>{timer.running ? 'Pause' : timer.active ? 'Weiter' : 'Starten'}</button>
+      {timer.active && <button type="button" onClick={() => setOpen(true)}>Öffnen</button>}
     </div>
   );
 }

@@ -32,7 +32,7 @@ export function OfflineBanner() {
     };
   }, []);
   if (online) return null;
-  return <p className="offline-banner" role="status">✈️ Offline – alles funktioniert weiter. Änderungen werden synchronisiert, sobald du wieder online bist.</p>;
+  return <p className="alert" role="status">Offline. Alles funktioniert weiter und wird abgeglichen, sobald du wieder Netz hast.</p>;
 }
 
 /** Teilen-Menü: Links und Texte aus anderen Apps in Daywerk ablegen */

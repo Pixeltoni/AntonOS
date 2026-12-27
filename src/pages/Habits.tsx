@@ -1,16 +1,20 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { X } from 'lucide-react';
 import { stepsLabel } from '../lib/health';
 import { useStore } from '../store';
 import type { DateStr, Habit, ID, RingGoals, RingSlot, RingSource, WidgetVariant } from '../types';
 import { addDays, parseDate, today } from '../lib/dates';
 import { completionRate, formatAmounts, habitAmount, habitSteps, isHabitDone, parseAmounts, streak } from '../lib/life';
-import { awards, DEFAULT_SLOT_GOAL, defaultRingGoals, ringSlots, SLOT_COLORS, SOURCE_LABELS, sourceHasGoal } from '../lib/rings';
-import { MiniRing, RingsCard } from '../components/rings';
-import { CheckCircle, Empty, PageHeader, Panel, Progress, Stepper } from '../components/ui';
+import { awards, DEFAULT_SLOT_GOAL, defaultRingGoals, ringSlots, SOURCE_LABELS, sourceHasGoal } from '../lib/rings';
+import { habitsLine } from '../lib/headline';
+import { RingsRow, useRingDay, useRingIcon, WeekStrip } from '../components/rings';
+import { Bars, Empty, More, PageHeader, Panel, Ring, Stepper } from '../components/ui';
 import { useToast } from '../components/toast';
 import { askNotifications } from '../lib/notify';
+import { success, tap } from '../lib/haptics';
 import { AddButton, Sheet } from '../components/sheet';
 import { Sym } from '../components/icons';
+import { IconPicker } from '../components/iconpicker';
 import { HabitGarden, StepsFun } from '../components/fun';
 import { useDelete } from '../components/undo';
 
@@ -39,106 +43,112 @@ export function useAddAmount() {
 
 const num = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 2 });
 
-/** Checkliste für heute – wird auch auf dem Dashboard verwendet. */
-export function HabitsToday({ variant = 'standard' }: { variant?: WidgetVariant }) {
+/** Antippen: abhaken, bei Mengen erst Portion für Portion */
+function useTapHabit() {
   const { data } = useStore();
   const toggle = useToggleHabit();
+  const addAmount = useAddAmount();
+  return (habit: Habit, date: DateStr) => {
+    const done = isHabitDone(data.habitLogs, habit, date);
+    const step = habitSteps(habit)[0] ?? 1;
+    const closes = !done && (!habit.target || habitAmount(data.habitLogs, habit.id, date) + step >= habit.target);
+    if (closes) success();
+    else tap();
+    if (habit.target && !done) addAmount(habit, date, step);
+    else toggle(habit.id, date);
+  };
+}
+
+const habitShare = (habit: Habit, logs: Parameters<typeof habitAmount>[0], date: DateStr) =>
+  isHabitDone(logs, habit, date) ? 1 : habit.target ? habitAmount(logs, habit.id, date) / habit.target : 0;
+
+/** Alle Gewohnheiten als Ringe. Antippen hakt ab, bei Mengen kommt eine Portion dazu. `before` steht vorne in derselben Reihe. */
+export function HabitRings({ size, before }: { size?: number; before?: ReactNode }) {
+  const { data } = useStore();
+  const tapHabit = useTapHabit();
   const t = today();
-  if (data.habits.length === 0) return <Empty>Noch keine Gewohnheiten. <a href="#/gewohnheiten">Anlegen →</a></Empty>;
-  const done = data.habits.filter((h) => isHabitDone(data.habitLogs, h, t)).length;
-  const week = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6));
-
-  if (variant === 'kompakt') {
-    return (
-      <div className="habit-chips">
-        {data.habits.map((h) => {
-          const checked = isHabitDone(data.habitLogs, h, t);
-          return (
-            <button key={h.id} className={`habit-chip ${checked ? 'on' : ''}`} onClick={() => toggle(h.id, t)} aria-pressed={checked} title={h.name}>
-              <span aria-hidden>{h.icon}</span>
-            </button>
-          );
-        })}
-        <span className="muted small">{done}/{data.habits.length}</span>
-      </div>
-    );
-  }
-
   return (
-    <div className="col">
-      <ul className="list">
-        {data.habits.map((h) => {
-          const checked = isHabitDone(data.habitLogs, h, t);
-          return (
-            <li key={h.id} className={`task ${checked ? 'done' : ''} ${variant === 'detail' ? 'wrap' : ''}`}>
-              <input type="checkbox" checked={checked} onChange={() => toggle(h.id, t)} aria-label={h.name} />
-              <span className="grow task-title">{h.icon} {h.name}</span>
-              {h.target && !checked && <span className="muted small">{num(habitAmount(data.habitLogs, h.id, t))}/{num(h.target)} {h.unit}</span>}
-              <span className="muted small streak" title="Serie"><Sym emoji="🔥" size={13} /> {streak(data.habitLogs, h, t)}</span>
-              {variant === 'detail' && (
-                <span className="dots" aria-label="Letzte 7 Tage">
-                  {week.map((d) => <span key={d} className={isHabitDone(data.habitLogs, h, d) ? 'on' : ''} title={d} />)}
-                </span>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      <Progress value={(done / data.habits.length) * 100} />
-      <span className="muted small">{done} von {data.habits.length} erledigt</span>
+    <div className="rings">
+      {before}
+      {data.habits.map((h) => {
+        const share = habitShare(h, data.habitLogs, t);
+        return (
+          <button key={h.id} type="button" onClick={() => tapHabit(h, t)} aria-pressed={share >= 1} aria-label={`${h.name}${share >= 1 ? ', geschafft' : h.target ? `, ${num(habitAmount(data.habitLogs, h.id, t))} von ${num(h.target)} ${h.unit ?? ''}` : ''}`}>
+            <Ring share={share} icon={<Sym emoji={h.icon} size={23} />} size={size} />
+            <b>{h.name}</b>
+          </button>
+        );
+      })}
     </div>
   );
 }
 
-function HabitRow({ habit, onEdit }: { habit: Habit; onEdit: () => void }) {
+/** „Heute“: die Tagesziele (Lernen, Bewegung …) und alle Gewohnheiten in einer Reihe */
+export function DayRings() {
+  const day = useRingDay();
+  const icon = useRingIcon();
+  const links: Partial<Record<RingSource, string>> = { learn: '#/fokus', focus: '#/fokus', move: '#/training', tasks: '#/aufgaben' };
+  return (
+    <HabitRings
+      before={day.rings.filter((r) => links[r.source]).map((r) => (
+        <a key={r.slot} href={links[r.source]} aria-label={`${r.label}, ${r.text}`}>
+          <Ring share={r.share} icon={icon(r.source)} />
+          <b>{r.label}</b>
+        </a>
+      ))}
+    />
+  );
+}
+
+/** Übersicht: alle Gewohnheiten von heute, ausführlich mit den letzten sieben Tagen */
+export function HabitsToday({ variant = 'standard' }: { variant?: WidgetVariant }) {
+  const { data } = useStore();
+  if (data.habits.length === 0) return <Empty>Noch keine Gewohnheiten. <a className="link" href="#/gewohnheiten">Anlegen</a></Empty>;
+  if (variant === 'detail') return <ul className="habits">{data.habits.map((h) => <HabitRow key={h.id} habit={h} />)}</ul>;
+  return <HabitRings size={variant === 'kompakt' ? 52 : undefined} />;
+}
+
+/** Eine Gewohnheit mit den letzten sieben Tagen. Jeder Tag lässt sich nachtragen. */
+function HabitRow({ habit, onEdit }: { habit: Habit; onEdit?: () => void }) {
   const { data } = useStore();
   const toggle = useToggleHabit();
+  const tapHabit = useTapHabit();
   const addAmount = useAddAmount();
   const t = today();
-  const done = isHabitDone(data.habitLogs, habit, t);
   const amount = habitAmount(data.habitLogs, habit.id, t);
-  const share = habit.target ? (done ? 1 : amount / habit.target) : done ? 1 : 0;
-  const s = streak(data.habitLogs, habit, t);
+  const done = isHabitDone(data.habitLogs, habit, t);
+  const run = streak(data.habitLogs, habit, t);
+  const steps = habitSteps(habit);
+  const state = habit.target && !done ? `${num(amount)} von ${num(habit.target)} ${habit.unit ?? ''}`.trim() : run > 1 ? `${run} Tage in Folge` : done ? 'heute geschafft' : 'heute offen';
+  const head = <><strong>{habit.name}</strong><span>{state}</span></>;
   return (
-    <li className={`habit-row ${done ? 'done' : ''}`}>
-      <MiniRing share={share} color="var(--brand)" track="var(--fill)" />
-      <button type="button" className="grow habit-row-main" onClick={onEdit} title="Bearbeiten">
-        <div className="task-title">{habit.icon} {habit.name}</div>
-        <div className="meta">
-          {habit.target ? <span>{num(done ? Math.max(amount, habit.target) : amount)} von {num(habit.target)} {habit.unit}</span> : <span>{done ? 'Erledigt' : 'Noch offen'}</span>}
-          {s > 0 && <span>Serie: {s} {s === 1 ? 'Tag' : 'Tage'}</span>}
+    <li>
+      {onEdit ? <button type="button" className="habit-head" onClick={onEdit} aria-label={`${habit.name} bearbeiten, ${state}`}>{head}</button> : <div className="habit-head">{head}</div>}
+      <div className="habit-week">
+        {Array.from({ length: 7 }, (_, i) => addDays(t, i - 6)).map((d) => {
+          const share = habitShare(habit, data.habitLogs, d);
+          const name = parseDate(d).toLocaleDateString('de-DE', { weekday: 'long' });
+          return (
+            <button key={d} type="button" className={`${share >= 1 ? 'on' : ''} ${d === t ? 'now' : ''}`} style={{ ['--p' as string]: share }} onClick={() => (d === t ? tapHabit(habit, d) : toggle(habit.id, d))} aria-pressed={share >= 1} aria-label={`${habit.name}, ${d === t ? 'heute' : name}`}>
+              <i />{name.slice(0, 2)}
+            </button>
+          );
+        })}
+      </div>
+      {habit.target && (amount > 0 || steps.length > 1) && !done && (
+        <div className="habit-amount">
+          {steps.map((step) => <button key={step} type="button" onClick={() => addAmount(habit, t, step)}>+ {num(step)} {habit.unit}</button>)}
+          {amount > 0 && <button type="button" onClick={() => addAmount(habit, t, -Math.min(steps[0], amount))}>− {num(Math.min(steps[0], amount))} {habit.unit}</button>}
         </div>
-      </button>
-      {habit.target && !done && habitSteps(habit).slice(1).map((step) => (
-        <button key={step} type="button" className="pill-btn" onClick={() => addAmount(habit, t, step)}>+ {num(step)} {habit.unit}</button>
-      ))}
-      {habit.target ? (
-        <Stepper
-          label={habit.name}
-          value={`${num(amount)} ${habit.unit ?? ''}`.trim()}
-          canDown={amount > 0}
-          onStep={(dir) => {
-            const step = habitSteps(habit)[0] ?? 1;
-            addAmount(habit, t, dir === 1 ? step : -Math.min(step, amount));
-          }}
-        />
-      ) : (
-        <CheckCircle on={done} onClick={() => toggle(habit.id, t)} label={done ? `${habit.name} wieder öffnen` : `${habit.name} abhaken`} />
       )}
     </li>
   );
 }
 
-const RING_NAMES = ['Äußerer Ring', 'Mittlerer Ring', 'Innerer Ring'];
-const SOURCE_HINTS = {
-  learn: 'Fokus-Timer (Lernen)',
-  focus: 'Fokus-Timer (alle Modi)',
-  move: 'Training',
-  habits: 'alle Gewohnheiten',
-  tasks: 'heute erledigt',
-} as const;
+const RING_NAMES = ['Erster Ring', 'Zweiter Ring', 'Dritter Ring'];
 
-function RingGoalsForm() {
+/** Woraus sich die drei Ringe füllen, ihre Tagesziele und die Erinnerung am Abend */
+function RingGoalsSheet({ onClose }: { onClose: () => void }) {
   const { data, updateSettings } = useStore();
   const { show } = useToast();
   const goals: RingGoals = data.settings.rings ?? defaultRingGoals();
@@ -161,71 +171,64 @@ function RingGoalsForm() {
     }
   };
   return (
-    <div className="form-grid">
-      {slots.map((slot, i) => (
-        <div key={i} className="ring-slot full">
-          <label>
-            <span><span className="ring-dot" style={{ background: SLOT_COLORS[i] }} /> {RING_NAMES[i]}</span>
-            <select value={slot.source} onChange={(e) => setSource(i, e.target.value as RingSource)}>
-              {(['learn', 'focus', 'move', 'habits', 'tasks'] as const).map((src) => <option key={src} value={src}>{SOURCE_LABELS[src]} – {SOURCE_HINTS[src]}</option>)}
-              {data.habits.length > 0 && (
-                <optgroup label="Einzelne Gewohnheit">
-                  {data.habits.map((h) => <option key={h.id} value={`habit:${h.id}`}>{h.icon} {h.name}</option>)}
-                </optgroup>
-              )}
-              {slot.source.startsWith('habit:') && !data.habits.some((h) => `habit:${h.id}` === slot.source) && <option value={slot.source}>Gelöschte Gewohnheit</option>}
-              {i > 0 && <option value="off">Aus</option>}
-            </select>
-          </label>
-          {sourceHasGoal(slot.source) && (
+    <Sheet title="Ringe" onClose={onClose}>
+      {slots.map((slot, i) => {
+        const step = slot.source === 'tasks' ? 1 : slot.goal >= 60 ? 15 : 5;
+        return (
+          <div key={i} className="fields">
             <label>
-              Ziel pro Tag ({slot.source === 'tasks' ? 'Aufgaben' : 'Minuten'})
-              <input
-                type="number"
-                min={1}
-                step={slot.source === 'tasks' ? 1 : 5}
-                value={slot.goal}
-                onChange={(e) => setSlot(i, { ...slot, goal: Math.max(1, Number(e.target.value) || 0) })}
-              />
+              {RING_NAMES[i]}
+              <select value={slot.source} onChange={(e) => setSource(i, e.target.value as RingSource)}>
+                {(['learn', 'focus', 'move', 'habits', 'tasks'] as const).map((src) => <option key={src} value={src}>{SOURCE_LABELS[src]}</option>)}
+                {data.habits.length > 0 && (
+                  <optgroup label="Eine Gewohnheit">
+                    {data.habits.map((h) => <option key={h.id} value={`habit:${h.id}`}>{h.name}</option>)}
+                  </optgroup>
+                )}
+                {slot.source.startsWith('habit:') && !data.habits.some((h) => `habit:${h.id}` === slot.source) && <option value={slot.source}>Gelöschte Gewohnheit</option>}
+                {i > 0 && <option value="off">Aus</option>}
+              </select>
             </label>
-          )}
+            {sourceHasGoal(slot.source) && (
+              <div className="field">
+                <div><strong>Ziel am Tag</strong><span>{slot.source === 'tasks' ? 'Aufgaben' : 'Minuten'}</span></div>
+                <Stepper label={`Ziel ${RING_NAMES[i]}`} value={slot.goal} canDown={slot.goal > step} onStep={(dir) => setSlot(i, { ...slot, goal: Math.max(1, slot.goal + dir * step) })} />
+              </div>
+            )}
+          </div>
+        );
+      })}
+      <div className="field">
+        <div><strong>Abends erinnern</strong><span>wenn noch ein Ring offen ist</span></div>
+        <input type="checkbox" className="switch" checked={goals.reminder} onChange={(e) => void toggleReminder(e.target.checked)} aria-label="Abends erinnern" />
+      </div>
+      {goals.reminder && <label>Uhrzeit<input type="time" value={goals.reminderTime} onChange={(e) => e.target.value && set({ reminderTime: e.target.value })} /></label>}
+      <p className="note">Lernen und Fokuszeit kommen aus dem Fokus-Timer, Bewegung aus erledigten Trainings (ohne Dauer zählen 30 Minuten). Eine einzelne Gewohnheit nutzt ihr eigenes Tagesziel.</p>
+    </Sheet>
+  );
+}
+
+/** Auszeichnungen als Ringe: der Bogen zeigt, wie nah die nächste ist */
+function Awards() {
+  const { data } = useStore();
+  return (
+    <div className="rings">
+      {awards(data, data.settings.rings ?? defaultRingGoals(), today()).map((a) => (
+        <div key={a.id} title={a.description}>
+          <Ring share={a.earned ? 1 : Math.min(0.97, a.progress)} icon={<Sym emoji={a.icon} size={23} />} />
+          <b>{a.label}</b>
+          <small>{a.earned ? 'erreicht' : `${Math.round(a.progress * 100)} %`}</small>
         </div>
       ))}
-      <label className="check">
-        <input type="checkbox" checked={goals.reminder} onChange={(e) => toggleReminder(e.target.checked)} />
-        Abends erinnern, wenn ein Ring offen ist
-      </label>
-      <label>
-        Uhrzeit der Erinnerung
-        <input type="time" value={goals.reminderTime} disabled={!goals.reminder} onChange={(e) => e.target.value && set({ reminderTime: e.target.value })} />
-      </label>
-      <p className="muted small full">
-        Lernen und Fokuszeit kommen automatisch aus dem Fokus-Timer, Bewegung aus erledigten Trainings (ohne Dauer zählt ein Training mit 30 Minuten),
-        Aufgaben aus heute erledigten Aufgaben. Eine einzelne Gewohnheit nutzt ihr eigenes Tagesziel. Die Erinnerung kommt, solange Daywerk geöffnet ist.
-      </p>
     </div>
   );
 }
 
-function Awards() {
-  const { data } = useStore();
-  const list = awards(data, data.settings.rings ?? defaultRingGoals(), today());
-  return (
-    <div className="awards">
-      {list.map((a) => (
-        <div key={a.id} className={`award ${a.earned ? 'earned' : ''}`} title={a.description}>
-          <span className="award-medal" aria-hidden>{a.icon}</span>
-          <strong>{a.label}</strong>
-          <span className="muted small">{a.earned ? 'Erreicht' : `${Math.round(a.progress * 100)} %`}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
+const HABIT_ICONS = ['✨', '🧘', '📖', '💧', '🏃', '🥗', '😴', '📝', '🎸', '🧹', '💊', '🚭', '🏋️', '🧠', '🪥', '☀️'];
 
 /** Neue Gewohnheit anlegen oder eine bestehende bearbeiten */
 function HabitSheet({ habit, onClose }: { habit?: Habit; onClose: () => void }) {
-  const { add, update } = useStore();
+  const { data, add, update } = useStore();
   const del = useDelete();
   const [name, setName] = useState(habit?.name ?? '');
   const [icon, setIcon] = useState(habit?.icon ?? '✨');
@@ -250,56 +253,36 @@ function HabitSheet({ habit, onClose }: { habit?: Habit; onClose: () => void }) 
     onClose();
   };
 
+  const t = today();
+  const run = habit ? streak(data.habitLogs, habit, t) : 0;
+  const text = `${goal > 0 ? `${num(goal)} ${unit.trim() || 'Einheiten'}` : 'Einmal'} am Tag${habit ? `. In den letzten 30 Tagen zu ${Math.round(completionRate(data.habitLogs, habit, t))} % geschafft${run > 1 ? `, gerade ${run} Tage in Folge` : ''}` : ''}.`;
+
   return (
-    <Sheet title={habit ? 'Gewohnheit bearbeiten' : 'Neue Gewohnheit'} onClose={onClose} submitLabel={habit ? 'Sichern' : 'Hinzufügen'} submitDisabled={!name.trim()} onSubmit={save}>
-      <div className="row">
-        <label className="narrow-label">Symbol<input className="narrow" value={icon} onChange={(e) => setIcon(e.target.value)} maxLength={4} /></label>
-        <label className="grow">Gewohnheit<input autoFocus={!habit} placeholder="z. B. 10 Minuten meditieren" value={name} onChange={(e) => setName(e.target.value)} /></label>
-      </div>
-      <div className="emoji-picks" role="group" aria-label="Symbol wählen">
-        {['✨', '🧘', '📖', '💧', '🏃', '🥗', '😴', '📝', '🎸', '🧹', '💊', '🚭'].map((x) => (
-          <button key={x} type="button" className={icon === x ? 'on' : ''} onClick={() => setIcon(x)}>{x}</button>
-        ))}
-      </div>
-      <p className="muted small">Optional als Menge mit Tagesziel – dann gibt es „+“-Knöpfe (z. B. 2 l Wasser, 20 Seiten).</p>
-      <div className="modal-grid">
-        <label>Tagesziel<input inputMode="decimal" placeholder="z. B. 2" value={target} onChange={(e) => setTarget(e.target.value)} /></label>
-        <label>Einheit<input placeholder="z. B. l, Seiten" value={unit} onChange={(e) => setUnit(e.target.value)} /></label>
-      </div>
+    <Sheet title={habit ? 'Gewohnheit' : 'Neue Gewohnheit'} onClose={onClose} submitLabel={habit ? 'Sichern' : 'Hinzufügen'} submitDisabled={!name.trim()} onSubmit={save}>
+      <label className="name-field"><span>Name</span><input autoFocus={!habit} placeholder="Was willst du jeden Tag tun?" value={name} onChange={(e) => setName(e.target.value)} /></label>
+      <p className="muted">{text}</p>
+      <IconPicker value={icon} options={HABIT_ICONS} onChange={setIcon} />
+      <label>Menge am Tag<input inputMode="decimal" placeholder="ohne" value={target} onChange={(e) => setTarget(e.target.value)} /></label>
       {goal > 0 && (
-        <fieldset className="amount-list">
-          <legend>Mengen zum Hinzufügen</legend>
+        <>
+          <label>Einheit<input placeholder="z. B. Liter oder Seiten" value={unit} onChange={(e) => setUnit(e.target.value)} /></label>
           {amounts.map((a, i) => (
-            <div key={i} className="row">
-              <input
-                className="grow"
-                inputMode="decimal"
-                placeholder={i === 0 ? 'z. B. 0,2' : 'z. B. 0,5'}
-                value={a}
-                onChange={(e) => setAmount(i, e.target.value)}
-                aria-label={`Menge ${i + 1}${unit ? ` in ${unit}` : ''}`}
-              />
-              {unit && <span className="muted">{unit}</span>}
-              {amounts.length > 1 && (
-                <button type="button" className="icon" onClick={() => setAmounts((list) => list.filter((_, j) => j !== i))} aria-label={`Menge ${i + 1} entfernen`} title="Entfernen">×</button>
-              )}
-            </div>
+            <label key={i}>
+              {i === 0 ? 'Eine Portion' : 'Noch eine Portion'}
+              <input inputMode="decimal" placeholder={i === 0 ? 'passend zur Menge' : 'z. B. 0,5'} value={a} onChange={(e) => setAmount(i, e.target.value)} />
+              {i > 0 && <button type="button" className="icon" onClick={() => setAmounts((list) => list.filter((_, j) => j !== i))} aria-label="Portion entfernen"><X size={18} /></button>}
+            </label>
           ))}
-          <button type="button" className="pill-btn" onClick={() => setAmounts((list) => [...list, ''])}>+ Weitere Menge</button>
-          <span className="muted small">Für jede Menge gibt es einen eigenen Knopf. Leer lassen für einen passenden Schritt.</span>
-        </fieldset>
+          <button type="button" className="row-button ruled" onClick={() => setAmounts((list) => [...list, ''])}>Weitere Portion</button>
+        </>
       )}
-      {habit && (
-        <button type="button" className="danger" onClick={() => { del('habits', habit.id, `„${habit.name}“ mit Verlauf`); onClose(); }}>
-          Gewohnheit löschen
-        </button>
-      )}
+      {habit && <button type="button" className="row-button ruled danger" onClick={() => { del('habits', habit.id, `„${habit.name}“ mit Verlauf`); onClose(); }}>Gewohnheit löschen</button>}
     </Sheet>
   );
 }
 
 /** Schritte und Schlaf aus Apple Health, die letzten sieben Tage */
-function HealthStrip() {
+function HealthDays() {
   const { data } = useStore();
   const t = today();
   const days = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6));
@@ -307,90 +290,44 @@ function HealthStrip() {
   const max = Math.max(1, ...values.map((v) => v?.steps ?? 0));
   const now = values[6];
   return (
-    <section className="panel health-strip" aria-label="Apple Health">
-      <div className="health-now">
-        <span><b>{stepsLabel(now?.steps ?? 0)}</b> Schritte heute</span>
-        {now?.sleepMinutes ? <span><b>{Math.floor(now.sleepMinutes / 60)} Std. {now.sleepMinutes % 60} Min.</b> geschlafen</span> : null}
-      </div>
-      <div className="health-bars" aria-hidden>
-        {values.map((v, i) => (
-          <span key={days[i]} title={`${days[i]}: ${stepsLabel(v?.steps ?? 0)} Schritte`}>
-            <i style={{ height: `${((v?.steps ?? 0) / max) * 100}%` }} />
-          </span>
-        ))}
-      </div>
-    </section>
+    <Panel title={`${stepsLabel(now?.steps ?? 0)} Schritte`}>
+      {now?.sleepMinutes ? <p className="muted">{Math.floor(now.sleepMinutes / 60)}:{String(now.sleepMinutes % 60).padStart(2, '0')} Stunden geschlafen</p> : null}
+      <Bars
+        label={`Schritte der letzten ${days.length} Tage`} max={max}
+        bars={values.map((v, i) => ({ key: days[i], value: v?.steps ?? 0, now: days[i] === t, text: parseDate(days[i]).toLocaleDateString('de-DE', { weekday: 'short' }).slice(0, 2) }))}
+      />
+    </Panel>
   );
 }
 
 export function Habits() {
   const { data } = useStore();
-  const del = useDelete();
-  const toggle = useToggleHabit();
+  const day = useRingDay();
   const [adding, setAdding] = useState(false);
+  const [rings, setRings] = useState(false);
   const [editingId, setEditingId] = useState<ID | null>(null);
   const editing = data.habits.find((h) => h.id === editingId);
   const t = today();
-  const week = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6));
+  const open = data.habits.filter((h) => !isHabitDone(data.habitLogs, h, t));
 
   return (
     <>
-      <PageHeader title="Gewohnheiten" subtitle="Schließ jeden Tag deine Ringe" actions={<AddButton label="Neue Gewohnheit" onClick={() => setAdding(true)} />} />
-      <RingsCard />
-      {data.settings.health?.enabled && <HealthStrip />}
+      <PageHeader
+        title="Gewohnheiten"
+        headline={habitsLine(data.habits.length - open.length, data.habits.length, open[0]?.name)}
+        actions={<AddButton label="Neue Gewohnheit" onClick={() => setAdding(true)} />}
+      />
+      {data.habits.length > 0 && <ul className="habits">{data.habits.map((h) => <HabitRow key={h.id} habit={h} onEdit={() => setEditingId(h.id)} />)}</ul>}
+      <Panel title="Ringe" actions={<More onClick={() => setRings(true)}>{day.closed ? 'alle geschlossen' : 'Ziele'}</More>}>
+        <RingsRow day={day} />
+        <WeekStrip />
+      </Panel>
       <HabitGarden />
-      {data.settings.health?.enabled && <StepsFun />}
-      <div className="grid-2">
-        <Panel title="Heute">
-          {data.habits.length === 0 ? <Empty>Noch keine Gewohnheiten.</Empty> : (
-            <ul className="list habit-rows">{data.habits.map((h) => <HabitRow key={h.id} habit={h} onEdit={() => setEditingId(h.id)} />)}</ul>
-          )}
-        </Panel>
-        <Panel title="Auszeichnungen"><Awards /></Panel>
-      </div>
+      {data.settings.health?.enabled && <><HealthDays /><StepsFun /></>}
+      <Panel title="Auszeichnungen"><Awards /></Panel>
       {adding && <HabitSheet onClose={() => setAdding(false)} />}
       {editing && <HabitSheet habit={editing} onClose={() => setEditingId(null)} />}
-      <Panel title="Letzte 7 Tage">
-        {data.habits.length === 0 ? <Empty>Noch keine Gewohnheiten.</Empty> : (
-          <div className="table-wrap">
-            <table className="habit-table">
-              <thead>
-                <tr>
-                  <th />
-                  {week.map((d) => (
-                    <th key={d} className={d === t ? 'today' : ''}>
-                      {parseDate(d).toLocaleDateString('de-DE', { weekday: 'short' })}
-                      <br />
-                      <span className="muted small">{Number(d.slice(8))}.</span>
-                    </th>
-                  ))}
-                  <th>Serie</th>
-                  <th>30 Tage</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody>
-                {data.habits.map((h) => (
-                  <tr key={h.id}>
-                    <td className="habit-name">{h.icon} {h.name}{h.target ? <span className="muted small"> · {num(h.target)} {h.unit}</span> : null}</td>
-                    {week.map((d) => (
-                      <td key={d}>
-                        <input type="checkbox" checked={isHabitDone(data.habitLogs, h, d)} onChange={() => toggle(h.id, d)} aria-label={`${h.name} am ${d}`} />
-                      </td>
-                    ))}
-                    <td className="streak"><Sym emoji="🔥" size={13} /> {streak(data.habitLogs, h, t)}</td>
-                    <td>{Math.round(completionRate(data.habitLogs, h, t))} %</td>
-                    <td>
-                      <button className="icon" onClick={() => del('habits', h.id, `„${h.name}“ mit Verlauf`)} aria-label="Löschen" title="Löschen">×</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
-      <Panel title="⭕ Ringe einstellen"><RingGoalsForm /></Panel>
+      {rings && <RingGoalsSheet onClose={() => setRings(false)} />}
     </>
   );
 }

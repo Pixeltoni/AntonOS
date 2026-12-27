@@ -82,7 +82,7 @@ export function Courses() {
                 <strong>{c.name}</strong>
                 <span className="muted">{[c.code, c.semester].filter(Boolean).join(' · ')}</span>
                 <span className="muted small">{c.lecturer}{c.room && ` · ${c.room}`}</span>
-                <Progress value={tasks.length ? (done / tasks.length) * 100 : 0} color={c.color} />
+                <Progress value={tasks.length ? (done / tasks.length) * 100 : 0} />
                 <span className="row between small">
                   <span>{done}/{tasks.length} Aufgaben</span>
                   <span>Note {formatGrade(grade, 1)}</span>

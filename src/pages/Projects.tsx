@@ -59,7 +59,7 @@ export function ProjectCard({ project }: { project: Project }) {
   const t = today();
   return (
     <a className="gallery-card" href={`#/projekte/${project.id}`}>
-      <Cover src={project.cover} seed={project.id} emoji="🚀" />
+      <Cover src={project.cover} emoji="🚀" />
       <div className="gallery-body">
         <strong>{project.title}</strong>
         <div className="meta">
@@ -118,7 +118,7 @@ export function ProjectDetail({ id }: { id: ID }) {
 
   return (
     <>
-      <Cover src={project.cover} seed={project.id} emoji="🚀" className="banner" />
+      <Cover src={project.cover} emoji="🚀" className="banner" />
       <PageHeader
         title={project.title}
         subtitle={[project.area, project.status, project.due && `bis ${formatDate(project.due)}`].filter(Boolean).join(' · ')}

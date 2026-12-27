@@ -206,6 +206,14 @@ export function areaBadges(data: Data, t: DateStr): Record<string, AreaBadge> {
   return badges;
 }
 
+/** Stand einer Gruppe auf „Bereiche“: zuerst, was ansteht, sonst der erste Stand einer ihrer Seiten */
+export function groupHint(paths: string[], hints: Record<string, string>, badges: Record<string, AreaBadge>): string {
+  const urgent = paths.find((p) => badges[p]);
+  if (urgent) return `${badges[urgent].count} ${badges[urgent].text}`;
+  const first = paths.find((p) => hints[p]);
+  return first ? hints[first] : '';
+}
+
 /** Ein Eintrag in „Jetzt dran“ oben auf „Bereiche“ */
 export interface NowItem {
   path: string;
@@ -325,7 +333,7 @@ export function storyWeek(t: DateStr): { day: DateStr; until: DateStr; current: 
 }
 
 export type DayPhase = 'morgen' | 'tag' | 'abend';
-export type TodaySection = 'abschluss' | 'routine' | 'wecker' | 'termin' | 'kacheln' | 'aufgaben' | 'woche' | 'ringe' | 'ziele' | 'essen' | 'demnaechst';
+export type TodaySection = 'abschluss' | 'aufgaben' | 'gewohnheiten' | 'routine' | 'essen' | 'woche' | 'ziele';
 
 /**
  * Tageszeit für die Heute-Seite: morgens bis 11 Uhr, abends ab 18 Uhr
@@ -341,16 +349,11 @@ export function dayPhase(now: Date, dayCloseTime = '21:30'): DayPhase {
   return 'tag';
 }
 
-/** Reihenfolge der Abschnitte auf „Heute“ – morgens der Plan (mit der Morgenroutine gleich darunter), abends der Abschluss oben */
+/** Reihenfolge der Abschnitte unter dem Tagesbogen: morgens zuerst die Routine, abends der Tagesabschluss */
 export function todaySections(phase: DayPhase): TodaySection[] {
-  if (phase === 'morgen') return ['termin', 'routine', 'kacheln', 'aufgaben', 'woche', 'ringe', 'ziele', 'essen', 'demnaechst'];
-  if (phase === 'abend') return ['abschluss', 'routine', 'wecker', 'woche', 'ringe', 'ziele', 'aufgaben', 'termin', 'demnaechst'];
-  return ['termin', 'kacheln', 'aufgaben', 'routine', 'woche', 'ringe', 'ziele', 'essen', 'demnaechst'];
-}
-
-/** Was unter dem Zeitstrahl steht: nur, was keinen Platz auf der Linie hat */
-export function timelineSections(phase: DayPhase): TodaySection[] {
-  return phase === 'abend' ? ['abschluss', 'routine', 'wecker'] : ['routine'];
+  if (phase === 'morgen') return ['routine', 'aufgaben', 'gewohnheiten', 'essen', 'woche', 'ziele'];
+  if (phase === 'abend') return ['abschluss', 'routine', 'gewohnheiten', 'aufgaben', 'woche', 'ziele'];
+  return ['aufgaben', 'gewohnheiten', 'routine', 'essen', 'woche', 'ziele'];
 }
 
 /** „5 von 9 erledigt“: Aufgaben und Gewohnheiten von heute zusammen */

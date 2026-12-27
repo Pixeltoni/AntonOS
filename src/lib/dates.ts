@@ -35,6 +35,9 @@ export function relativeLabel(s: DateStr, ref: DateStr = today()): string {
   return `in ${diff} Tagen`;
 }
 
+/** „Donnerstag, 14. Januar“ */
+export const longDate = (s: DateStr): string => parseDate(s).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+
 export function formatDate(s: DateStr): string {
   return parseDate(s).toLocaleDateString('de-DE', {
     weekday: 'short',

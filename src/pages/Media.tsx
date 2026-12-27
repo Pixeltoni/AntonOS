@@ -14,7 +14,7 @@ export function MediaCard({ item, compact = false }: { item: MediaItem; compact?
   const { update, remove } = useStore();
   return (
     <article className="gallery-card">
-      <Cover src={item.cover} seed={item.id} emoji={EMOJI[item.kind]} className="poster" />
+      <Cover src={item.cover} emoji={EMOJI[item.kind]} className="poster" />
       <div className="gallery-body">
         <strong>{item.title}</strong>
         <div className="meta">

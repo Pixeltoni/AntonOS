@@ -28,7 +28,7 @@ export function VisionBoard({ variant = 'standard' }: { variant?: WidgetVariant 
     <div className={`vision ${variant}`}>
       {goals.map((g) => (
         <a key={g.id} href="#/ziele" className="vision-tile" title={g.why || g.title}>
-          <Cover src={g.image} seed={g.id} emoji={AREAS.find((a) => a.area === g.area)?.icon} />
+          <Cover src={g.image} emoji={AREAS.find((a) => a.area === g.area)?.icon} />
           <span>
             {g.title}
             {variant === 'detail' && g.why && <small>{g.why}</small>}
@@ -95,7 +95,7 @@ export function Goals() {
                 const progress = goalProgress(g, data, t);
                 return (
                 <article key={g.id} className={`goal ${progress >= 100 ? 'done' : ''}`}>
-                  {g.image && <Cover src={g.image} seed={g.id} />}
+                  {g.image && <Cover src={g.image} />}
                   <div className="row between">
                     <strong>{g.title}</strong>
                     <button className="icon" onClick={() => del('goals', g.id, `Ziel „${g.title}“`)} aria-label="Löschen" title="Löschen">×</button>

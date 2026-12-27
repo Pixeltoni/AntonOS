@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Beer, Car, Coffee, Fish, Music, Piano, Pizza, Popcorn, Refrigerator, Sandwich, TramFront, type LucideIcon } from 'lucide-react';
 import { useStore } from '../store';
 import { addDays, parseDate, today } from '../lib/dates';
@@ -9,7 +9,7 @@ import {
   pigLine, plantStage, REPS_PER_FLOOR, SHEEP_PER_HOUR, sheepLine, sleeperMood, snoozeBank, snoozeLine, timesLabel, towerLine, walked, walkLine,
   WALK_HOURS, weekLoad, weekVerdict, WEIGHT_PLURAL, WEIGHTS, BLOCK_M, type PigMood, type PlantStage, type SleeperMood,
 } from '../lib/fun';
-import { CountUp, Panel } from './ui';
+import { CountUp, Panel, Progress } from './ui';
 import { useFocus } from './focus';
 import { useCalendarEntries } from './calendar';
 
@@ -28,28 +28,18 @@ function Seg<T extends string>({ value, options, onChange, label }: { value: T; 
 
 /* ---------- 1 Training: Was du gestemmt hast ---------- */
 
-function Elephant() {
-  return (
-    <svg viewBox="0 0 64 52" width="54" height="44" aria-hidden="true">
-      <g fill="currentColor">
-        <ellipse cx="28" cy="26" rx="20" ry="14" />
-        <circle cx="47" cy="19" r="10" />
-        <path d="M53 23 q8 5 3 18 q-1 3 -3 1 q2 -9 -3 -14z" />
-        <rect x="12" y="32" width="7" height="15" rx="3" /><rect x="22" y="34" width="7" height="13" rx="3" />
-        <rect x="31" y="34" width="7" height="13" rx="3" /><rect x="39" y="30" width="7" height="17" rx="3" />
-      </g>
-      <ellipse cx="41" cy="18" rx="5" ry="7" fill="currentColor" opacity="0.7" />
-      <circle cx="49" cy="17" r="1.4" fill="var(--hero-dark)" />
-    </svg>
-  );
-}
-
 const WEIGHT_ICONS: Record<string, LucideIcon> = { kuehlschrank: Refrigerator, fluegel: Piano, auto: Car, tram: TramFront, wal: Fish };
 
 function WeightIcon({ k }: { k: string }) {
-  if (k === 'elefant') return <Elephant />;
-  const Icon = WEIGHT_ICONS[k] ?? Refrigerator;
-  return <Icon size={40} strokeWidth={1.6} />;
+  const Icon = WEIGHT_ICONS[k];
+  if (Icon) return <Icon size={44} strokeWidth={1.4} />;
+  // Elefant
+  return (
+    <svg viewBox="0 0 64 56" width="50" height="44" className="sketch thin">
+      <path d="M8 48V28c0-10 8-17 19-17h8c3-5 8-8 13-7 6 1 9 6 9 12v14c0 6-3 11-6 14M46 30v18h-7v-9c-6 2-14 2-20 0v9H8M42 12c-4 2-6 7-5 11 1 3 4 5 8 4" />
+      <circle className="dot" cx="51" cy="18" r="2.4" />
+    </svg>
+  );
 }
 
 export function LiftFun() {
@@ -61,86 +51,47 @@ export function LiftFun() {
   if (!data.workouts.some((w) => w.exercises?.length)) return null;
   const m = measure(l.kg, WEIGHTS);
   const shown = m.passed ? Math.min(5, Math.max(1, Math.floor(m.times))) : 0;
-  const when = range === 'woche' ? 'in den letzten 7 Tagen' : range === 'monat' ? 'diesen Monat' : 'insgesamt';
   return (
-    <section className="fun-hero rise-in" aria-label="Was du gestemmt hast">
-      <div className="fun-hero-head">
-        <span className="fun-hero-label">Was du gestemmt hast</span>
-        <Seg value={range} onChange={setRange} label="Zeitraum" options={[['woche', 'Woche'], ['monat', 'Monat'], ['gesamt', 'Gesamt']]} />
+    <Panel title="Gestemmt">
+      <Seg value={range} onChange={setRange} label="Zeitraum" options={[['woche', 'Woche'], ['monat', 'Monat'], ['gesamt', 'Gesamt']]} />
+      <div className="lifted" aria-hidden="true">
+        {m.passed ? Array.from({ length: shown }, (_, i) => <span key={`${range}-${i}`} className="rise-in" style={{ ['--delay' as string]: `${i * 60}ms` }}><WeightIcon k={m.passed!.key} /></span>) : <span className="muted"><WeightIcon k={WEIGHTS[0].key} /></span>}
+        {m.passed && m.times > 5 && <b>× {timesLabel(m.times)}</b>}
       </div>
-      <div className="lift-row">
-        <div className="lift-things" aria-hidden="true">
-          {m.passed ? Array.from({ length: shown }, (_, i) => (
-            <span key={`${range}-${i}`} className="lift-thing" style={{ ['--i' as string]: i }}><WeightIcon k={m.passed!.key} /></span>
-          )) : <span className="lift-thing ghost"><WeightIcon k={WEIGHTS[0].key} /></span>}
-          {m.passed && m.times > 5 && <em>×{timesLabel(m.times)}</em>}
-        </div>
-        <div className="lift-text">
-          <strong><CountUp value={l.kg} format={kg} /></strong>
-          <span>
-            {when} bewegt
-            {m.passed && <> – das sind <b>{m.times >= 2 ? `${timesLabel(m.times)} ${WEIGHT_PLURAL[m.passed.key]}` : `mehr als ein ${m.passed.label}`}</b></>}.
-            {' '}{liftLine(m)}
-          </span>
-        </div>
-      </div>
+      <p className="lead">
+        <CountUp value={l.kg} format={kg} />.{' '}
+        <span>{m.passed ? `Das sind ${m.times >= 2 ? `${timesLabel(m.times)} ${WEIGHT_PLURAL[m.passed.key]}` : `mehr als ein ${m.passed.label}`}. ` : ''}{liftLine(m)}</span>
+      </p>
       {m.next && (
         <>
-          <div className="fun-progress"><span style={{ width: `${Math.max(3, m.share * 100)}%` }} /></div>
-          <small className="fun-progress-label">Nächstes Ziel: {m.next.label} ({kg(m.next.value)})</small>
+          <Progress value={Math.max(3, m.share * 100)} />
+          <p className="note">Nächstes Ziel: {m.next.label}, {kg(m.next.value)}</p>
         </>
       )}
-      {l.bodyReps > 0 && (
-        <p className="fun-hero-note">Dazu {num(l.bodyReps, 0)} Wiederholungen ohne Gewicht – das sind etwa {num(Math.max(1, Math.round(l.bodyReps / REPS_PER_FLOOR)), 0)} Stockwerke Treppe.</p>
-      )}
-    </section>
+      {l.bodyReps > 0 && <p className="note">Dazu {num(l.bodyReps, 0)} Wiederholungen ohne Gewicht, das sind etwa {num(Math.max(1, Math.round(l.bodyReps / REPS_PER_FLOOR)), 0)} Stockwerke Treppe.</p>}
+    </Panel>
   );
 }
 
 /* ---------- 2 Gewohnheiten: Garten ---------- */
 
+/** Alle Pflanzen sind Linien auf einem gemeinsamen Boden. Der Punkt ist die Blüte, heute gegossen fällt er als Tropfen. */
+const PLANTS: Record<PlantStage, ReactNode> = {
+  samen: <path d="M26 108q4-5 8 0" />,
+  keim: <path d="M30 108V88M30 94c-8 0-12-5-12-12 8 0 12 4 12 12M30 90c0-7 4-11 11-11 0 7-4 11-11 11" />,
+  busch: <path d="M30 108V66M30 92c-9 0-14-5-14-13 9 0 14 5 14 13M30 82c0-9 5-14 14-14 0 9-5 14-14 14M30 72c-7 0-11-5-11-12 7 0 11 5 11 12M30 66c0-7 3-11 9-12 1 7-3 12-9 12" />,
+  blume: <><path d="M30 108V42M30 88c-10 0-16-5-17-13 10 0 16 5 17 13M30 72c0-8 6-13 16-13-1 8-6 13-16 13" /><path d="M30 19c5-8 14-4 12 4 8-1 10 9 2 12 5 6-3 13-9 8-2 8-12 8-13 0-7 4-13-4-8-9-8-3-5-13 3-11-1-8 9-11 13-4z" /></>,
+  baum: <path d="M30 108V58M30 80l-10-10M30 70l9-9M30 58c-13 3-23-5-21-16 1-7 6-11 11-11 0-9 6-15 13-15 8 0 13 6 13 13 6 1 10 6 9 13-1 11-12 19-25 16z" />,
+  welk: <path d="M30 108V80c0-9-6-13-13-10M17 70c-5 0-8 4-8 9 5 1 9-3 8-9" />,
+};
+const BLOOM: Partial<Record<PlantStage, [number, number]>> = { samen: [30, 101], blume: [29, 31], baum: [38, 36], busch: [39, 50] };
+
 function Plant({ stage, watered }: { stage: PlantStage; watered: boolean }) {
+  const bloom = BLOOM[stage];
   return (
-    <svg viewBox="0 0 60 110" className={`plant plant-${stage}`} aria-hidden="true">
-      {watered && <path className="plant-drop" d="M44 8 q5 7 0 11 q-5 -4 0 -11z" />}
-      {stage === 'samen' && <ellipse cx="30" cy="104" rx="5" ry="3.5" fill="#9c7a4e" />}
-      {stage === 'keim' && (
-        <g className="plant-sway">
-          <path d="M30 108 V86" stroke="var(--brand)" strokeWidth="3" />
-          <path d="M30 90 q-12 -2 -14 -12 q12 0 14 10z M30 86 q12 -4 12 -14 q-10 2 -12 12z" fill="#5ED486" />
-        </g>
-      )}
-      {stage === 'busch' && (
-        <g className="plant-sway">
-          <path d="M30 108 V62" stroke="var(--brand)" strokeWidth="3.5" />
-          <circle cx="22" cy="66" r="13" fill="#3CC56B" /><circle cx="38" cy="60" r="14" fill="var(--brand)" /><circle cx="30" cy="50" r="11" fill="#5ED486" />
-          <circle cx="24" cy="62" r="2.6" fill="#FF6B6B" /><circle cx="40" cy="54" r="2.6" fill="#FF6B6B" />
-        </g>
-      )}
-      {stage === 'blume' && (
-        <g className="plant-sway">
-          <path d="M30 108 V28" stroke="var(--brand)" strokeWidth="3.5" />
-          <path d="M30 80 q-18 -5 -21 -18 q16 0 21 13z M30 62 q18 -5 21 -18 q-16 0 -21 13z" fill="var(--brand)" />
-          <g transform="translate(30 24)">
-            {[0, 45, 90, 135].map((a) => <ellipse key={a} rx="5" ry="13" fill="#FFC93C" transform={`rotate(${a})`} />)}
-            <circle r="7" fill="#7A4A1F" />
-          </g>
-        </g>
-      )}
-      {stage === 'baum' && (
-        <g className="plant-sway">
-          <path d="M30 108 V58 M30 74 l-10 -10 M30 68 l9 -9" stroke="#8B5E34" strokeWidth="5" strokeLinecap="round" />
-          <circle cx="18" cy="44" r="16" fill="#2BA350" /><circle cx="42" cy="42" r="16" fill="var(--brand)" /><circle cx="30" cy="26" r="18" fill="#5ED486" />
-          <circle cx="20" cy="40" r="2.6" fill="#FF6B6B" /><circle cx="38" cy="30" r="2.6" fill="#FF6B6B" /><circle cx="44" cy="46" r="2.6" fill="#FF6B6B" />
-        </g>
-      )}
-      {stage === 'welk' && (
-        <g>
-          <path d="M30 108 V76 q0 -12 -12 -10" stroke="#A89B7E" strokeWidth="3" fill="none" />
-          <ellipse cx="15" cy="70" rx="6" ry="3.5" fill="#C2A878" transform="rotate(30 15 70)" />
-          <ellipse cx="22" cy="104" rx="7" ry="2.5" fill="#C2A878" />
-        </g>
-      )}
+    <svg viewBox="0 0 60 109" className={`sketch plant ${stage}`} aria-hidden="true">
+      <g>{PLANTS[stage]}{bloom && <circle className="dot" cx={bloom[0]} cy={bloom[1]} r={stage === 'samen' ? 3.4 : 4.6} />}</g>
+      {watered && <circle className="dot drop" cx="48" cy="8" r="3.2" />}
     </svg>
   );
 }
@@ -157,16 +108,16 @@ export function HabitGarden() {
   });
   return (
     <Panel title="Dein Garten">
-      <div className="garden" style={{ ['--n' as string]: plants.length }}>
-        {plants.map((p, i) => (
-          <div key={p.habit.id} className="garden-bed rise-in" style={{ ['--delay' as string]: `${i * 60}ms` }} title={`${p.habit.name}: ${p.streak} ${p.streak === 1 ? 'Tag' : 'Tage'} in Folge`}>
+      <div className="garden">
+        {plants.map((p) => (
+          <div key={p.habit.id}>
             <Plant key={`${p.habit.id}-${p.doneToday}`} stage={p.stage} watered={p.doneToday} />
-            <span className="garden-soil"><b>{p.streak}</b> {p.streak === 1 ? 'Tag' : 'Tage'}</span>
-            <small>{p.habit.name}</small>
+            <b>{p.habit.name}</b>
+            <small>{p.streak} {p.streak === 1 ? 'Tag' : 'Tage'}</small>
           </div>
         ))}
       </div>
-      <p className="fun-line">{gardenLine(plants.map((p) => ({ name: p.habit.name, stage: p.stage })))}</p>
+      <p className="note">{gardenLine(plants.map((p) => ({ name: p.habit.name, stage: p.stage })))}</p>
     </Panel>
   );
 }
@@ -174,26 +125,19 @@ export function HabitGarden() {
 /* ---------- 3 Finanzen: Sparschwein und Döner-Kurs ---------- */
 
 const THING_ICONS: Record<string, LucideIcon> = { doener: Sandwich, pizza: Pizza, kino: Popcorn, kaffee: Coffee, musik: Music, bier: Beer };
-const PIG_SCALE: Record<PigMood, number> = { leer: 0.82, traurig: 0.9, ok: 1, dick: 1.14 };
+const PIG_SCALE: Record<PigMood, number> = { leer: 0.84, traurig: 0.92, ok: 1, dick: 1.12 };
 
+/** Das Sparschwein aus einer Linie, die Münze ist der Punkt */
 function Pig({ mood, coinKey }: { mood: PigMood; coinKey: number }) {
   const sad = mood === 'leer' || mood === 'traurig';
   return (
-    <svg viewBox="0 0 140 130" className="pig" aria-hidden="true">
-      <g key={coinKey} className="pig-coin">
-        <circle cx="78" cy="14" r="9" fill="#FFC93C" stroke="#E0A800" strokeWidth="2" />
-        <text x="78" y="18" textAnchor="middle" fontSize="10" fontWeight="800" fill="#9A7400">€</text>
-      </g>
-      <g className="pig-body" style={{ transform: `scaleX(${PIG_SCALE[mood]})` }}>
-        <ellipse cx="70" cy="78" rx="50" ry="36" fill="#FFB3C1" />
-        <circle cx="116" cy="72" r="13" fill="#FF9BAE" /><circle cx="112" cy="70" r="2.2" fill="#B05068" /><circle cx="120" cy="70" r="2.2" fill="#B05068" />
-        <path d="M42 48 l8 -16 l10 14z M78 44 l8 -14 l8 14z" fill="#FF9BAE" />
-        <circle cx="96" cy="62" r="3" fill="#222" />
-        {sad && <path d="M90 52 l10 4" stroke="#222" strokeWidth="2" strokeLinecap="round" />}
-        <path d={sad ? 'M98 92 q6 -5 12 0' : 'M98 88 q6 5 12 0'} stroke="#B05068" strokeWidth="2.4" fill="none" strokeLinecap="round" />
-        <rect x="62" y="42" width="22" height="4" rx="2" fill="#B05068" />
-        <rect x="36" y="104" width="12" height="16" rx="4" fill="#FF9BAE" /><rect x="88" y="104" width="12" height="16" rx="4" fill="#FF9BAE" />
-        <path d="M21 74 q-12 -4 -8 -14 q6 6 0 10" stroke="#FF9BAE" strokeWidth="3" fill="none" />
+    <svg viewBox="0 0 150 116" className="sketch pig" aria-hidden="true">
+      <circle key={coinKey} className="dot coin" cx="72" cy="10" r="7" />
+      <g style={{ transform: `scaleX(${PIG_SCALE[mood]})`, transformOrigin: '75px 60px' }}>
+        <path d="M34 94v14h12V98c14 4 34 4 48 0v10h12V92c5-4 9-9 11-15h12V58h-9c-2-6-5-11-10-15l3-14c-9 0-15 4-19 8-7-2-14-3-21-3-28 0-48 14-48 34 0 11 4 19 9 26z" />
+        <path d="M60 44c8-2 16-2 24 0M25 66c-8 1-12-3-11-9 1-5 7-5 8-1" />
+        <path d={sad ? 'M92 78c4-4 9-4 13 0' : 'M92 74c4 4 9 4 13 0'} />
+        <circle className="ink" cx="97" cy="58" r="2.6" />
       </g>
     </svg>
   );
@@ -206,28 +150,18 @@ export function PigFun({ month }: { month: string }) {
   const things = m.top ? insteadOf(m.top.amount) : [];
   return (
     <Panel title="Sparschwein">
-      <div className="pig-row">
-        <Pig mood={m.mood} coinKey={incomes} />
-        <div className="fun-text">
-          <strong className={m.net < 0 ? 'fun-bad' : ''}>
-            <CountUp value={m.net} format={(v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${formatMoney(Math.abs(v))}`} />
-          </strong>
-          <span>{m.net >= 0 ? 'diesen Monat übrig.' : 'diesen Monat im Minus.'} {pigLine(m)}</span>
-        </div>
-      </div>
+      <Pig mood={m.mood} coinKey={incomes} />
+      <p className="lead">
+        <CountUp value={m.net} format={(v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${formatMoney(Math.abs(v))}`} />.{' '}
+        <span>{m.net >= 0 ? 'Diesen Monat übrig.' : 'Diesen Monat im Minus.'} {pigLine(m)}</span>
+      </p>
       {m.top && things.length > 0 && (
         <>
-          <p className="fun-sub"><b>{m.top.category}: {formatMoney(m.top.amount)}</b> – stattdessen hättest du …</p>
-          <div className="money-fun">
-            {things.slice(0, 6).map(({ thing, count }, i) => {
+          <p className="note">{m.top.category} hat {formatMoney(m.top.amount)} gekostet. Dafür gäbe es auch:</p>
+          <div className="rings">
+            {things.slice(0, 6).map(({ thing, count }) => {
               const Icon = THING_ICONS[thing.key];
-              return (
-                <div key={`${month}-${thing.key}`} className="money-thing rise-in" style={{ ['--delay' as string]: `${i * 50}ms` }}>
-                  <span className="money-icon"><Icon size={20} strokeWidth={2} /></span>
-                  <strong><CountUp value={count} /></strong>
-                  <span>{thing.label}</span>
-                </div>
-              );
+              return <div key={`${month}-${thing.key}`}><Icon size={30} strokeWidth={1.5} aria-hidden="true" /><b><CountUp value={count} /> {thing.label}</b></div>;
             })}
           </div>
         </>
@@ -256,62 +190,38 @@ export function FocusCandle() {
   const height = 64 * (1 - burn * 0.85);
   const top = 128 - height;
   return (
-    <section className="fun-hero candle-card" aria-label="Fokus-Kerze">
-      <svg viewBox="0 0 90 150" className="candle" aria-hidden="true">
-        <defs>
-          <radialGradient id="candle-glow"><stop offset="0" stopColor="#FFC93C" stopOpacity="0.5" /><stop offset="1" stopColor="#FFC93C" stopOpacity="0" /></radialGradient>
-        </defs>
-        {lit && <circle cx="45" cy={top - 16} r="40" fill="url(#candle-glow)" />}
-        {burning && (
-          <g className={`candle-flame${lit ? '' : ' paused'}`} style={{ transformOrigin: `45px ${top - 4}px` }}>
-            <path d={`M45 ${top - 34} q12 16 0 30 q-12 -14 0 -30z`} fill="#FFB020" />
-            <path d={`M45 ${top - 22} q5 8 0 16 q-5 -8 0 -16z`} fill="#FFF3C4" />
-          </g>
-        )}
-        {puff > 0 && !burning && (
-          <g key={puff} className="candle-puff"><circle cx="45" cy={top - 14} r="6" /><circle cx="50" cy={top - 26} r="8" /><circle cx="43" cy={top - 40} r="10" /></g>
-        )}
-        <line x1="45" y1={top - 6} x2="45" y2={top} stroke="#555" strokeWidth="2" />
-        <rect x="28" y={top} width="34" height={height} rx="5" fill="#F4EFE4" />
-        <path d={`M28 ${top + 6} q8 6 12 0 q4 10 8 0`} fill="#E9E1CF" />
-        <rect x="18" y="126" width="54" height="8" rx="4" fill="#5A5F5C" />
+    <Panel title={burning ? (lit ? 'Die Kerze brennt' : 'Pause') : 'Heute fokussiert'}>
+      <svg viewBox="0 0 120 146" className="sketch candle" aria-hidden="true">
+        {burning && <path className={`dot flame ${lit ? '' : 'paused'}`} style={{ transformOrigin: `60px ${top - 6}px` }} d={`M60 ${top - 32}c10 12 10 24 0 26-10-2-10-14 0-26z`} />}
+        {puff > 0 && !burning && <g key={puff} className="puff"><circle cx="60" cy={top - 12} r="4" /><circle cx="64" cy={top - 25} r="6" /><circle cx="57" cy={top - 41} r="8" /></g>}
+        <path d={`M60 ${top - 5}v5M44 128V${top + 5}q0-5 5-5h22q5 0 5 5V128M44 ${top + 9}q6 7 11 0 5 9 9 0`} />
+        <path d="M30 128h60M36 128q2 10 12 10h24q10 0 12-10" />
       </svg>
-      <div className="fun-text">
-        <span className="fun-hero-label">{burning ? (lit ? 'Kerze brennt' : 'Pause – Kerze flackert') : 'Heute fokussiert'}</span>
-        <strong><CountUp value={minutes} format={(v) => (v >= 60 ? `${Math.floor(v / 60)} h ${String(Math.round(v % 60)).padStart(2, '0')} min` : `${Math.round(v)} min`)} /></strong>
+      <p className="lead">
+        <CountUp value={minutes} format={(v) => (v >= 60 ? `${Math.floor(v / 60)}:${String(Math.round(v % 60)).padStart(2, '0')} Stunden` : `${Math.round(v)} Minuten`)} />.{' '}
         <span>{filmLine(minutes)}</span>
-        {burning && <small className="fun-hero-note">Diese Kerze brennt noch {Math.ceil(left / 60_000)} min.</small>}
-        {!burning && <small className="fun-hero-note">Starte den Timer, dann zündet die Kerze. Abbrechen bläst sie aus.</small>}
-      </div>
-    </section>
+      </p>
+      <p className="note">{burning ? `Diese Kerze brennt noch ${Math.ceil(left / 60_000)} Minuten.` : 'Starte den Timer, dann brennt die Kerze. Abbrechen bläst sie aus.'}</p>
+    </Panel>
   );
 }
 
 /* ---------- 5 Wecker: Schlummer-Konto ---------- */
 
+/** Wer lange schlummert, sinkt tiefer in die Decke */
 function Sleeper({ mood }: { mood: SleeperMood }) {
-  const deep = mood === 'tief';
   const awake = mood === 'wach';
+  const y = awake ? -9 : mood === 'tief' ? 7 : 0;
   return (
-    <div className={`sleeper sleeper-${mood}`} aria-hidden="true">
-      <svg viewBox="0 0 130 120" width="130" height="120">
-        <rect x="8" y="70" width="114" height="34" rx="10" fill="var(--fun-bed)" />
-        <rect x="8" y="56" width="40" height="24" rx="10" fill="var(--card)" stroke="var(--fun-bed)" />
-        <g transform={awake ? 'translate(0 -10)' : deep ? 'translate(0 6)' : undefined}>
-          <circle cx="36" cy="60" r="15" fill="#FFD9B8" />
-          {awake
-            ? <><circle cx="31" cy="59" r="2" fill="#7A5A40" /><circle cx="41" cy="59" r="2" fill="#7A5A40" /><path d="M31 66 q5 4 10 0" stroke="#7A5A40" strokeWidth="2" fill="none" strokeLinecap="round" /></>
-            : <path d="M28 60 q4 3 8 0 M38 60 q4 3 8 0" stroke="#7A5A40" strokeWidth="2" fill="none" strokeLinecap="round" />}
-          <path d="M22 54 q14 -18 30 0" fill="#7A5A40" />
-        </g>
-        <path d={deep ? 'M24 62 h98 v14 q-50 10 -98 0z' : 'M40 72 h82 v14 q-40 10 -82 0z'} fill="#8F9BFF" />
-      </svg>
-      {!awake && (
-        <span className="zzz">
-          <i>z</i><i>Z</i>{deep && <i>Z</i>}
-        </span>
-      )}
-    </div>
+    <svg viewBox="0 0 160 104" className={`sketch sleeper ${mood}`} aria-hidden="true">
+      <g transform={`translate(0 ${y})`}>
+        <circle cx="48" cy="56" r="15" />
+        <path d={awake ? 'M42 54v2M53 54v2M43 62c3 3 7 3 10 0' : 'M39 55c2 2 5 2 7 0M51 55c2 2 5 2 7 0'} />
+      </g>
+      <path d={mood === 'tief' ? 'M22 70c18-10 84-12 122 0v16H22z' : 'M66 74c22-10 52-9 78 0v12H50c2-6 8-10 16-12z'} />
+      <path d="M14 96V44M14 86h132v10M30 72c-4-1-7 1-7 5v9" />
+      {!awake && <><circle className="dot z1" cx="72" cy="38" r="3" /><circle className="dot z2" cx="84" cy="26" r="4" />{mood === 'tief' && <circle className="dot z3" cx="99" cy="13" r="5" />}</>}
+    </svg>
   );
 }
 
@@ -320,29 +230,22 @@ export function SnoozeFun() {
   if (data.wakeLogs.length === 0) return null;
   const t = today();
   const b = snoozeBank(data.wakeLogs, `${t.slice(0, 7)}-01`);
-  const mood = sleeperMood(b);
   const h = Math.floor(b.minutes / 60);
   const monthName = parseDate(t).toLocaleDateString('de-DE', { month: 'long' });
   return (
-    <Panel title="Schlummer-Konto">
-      <div className="pig-row">
-        <Sleeper mood={mood} />
-        <div className="fun-text">
-          <strong>{h > 0 ? `${h} h ${String(b.minutes % 60).padStart(2, '0')} min` : `${b.minutes} min`}</strong>
-          <span>im {monthName} zwischen Klingeln und Aufstehen ({b.presses}× geschlummert). {snoozeLine(b)}</span>
-        </div>
-      </div>
-      <div className="fun-chips">
-        {b.best > 0 && <span className="fun-chip good">Rekord: {b.best} {b.best === 1 ? 'Morgen' : 'Morgen'} ohne Schlummern</span>}
-        <span className="fun-chip">{b.current > 0 ? `Gerade: ${b.current} in Folge sofort raus` : 'Heute geschlummert – morgen neue Runde'}</span>
-      </div>
+    <Panel title="Schlummern">
+      <Sleeper mood={sleeperMood(b)} />
+      <p className="lead">
+        {h > 0 ? `${h}:${String(b.minutes % 60).padStart(2, '0')} Stunden` : `${b.minutes} Minuten`}.{' '}
+        <span>So lange lagst du im {monthName} nach dem Klingeln noch. {b.presses}-mal geschlummert. {snoozeLine(b)}</span>
+      </p>
+      <p className="note">{b.current > 0 ? `Gerade ${b.current}-mal in Folge sofort raus` : 'Heute geschlummert, morgen neue Runde'}{b.best > 0 ? `. Rekord: ${b.best} Morgen ohne Schlummern` : ''}.</p>
     </Panel>
   );
 }
 
 /* ---------- 6 Kalender: Wochen-Tetris ---------- */
 
-const KIND_COLORS: Record<string, string> = { event: '#7FB6FF', lecture: '#C792FF', exam: '#FF8A65', project: '#FFC93C', trip: '#2BB35A' };
 const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
 export function WeekTetris() {
@@ -353,77 +256,60 @@ export function WeekTetris() {
   const v = weekVerdict(load);
   const max = Math.max(240, ...load.map((d) => d.minutes));
   const name = (d: string) => parseDate(d).toLocaleDateString('de-DE', { weekday: 'long' });
-  const kindOf = new Map(entries.map((e) => [e.key, e.kind]));
   return (
-    <Panel title="Wochen-Tetris">
+    <Panel title="Wie voll die Woche ist">
       <div className="tetris" aria-hidden="true">
         {load.map((d, i) => (
-          <div key={d.date} className={`tetris-col${d.date === v.busiest?.date ? ' busy' : ''}${d.date === v.freest?.date ? ' free' : ''}${d.date === t ? ' today' : ''}`}>
-            <div className="tetris-stack">
-              {d.blocks.slice(0, 10).map((b, k) => (
-                <i key={b.key + k} style={{ height: `${Math.max(6, (b.minutes / max) * 100)}%`, background: b.color || KIND_COLORS[kindOf.get(b.key) ?? 'event'] || KIND_COLORS.event, ['--k' as string]: k + i }} />
-              ))}
-            </div>
-            <small>{WEEKDAYS[i]}</small>
+          <div key={d.date} className={`${d.date === v.busiest?.date ? 'busiest' : ''} ${d.date === t ? 'now' : ''}`}>
+            <span>{d.blocks.slice(0, 10).map((b, k) => <i key={b.key + k} style={{ height: `${Math.max(6, (b.minutes / max) * 100)}%`, ['--k' as string]: k + i }} />)}</span>
+            {WEEKDAYS[i]}
           </div>
         ))}
       </div>
-      <p className="fun-line">
-        {v.busiest ? <><b>{name(v.busiest.date)}</b> ist {busyLine(v.busiest)} </> : 'Diese Woche ist noch kein einziger Termin drin. '}
-        {v.freest && <><b>{name(v.freest.date)}</b> dagegen: {freeLine(v.freest)}</>}
+      <p className="lead">
+        {v.busiest ? `${name(v.busiest.date)}.` : 'Noch leer.'}{' '}
+        <span>{v.busiest ? `Da ist ${busyLine(v.busiest)}` : 'Diese Woche ist noch kein Termin drin.'}{v.freest ? ` ${name(v.freest.date)} dagegen: ${freeLine(v.freest)}` : ''}</span>
       </p>
-      <p className="muted small">Freie Stunden diese Woche: {v.freeHours} – genug für {Math.floor(v.freeHours / WALK_HOURS)} lange Spaziergänge.</p>
+      <p className="note">Noch {v.freeHours} freie Stunden diese Woche, genug für {Math.floor(v.freeHours / WALK_HOURS)} lange Spaziergänge.</p>
     </Panel>
   );
 }
 
 /* ---------- 7 Aufgaben: Erledigt-Turm ---------- */
 
-const BLOCK_COLORS = ['#2BB35A', '#FFC93C', '#7FB6FF', '#FF8A65', '#C792FF', '#5ED486'];
-
 export function DoneTower() {
   const { data } = useStore();
   const count = doneCount(data.tasks);
   const prev = useRef(count);
-  const [party, setParty] = useState(0);
+  const [fresh, setFresh] = useState(false);
   useEffect(() => {
-    if (count > prev.current) setParty((p) => p + 1);
+    if (count > prev.current) setFresh(true);
     prev.current = count;
   }, [count]);
   const m = measure(count * BLOCK_M, HEIGHTS);
   const shown = Math.min(12, count);
+  if (!count) return null;
   return (
-    <section className="tower-card" aria-label="Erledigt-Turm">
+    <Panel title="Erledigt">
       <div className="tower" aria-hidden="true">
         {Array.from({ length: shown }, (_, i) => {
           const n = count - shown + i;
-          return <i key={n} className={i === shown - 1 && party ? 'tower-new' : ''} style={{ background: BLOCK_COLORS[n % BLOCK_COLORS.length], transform: `rotate(${((n * 37) % 7) - 3}deg)`, width: `${78 + ((n * 13) % 20)}%` }} />;
+          return <i key={n} className={i === shown - 1 && fresh ? 'new' : ''} style={{ transform: `rotate(${((n * 37) % 5) - 2}deg)`, width: `${74 + ((n * 13) % 24)}%` }} />;
         })}
-        {party > 0 && (
-          <span key={party} className="confetti">
-            {BLOCK_COLORS.map((c, i) => <i key={c} style={{ background: c, ['--x' as string]: `${(i - 2.5) * 18}px`, ['--y' as string]: `${-30 - (i % 3) * 14}px`, animationDelay: `${i * 40}ms` }} />)}
-          </span>
-        )}
       </div>
-      <div className="fun-text">
-        <strong><CountUp value={count} /></strong>
-        <span>{count === 1 ? 'Aufgabe' : 'Aufgaben'} erledigt, je ein Klötzchen ({num(count * BLOCK_M * 100, 0)} cm). {towerLine(count)}</span>
-        {m.next && <span className="fun-progress small"><span style={{ width: `${Math.max(3, m.share * 100)}%` }} /></span>}
-      </div>
-    </section>
+      <p className="lead"><CountUp value={count} />. <span>{count === 1 ? 'Eine Aufgabe' : 'Aufgaben'}, übereinandergelegt {num(count * BLOCK_M * 100, 0)} cm hoch. {towerLine(count)}</span></p>
+      {m.next && <Progress value={Math.max(3, m.share * 100)} />}
+    </Panel>
   );
 }
 
 /* ---------- 8 Schritte und Schlaf ---------- */
 
-function Sheep({ tired, i }: { tired: boolean; i: number }) {
+/** Ein Schaf, das über den Zaun springt */
+function Sheep({ i }: { i: number }) {
   return (
-    <svg viewBox="0 0 40 30" className={`sheep${tired ? ' tired' : ''}`} style={{ ['--i' as string]: i }} aria-hidden="true">
-      <g fill="var(--fun-wool)" stroke="var(--fun-wool-line)" strokeWidth="1">
-        <circle cx="12" cy="14" r="7" /><circle cx="20" cy="11" r="8" /><circle cx="27" cy="14" r="7" /><circle cx="19" cy="18" r="7" />
-      </g>
-      <ellipse cx="33" cy="12" rx="5" ry="4" fill="#444" />
-      <rect x="12" y="22" width="2.4" height="7" fill="#444" /><rect x="24" y="22" width="2.4" height="7" fill="#444" />
+    <svg viewBox="0 0 44 36" className="sketch thin" style={{ ['--i' as string]: i }} aria-hidden="true">
+      <path d="M9 24c-6-1-7-9-1-10 0-6 8-8 11-4 4-4 11-1 11 4 6 0 7 9 1 10-3 4-19 4-22 0zM14 27v6M26 27v6M31 14c2-4 10-4 10 2 0 4-5 6-9 4" />
     </svg>
   );
 }
@@ -440,26 +326,34 @@ export function StepsFun() {
   const share = m.next ? m.share : 1;
   return (
     <Panel title="Zu Fuß unterwegs">
-      <svg viewBox="0 0 300 80" className="walk-map" aria-hidden="true">
-        <path d="M14 62 C70 6, 120 86, 170 36 S 260 26, 286 18" pathLength="100" className="walk-track" />
-        <path d="M14 62 C70 6, 120 86, 170 36 S 260 26, 286 18" pathLength="100" className="walk-done" style={{ strokeDasharray: `${share * 100} 100` }} />
-        <circle cx="14" cy="62" r="6" className="walk-start" />
-        <circle cx="286" cy="18" r="6" className="walk-goal" />
-        <text x="292" y="40" textAnchor="end" className="walk-label">{m.next ? m.next.label.replace(/^(einen|den) /, '') : 'Ziel'}</text>
-      </svg>
-      <div className="walk-row">
-        <strong><CountUp value={w.weekKm} format={(v) => `${num(v)} km`} /></strong>
-        <span>in den letzten 7 Tagen. {walkLine(w.weekKm)}</span>
-      </div>
-      <div className="fun-chips">
-        {w.yearKm > 0 && <span className="fun-chip">Seit Jahresbeginn {num(w.yearKm, 0)} km{year.passed ? ` – ${year.times >= 2 ? `${timesLabel(year.times)}-mal ` : ''}${year.passed.label}` : ''}</span>}
-      </div>
+      <Walk share={share} goal={m.next ? m.next.label.replace(/^(einen|den) /, '') : 'Ziel'} />
+      <p className="lead"><CountUp value={w.weekKm} format={(v) => `${num(v)} km`} />. <span>In den letzten 7 Tagen. {walkLine(w.weekKm)}</span></p>
+      {w.yearKm > 0 && <p className="note">Seit Jahresbeginn {num(w.yearKm, 0)} km{year.passed ? `, das ist ${year.times >= 2 ? `${timesLabel(year.times)}-mal ` : ''}${year.passed.label}` : ''}.</p>}
       {w.sleepNights > 0 && (
-        <div className="sheep-row">
-          <div className="sheep-fence" aria-hidden="true">{[0, 1, 2].map((i) => <Sheep key={i} i={i} tired={avgSleep > 0 && avgSleep < 360} />)}</div>
-          <span><b>{num(sheep, 0)} Schäfchen</b> gezählt ({num(avgSleep / 60)} h pro Nacht). {sheepLine(avgSleep)}</span>
-        </div>
+        <>
+          <div className={`sheep ${avgSleep > 0 && avgSleep < 360 ? 'tired' : ''}`} aria-hidden="true">{[0, 1, 2].map((i) => <Sheep key={i} i={i} />)}</div>
+          <p className="lead">{num(sheep, 0)} Schäfchen. <span>{num(avgSleep / 60)} Stunden Schlaf pro Nacht. {sheepLine(avgSleep)}</span></p>
+        </>
       )}
     </Panel>
+  );
+}
+
+/** Der Weg als Linie, der Punkt ist, wo du gerade bist */
+function Walk({ share, goal }: { share: number; goal: string }) {
+  const path = useRef<SVGPathElement>(null);
+  const [at, setAt] = useState<[number, number]>([14, 62]);
+  useEffect(() => {
+    const p = path.current?.getPointAtLength(path.current.getTotalLength() * Math.min(1, share));
+    if (p) setAt([p.x, p.y]);
+  }, [share]);
+  const d = 'M14 62C70 6 120 86 170 36S260 26 286 18';
+  return (
+    <svg viewBox="0 0 300 84" className="walk" role="img" aria-label={`${Math.round(share * 100)} % bis ${goal}`}>
+      <path ref={path} d={d} className="arc-line" />
+      <path d={d} pathLength={100} className="arc-will" style={{ strokeDasharray: `${share * 100} 100` }} />
+      <circle cx={at[0]} cy={at[1]} r="9" />
+      <text x="292" y="42" textAnchor="end">{goal}</text>
+    </svg>
   );
 }

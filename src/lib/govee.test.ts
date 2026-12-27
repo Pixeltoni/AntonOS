@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { controlBody, deviceBody, goveeError, groupDevice, groupMembers, groupState, groupTargets, makeGroup, hexToRgbInt, orderLights, parseDevices, parseScenes, parseState, rgbIntToHex, validKey, widgetLights, type LightDevice } from './govee';
+import { controlBody, deviceBody, goveeError, groupDevice, groupMembers, groupState, groupTargets, makeGroup, hexToRgbInt, lightsLine, orderLights, parseDevices, parseScenes, parseState, rgbIntToHex, validKey, widgetLights, type LightDevice } from './govee';
 
 const devicesBody = {
   code: 200,
@@ -171,5 +171,18 @@ describe('Eigene Gruppen', () => {
     const out = widgetLights(devices, {}, [], ['c'], [group, makeGroup('Leer', ['weg'], 'g2')]);
     expect(out.map((l) => l.id)).toEqual(['gruppe:g1', 'a', 'b']);
     expect(out[0].members).toEqual([{ id: 'a', sku: 'H1' }, { id: 'b', sku: 'H1' }, { id: 'c', sku: 'H1' }]);
+  });
+});
+
+describe('Satz oben auf der Licht-Seite', () => {
+  const lamp = (id: string, name: string): LightDevice => ({ id, sku: 'H1', name, group: false, power: true, brightness: null, color: false, colorTemp: null, scenes: false });
+  const state = (on: boolean) => ({ online: true, on, brightness: null, color: null, colorTemp: null });
+  it('zählt, was an und was aus ist', () => {
+    const lamps = [lamp('a', 'Schreibtisch'), lamp('b', 'Bett'), lamp('c', 'Flur')];
+    expect(lightsLine([], {})[0]).toBe('Noch keine Lampen.');
+    expect(lightsLine(lamps, {})).toEqual(['Alles ist aus.', 'Drei Lampen warten.']);
+    expect(lightsLine(lamps, { a: state(true) })).toEqual(['Schreibtisch ist an.', 'Zwei sind aus.']);
+    expect(lightsLine(lamps, { a: state(true), b: state(true) })).toEqual(['Zwei Lampen sind an.', 'Eine ist aus.']);
+    expect(lightsLine(lamps, { a: state(true), b: state(true), c: state(true) })[0]).toBe('Alle Lampen sind an.');
   });
 });

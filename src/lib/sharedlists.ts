@@ -50,10 +50,10 @@ export type NewSharedItem = Pick<SharedItem, 'text' | 'amount' | 'section'>;
 export const KIND_LABELS: Record<SharedKind, string> = { einkauf: 'Einkauf', packliste: 'Packliste', liste: 'Liste', wg: 'WG' };
 
 export const KIND_PLACEHOLDER: Record<SharedKind, string> = {
-  einkauf: 'Artikel, z. B. „Milch, 6 Eier, 500 g Hack“',
-  packliste: 'Gegenstand, z. B. „Ladekabel, Sonnencreme“',
-  liste: 'Eintrag hinzufügen, mehrere mit Komma',
-  wg: 'Für die WG einkaufen, z. B. „Klopapier, Spüli“',
+  einkauf: 'Milch, 6 Eier, 500 g Hack',
+  packliste: 'Ladekabel, Sonnencreme',
+  liste: 'Neuer Eintrag, mehrere mit Komma',
+  wg: 'Klopapier, Spüli',
 };
 
 /* ---------- Einladungen ---------- */
@@ -178,24 +178,7 @@ export function memberName(members: SharedMember[], userId: string | null, me: s
   return name || 'Jemand';
 }
 
-/** Ein oder zwei Buchstaben für den kleinen Kreis */
-export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (!words.length) return '?';
-  if (words.length === 1) return words[0].charAt(0).toUpperCase();
-  return (words[0].charAt(0) + words[words.length - 1].charAt(0)).toUpperCase();
-}
-
-const MEMBER_COLORS = ['#1f8a4c', '#2f6fd6', '#c2410c', '#8b3fd1', '#0f766e', '#b4235a'];
-
-/** Feste Farbe je Person (aus der Kennung), damit alle denselben Kreis sehen */
-export function memberColor(userId: string): string {
-  let h = 0;
-  for (const ch of userId) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return MEMBER_COLORS[h % MEMBER_COLORS.length];
-}
-
-/** „gerade eben“, „vor 5 Min.“, „vor 2 Std.“, „gestern“, „am 3.11.“ */
+/** „gerade eben“, „vor 5 Min.“, „vor 2 Std.“, „gestern“, „am 3. November“ */
 export function relativeTime(iso: string, now: Date): string {
   const t = new Date(iso);
   const min = Math.floor((now.getTime() - t.getTime()) / 60_000);
@@ -206,20 +189,19 @@ export function relativeTime(iso: string, now: Date): string {
   const y = new Date(now);
   y.setDate(y.getDate() - 1);
   if (t.toDateString() === y.toDateString()) return 'gestern';
-  return `am ${t.getDate()}.${t.getMonth() + 1}.`;
+  return `am ${t.toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}`;
 }
 
-/** Letzte Aktivität einer anderen Person: „Sam hat „6 Eier“ abgehakt · gerade eben“ */
+/** Letzte Aktivität einer anderen Person: „Sam hat gerade eben „6 Eier“ abgehakt.“ */
 export function lastActivity(items: SharedItem[], members: SharedMember[], me: string | null, now: Date): string | null {
-  type Act = { at: string; text: string };
-  const acts: Act[] = [];
+  const acts: { at: string; text: (when: string) => string }[] = [];
   for (const x of items) {
-    if (x.done && x.done_at && x.done_by && x.done_by !== me) acts.push({ at: x.done_at, text: `${memberName(members, x.done_by, me)} hat „${x.text}“ abgehakt` });
-    if (x.added_by && x.added_by !== me) acts.push({ at: x.created_at, text: `${memberName(members, x.added_by, me)} hat „${x.text}“ dazugeschrieben` });
+    if (x.done && x.done_at && x.done_by && x.done_by !== me) acts.push({ at: x.done_at, text: (when) => `${memberName(members, x.done_by, me)} hat ${when} „${x.text}“ abgehakt.` });
+    if (x.added_by && x.added_by !== me) acts.push({ at: x.created_at, text: (when) => `${memberName(members, x.added_by, me)} hat ${when} „${x.text}“ dazugeschrieben.` });
   }
-  for (const m of members) if (m.user_id !== me) acts.push({ at: m.joined_at, text: `${m.name.trim() || 'Jemand'} ist dabei` });
+  for (const m of members) if (m.user_id !== me) acts.push({ at: m.joined_at, text: (when) => `${m.name.trim() || 'Jemand'} ist ${when} dazugekommen.` });
   const latest = acts.sort((a, b) => b.at.localeCompare(a.at))[0];
-  return latest ? `${latest.text} · ${relativeTime(latest.at, now)}` : null;
+  return latest ? latest.text(relativeTime(latest.at, now)) : null;
 }
 
 /** Fehlertexte der Datenbank für Menschen */

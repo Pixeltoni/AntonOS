@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CapacitorHttp } from '@capacitor/core';
-import { Camera, Globe, Plus, ScanBarcode, Star } from 'lucide-react';
+import { Globe, Plus, ScanBarcode, Star } from 'lucide-react';
 import { useStore } from '../store';
 import type { DateStr, Food, FoodLog, FoodSlot, Recipe } from '../types';
 import { extras, isNativeApp } from '../lib/native';
@@ -10,6 +10,7 @@ import {
 import { Sheet } from './sheet';
 import { useToast } from './toast';
 import { toBase64 } from './receipt';
+import { Choice, Empty, Field, NameField, Stat, Stepper } from './ui';
 
 type OffFood = Omit<Food, 'id'>;
 
@@ -68,8 +69,8 @@ async function readBarcode(file: File): Promise<string[]> {
   }
 }
 
-/** Knopf „Scannen“: Foto von der Kamera, Barcode lesen, Nummer weitergeben */
-export function ScanButton({ onCode, className = '', children }: { onCode: (code: string) => void; className?: string; children?: ReactNode }) {
+/** Knopf „Scannen“: Foto von der Kamera, Barcode lesen, Nummer weitergeben. `icon`: nur das Symbol */
+export function ScanButton({ onCode, icon }: { onCode: (code: string) => void; icon?: boolean }) {
   const { show } = useToast();
   const file = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -80,13 +81,13 @@ export function ScanButton({ onCode, className = '', children }: { onCode: (code
     setBusy(false);
     const code = codes.find(isBarcode) ?? codes[0];
     if (code) return onCode(code);
-    show(isNativeApp() || 'BarcodeDetector' in window ? 'Kein Barcode erkannt. Halte die Kamera näher und gerade auf die Striche.' : 'Dieser Browser liest keine Barcodes – tipp die Nummer unter den Strichen einfach ins Suchfeld.', undefined, 6000);
+    show(isNativeApp() || 'BarcodeDetector' in window ? 'Kein Barcode erkannt. Halte die Kamera näher und gerade auf die Striche.' : 'Dieser Browser liest keine Barcodes. Tipp die Nummer unter den Strichen einfach ins Suchfeld.', undefined, 6000);
   };
   return (
     <>
       <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void onPhoto(e.target.files?.[0]); e.target.value = ''; }} />
-      <button type="button" className={className} onClick={() => file.current?.click()} disabled={busy} aria-label="Barcode scannen">
-        {isNativeApp() ? <Camera size={18} /> : <ScanBarcode size={18} />}<span>{busy ? 'Liest …' : children ?? 'Scannen'}</span>
+      <button type="button" className={icon ? 'icon' : 'with-icon'} onClick={() => file.current?.click()} disabled={busy} aria-label="Barcode scannen">
+        <ScanBarcode size={22} strokeWidth={1.7} aria-hidden="true" />{!icon && (busy ? 'Liest …' : 'Scannen')}
       </button>
     </>
   );
@@ -95,17 +96,21 @@ export function ScanButton({ onCode, className = '', children }: { onCode: (code
 export const fmtKcal = (v: number) => `${Math.round(v).toLocaleString('de-DE')} kcal`;
 export const fmtG = (v: number) => `${(Math.round(v * 10) / 10).toLocaleString('de-DE', { maximumFractionDigits: v >= 10 ? 0 : 1 })} g`;
 
-/** „550 kcal · 24 g Eiweiß“ */
-export const shortLine = (n: Pick<Nutrients, 'kcal' | 'protein'>) => `${fmtKcal(n.kcal)} · ${fmtG(n.protein)} Eiweiß`;
+/** „550 kcal, 24 g Eiweiß“ */
+export const shortLine = (n: Pick<Nutrients, 'kcal' | 'protein'>) => `${fmtKcal(n.kcal)}, ${fmtG(n.protein)} Eiweiß`;
 
-/** Nährwerte als vier kleine Kacheln */
-export function NutrientTiles({ n, className = '' }: { n: Nutrients; className?: string }) {
+/** „150 g“, „1,5 Portionen“ */
+export const amountOf = (l: Pick<FoodLog, 'amount' | 'unit'>) =>
+  l.unit === 'Portion' ? `${l.amount.toLocaleString('de-DE')} ${l.amount === 1 ? 'Portion' : 'Portionen'}` : `${l.amount} ${l.unit}`;
+
+/** Nährwerte als vier Zahlen */
+export function NutrientStats({ n }: { n: Nutrients }) {
   return (
-    <div className={`food-tiles ${className}`}>
-      <span><strong>{Math.round(n.kcal).toLocaleString('de-DE')}</strong><small>kcal</small></span>
-      <span><strong>{fmtG(n.protein)}</strong><small>Eiweiß</small></span>
-      <span><strong>{fmtG(n.carbs)}</strong><small>Kohlenhydr.</small></span>
-      <span><strong>{fmtG(n.fat)}</strong><small>Fett</small></span>
+    <div className="stats four">
+      <Stat label="kcal" value={Math.round(n.kcal).toLocaleString('de-DE')} />
+      <Stat label="Eiweiß" value={fmtG(n.protein)} />
+      <Stat label="Kohlenhydrate" value={fmtG(n.carbs)} />
+      <Stat label="Fett" value={fmtG(n.fat)} />
     </div>
   );
 }
@@ -154,7 +159,7 @@ export function FoodSheet({ date, slot: initialSlot, recipeId, code, onClose }: 
     setBusy('');
     if (found === 'offline') return show('Open Food Facts ist gerade nicht erreichbar. Bist du online?');
     if (!found) {
-      show('Dieses Produkt kennt Open Food Facts noch nicht – leg es einfach selbst an.', undefined, 6000);
+      show('Dieses Produkt kennt Open Food Facts noch nicht. Leg es einfach selbst an.', undefined, 6000);
       return setStep({ kind: 'custom', barcode: code, name: q && !isBarcode(q) ? q : '' });
     }
     pickOff(found);
@@ -210,13 +215,8 @@ export function FoodSheet({ date, slot: initialSlot, recipeId, code, onClose }: 
     onClose();
   };
 
-  const slotPicker = (
-    <div className="segmented food-slots" role="radiogroup" aria-label="Mahlzeit">
-      {FOOD_SLOTS.map((s) => (
-        <button key={s.id} type="button" role="radio" aria-checked={slot === s.id} className={slot === s.id ? 'selected' : ''} onClick={() => setSlot(s.id)}>{s.label.replace('essen', '')}</button>
-      ))}
-    </div>
-  );
+  const slotPicker = <Choice label="Mahlzeit" value={slot} options={FOOD_SLOTS.map((s) => [s.id, s.label.replace('essen', '')] as const)} onChange={setSlot} />;
+  const other = <button type="button" className="link" onClick={() => setStep({ kind: 'search' })}>Etwas anderes wählen</button>;
 
   if (step.kind === 'custom') return <CustomFoodSheet barcode={step.barcode} name={step.name} onClose={onClose} onBack={() => setStep({ kind: 'search' })} onSaved={(food) => pick(choiceOf(food))} />;
 
@@ -224,23 +224,12 @@ export function FoodSheet({ date, slot: initialSlot, recipeId, code, onClose }: 
     const nut = recipeNutrition(step.recipe, foods);
     const total = roundN(scaleN(nut.perServing, portions));
     return (
-      <Sheet title="Rezept eintragen" submitLabel="Eintragen" submitDisabled={portions <= 0 || nut.known === 0} onClose={onClose} onSubmit={submitRecipe}>
-        <div className="food-picked">
-          <strong>{step.recipe.title}</strong>
-          <span className="muted small">je Portion {shortLine(nut.perServing)}</span>
-        </div>
+      <Sheet title={step.recipe.title} submitLabel="Eintragen" submitDisabled={portions <= 0 || nut.known === 0} onClose={onClose} onSubmit={submitRecipe}>
         {slotPicker}
-        <div className="row between">
-          <span>Portionen</span>
-          <div className="stepper" role="group" aria-label="Portionen">
-            <button type="button" onClick={() => setPortions((p) => Math.max(0.5, p - 0.5))} aria-label="Portionen weniger">−</button>
-            <output>{portions.toLocaleString('de-DE')}</output>
-            <button type="button" onClick={() => setPortions((p) => p + 0.5)} aria-label="Portionen mehr">+</button>
-          </div>
-        </div>
-        <NutrientTiles n={total} />
+        <Field title="Portionen"><Stepper label="Portionen" value={portions.toLocaleString('de-DE')} onStep={(d) => setPortions((p) => Math.max(0.5, p + d * 0.5))} canDown={portions > 0.5} /></Field>
+        <NutrientStats n={total} />
         <CoverageNote nut={nut} />
-        {!startRecipe && <button type="button" className="link small" onClick={() => setStep({ kind: 'search' })}>‹ Etwas anderes</button>}
+        {!startRecipe && other}
       </Sheet>
     );
   }
@@ -250,47 +239,41 @@ export function FoodSheet({ date, slot: initialSlot, recipeId, code, onClose }: 
     const own = choice.foodId ? foods.find((f) => f.id === choice.foodId) : undefined;
     const n = forAmount(choice.per100, grams);
     const u = choice.unit;
+    const picks: [string, number][] = [];
+    if (choice.portion > 0) picks.push([`1 Portion, ${choice.portion} ${u}`, choice.portion], ['2 Portionen', choice.portion * 2]);
+    if (choice.pack > 0 && choice.pack !== choice.portion) picks.push([`Ganze Packung, ${choice.pack} ${u}`, choice.pack]);
+    for (const v of [50, 100, 200]) if (v !== choice.portion) picks.push([`${v} ${u}`, v]);
     return (
-      <Sheet title="Wie viel?" submitLabel="Eintragen" submitDisabled={grams <= 0} onClose={onClose} onSubmit={submitAmount}>
-        <div className="food-picked">
+      <Sheet title={choice.name} submitLabel="Eintragen" submitDisabled={grams <= 0} onClose={onClose} onSubmit={submitAmount}>
+        <div className="row picked">
           {choice.image && <img src={choice.image} alt="" loading="lazy" />}
-          <span className="grow">
-            <strong>{choice.name}</strong>
-            <span className="muted small">{[choice.brand, `${fmtKcal(choice.per100.kcal)} je 100 ${u}`].filter(Boolean).join(' · ')}</span>
-          </span>
+          <span className="grow muted">{[choice.brand, `${fmtKcal(choice.per100.kcal)} je 100 ${u}`].filter(Boolean).join(', ')}</span>
           {own && (
-            <button type="button" className={`icon food-star ${own.favorite ? 'on' : ''}`} aria-pressed={!!own.favorite} aria-label={own.favorite ? 'Nicht mehr merken' : 'Oben in der Suche merken'} onClick={() => update('foods', own.id, { favorite: !own.favorite })}>
-              <Star size={18} fill={own.favorite ? 'currentColor' : 'none'} />
+            <button type="button" className={`icon star ${own.favorite ? 'on' : ''}`} aria-pressed={!!own.favorite} aria-label={own.favorite ? 'Nicht mehr merken' : 'Oben in der Suche merken'} onClick={() => update('foods', own.id, { favorite: !own.favorite })}>
+              <Star size={20} strokeWidth={1.8} aria-hidden="true" />
             </button>
           )}
         </div>
+        <label className="big-number">
+          <input type="number" inputMode="decimal" min={0} step="any" value={grams || ''} style={{ ['--ch' as string]: Math.max(1, String(grams || 0).length) }} onChange={(e) => setGrams(Math.max(0, Number(e.target.value.replace(',', '.')) || 0))} autoFocus aria-label={`Menge in ${u}`} />
+          <span>{u}</span>
+        </label>
+        <div className="chips scroll-x">
+          {picks.map(([text, v]) => <button key={text} type="button" className={grams === v ? 'selected' : ''} onClick={() => setGrams(v)}>{text}</button>)}
+        </div>
         {slotPicker}
-        <div className="row food-amount">
-          <label className="grow">Menge
-            <span className="food-amount-input">
-              <input type="number" inputMode="decimal" min={0} step="any" value={grams || ''} onChange={(e) => setGrams(Math.max(0, Number(e.target.value.replace(',', '.')) || 0))} autoFocus aria-label={`Menge in ${u}`} />
-              <span className="muted">{u}</span>
-            </span>
-          </label>
-        </div>
-        <div className="chip-row">
-          {choice.portion > 0 && <button type="button" className={`food-chip ${grams === choice.portion ? 'on' : ''}`} onClick={() => setGrams(choice.portion)}>1 Portion · {choice.portion} {u}</button>}
-          {choice.portion > 0 && <button type="button" className={`food-chip ${grams === choice.portion * 2 ? 'on' : ''}`} onClick={() => setGrams(choice.portion * 2)}>2 Portionen</button>}
-          {choice.pack > 0 && choice.pack !== choice.portion && <button type="button" className={`food-chip ${grams === choice.pack ? 'on' : ''}`} onClick={() => setGrams(choice.pack)}>Ganze Packung · {choice.pack} {u}</button>}
-          {[50, 100, 200].filter((v) => v !== choice.portion).map((v) => <button key={v} type="button" className={`food-chip ${grams === v ? 'on' : ''}`} onClick={() => setGrams(v)}>{v} {u}</button>)}
-        </div>
-        <NutrientTiles n={n} />
-        {!choice.foodId && !step.pending && <p className="muted small">Richtwerte für {choice.name}. Genauer wird es mit einem gescannten Produkt.</p>}
-        <button type="button" className="link small" onClick={() => setStep({ kind: 'search' })}>‹ Etwas anderes</button>
+        <NutrientStats n={n} />
+        {!choice.foodId && !step.pending && <p className="note">Richtwerte für {choice.name}. Genauer wird es mit einem gescannten Produkt.</p>}
+        {other}
       </Sheet>
     );
   }
 
   return (
-    <Sheet title="Essen eintragen" onClose={onClose}>
-      <div className="row food-search">
+    <Sheet title="Was gab es?" onClose={onClose}>
+      <div className="search-field">
         <input
-          className="grow"
+          type="search"
           value={query}
           onChange={(e) => { setQuery(e.target.value); setOnline(null); }}
           onKeyDown={(e) => {
@@ -299,95 +282,75 @@ export function FoodSheet({ date, slot: initialSlot, recipeId, code, onClose }: 
             if (isBarcode(q)) void byCode(q);
             else if (q.length >= 3) void runOnline();
           }}
-          placeholder="Suchen oder Barcode eintippen"
+          placeholder="Suchen oder Barcode"
           aria-label="Lebensmittel suchen"
           enterKeyHint="search"
           autoFocus={!code}
         />
-        <ScanButton className="food-scan" onCode={scanned} />
+        <ScanButton icon onCode={scanned} />
       </div>
       {slotPicker}
 
       {isBarcode(q) && (
-        <button type="button" className="food-row" onClick={() => void byCode(q)} disabled={busy === 'code'}>
-          <ScanBarcode size={18} /><span className="grow">{busy === 'code' ? 'Suche Produkt …' : `Barcode ${q} nachschlagen`}</span>
+        <button type="button" className="row-button" onClick={() => void byCode(q)} disabled={busy === 'code'}>
+          <ScanBarcode size={22} strokeWidth={1.7} /><span className="grow">{busy === 'code' ? 'Suche Produkt …' : `Barcode ${q} nachschlagen`}</span>
         </button>
       )}
 
       {recent.length > 0 && (
         <>
-          <h3 className="food-head">Zuletzt gegessen</h3>
-          <ul className="list dense food-list">
-            {recent.map((l) => (
-              <li key={l.id}>
-                <button type="button" className="food-row" onClick={() => repeat(l)}>
-                  <span className="grow"><strong>{l.name}</strong><span className="muted small">{l.unit === 'Portion' ? `${l.amount.toLocaleString('de-DE')} ${l.amount === 1 ? 'Portion' : 'Portionen'}` : `${l.amount} ${l.unit}`} · {shortLine(l)}</span></span>
-                  <Plus size={18} className="food-plus" />
-                </button>
-              </li>
-            ))}
+          <h3>Zuletzt gegessen</h3>
+          <ul className="list">
+            {recent.map((l) => <li key={l.id}><button type="button" className="row-button" onClick={() => repeat(l)}><span className="grow"><strong>{l.name}</strong><small>{amountOf(l)}, {shortLine(l)}</small></span><Plus size={20} className="chevron" aria-hidden="true" /></button></li>)}
           </ul>
         </>
       )}
 
       {(results.length > 0 || recipes.length > 0) && (
-        <ul className="list dense food-list">
+        <ul className="list">
           {recipes.map((r) => {
             const nut = recipeNutrition(r, foods);
-            return (
-              <li key={r.id}>
-                <button type="button" className="food-row" onClick={() => { setPortions(1); setStep({ kind: 'recipe', recipe: r }); }}>
-                  <span className="grow"><strong>{r.title}</strong><span className="muted small">Rezept{nut.known ? ` · je Portion ${shortLine(nut.perServing)}` : ''}</span></span>
-                </button>
-              </li>
-            );
+            return <FoodRow key={r.id} name={r.title} text={`Rezept${nut.known ? `, je Portion ${shortLine(nut.perServing)}` : ''}`} onClick={() => { setPortions(1); setStep({ kind: 'recipe', recipe: r }); }} />;
           })}
-          {results.map((c) => (
-            <li key={c.key}>
-              <button type="button" className="food-row" onClick={() => pick(c)}>
-                {c.image ? <img src={c.image} alt="" loading="lazy" /> : null}
-                <span className="grow"><strong>{c.name}</strong><span className="muted small">{[c.brand, `${fmtKcal(c.per100.kcal)} · ${fmtG(c.per100.protein)} Eiweiß je 100 ${c.unit}`, !c.foodId ? 'Richtwert' : ''].filter(Boolean).join(' · ')}</span></span>
-              </button>
-            </li>
-          ))}
+          {results.map((c) => <FoodRow key={c.key} name={c.name} image={c.image} text={[c.brand, `${shortLine(c.per100)} je 100 ${c.unit}`, !c.foodId ? 'Richtwert' : ''].filter(Boolean).join(', ')} onClick={() => pick(c)} />)}
         </ul>
       )}
 
       {q.length >= 3 && !isBarcode(q) && online === null && (
-        <button type="button" className="food-row" onClick={() => void runOnline()} disabled={busy === 'online'}>
-          <Globe size={18} /><span className="grow">{busy === 'online' ? 'Suche bei Open Food Facts …' : `„${q}“ bei Open Food Facts suchen`}</span>
+        <button type="button" className="row-button ruled" onClick={() => void runOnline()} disabled={busy === 'online'}>
+          <Globe size={22} strokeWidth={1.7} /><span className="grow">{busy === 'online' ? 'Suche bei Open Food Facts …' : `„${q}“ bei Open Food Facts suchen`}</span>
         </button>
       )}
       {online && (
         <>
-          <h3 className="food-head">Open Food Facts</h3>
-          {online.length === 0 ? <p className="muted small">Nichts gefunden.</p> : (
-            <ul className="list dense food-list">
-              {online.map((f) => (
-                <li key={f.barcode || f.name}>
-                  <button type="button" className="food-row" onClick={() => pickOff(f)}>
-                    {f.image ? <img src={f.image} alt="" loading="lazy" /> : null}
-                    <span className="grow"><strong>{f.name}</strong><span className="muted small">{[f.brand, `${fmtKcal(f.per100.kcal)} · ${fmtG(f.per100.protein)} Eiweiß je 100 ${f.unit}`].filter(Boolean).join(' · ')}</span></span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+          <h3>Open Food Facts</h3>
+          {online.length === 0 ? <Empty>Nichts gefunden.</Empty> : (
+            <ul className="list">{online.map((f) => <FoodRow key={f.barcode || f.name} name={f.name} image={f.image} text={[f.brand, `${shortLine(f.per100)} je 100 ${f.unit}`].filter(Boolean).join(', ')} onClick={() => pickOff(f)} />)}</ul>
           )}
         </>
       )}
 
-      <button type="button" className="link small food-custom" onClick={() => setStep({ kind: 'custom', barcode: isBarcode(q) ? q : '', name: isBarcode(q) ? '' : q })}>
-        Eigenes Lebensmittel anlegen
-      </button>
+      <button type="button" className="link" onClick={() => setStep({ kind: 'custom', barcode: isBarcode(q) ? q : '', name: isBarcode(q) ? '' : q })}>Eigenes Lebensmittel anlegen</button>
     </Sheet>
+  );
+}
+
+function FoodRow({ name, text, image, onClick }: { name: string; text: string; image?: string; onClick: () => void }) {
+  return (
+    <li>
+      <button type="button" className="row-button" onClick={onClick}>
+        {image ? <img className="cover-small" src={image} alt="" loading="lazy" /> : null}
+        <span className="grow"><strong>{name}</strong><small>{text}</small></span>
+      </button>
+    </li>
   );
 }
 
 /** Wie viele Zutaten Daywerk schätzen konnte */
 export function CoverageNote({ nut }: { nut: ReturnType<typeof recipeNutrition> }) {
-  if (nut.count === 0) return <p className="muted small">Ohne Zutaten lassen sich keine Nährwerte schätzen.</p>;
-  if (nut.unknown.length === 0) return <p className="muted small">Geschätzt aus allen {nut.count} Zutaten.</p>;
-  return <p className="muted small">Geschätzt aus {nut.known} von {nut.count} Zutaten – ohne {nut.unknown.slice(0, 3).join(', ')}{nut.unknown.length > 3 ? ' …' : ''}. Mit Mengen in g, ml, EL oder Stück wird es genauer.</p>;
+  if (nut.count === 0) return <p className="note">Ohne Zutaten lassen sich keine Nährwerte schätzen.</p>;
+  if (nut.unknown.length === 0) return <p className="note">Geschätzt aus allen {nut.count} Zutaten.</p>;
+  return <p className="note">Geschätzt aus {nut.known} von {nut.count} Zutaten, ohne {nut.unknown.slice(0, 3).join(', ')}{nut.unknown.length > 3 ? ' …' : ''}. Mit Mengen in g, ml, EL oder Stück wird es genauer.</p>;
 }
 
 /** Eigenes Lebensmittel (z. B. ein Produkt, das Open Food Facts nicht kennt) */
@@ -399,7 +362,7 @@ function CustomFoodSheet({ barcode, name, onClose, onBack, onSaved }: { barcode:
   const ok = f.name.trim() && f.kcal.trim();
   return (
     <Sheet
-      title="Eigenes Lebensmittel"
+      title="Lebensmittel"
       submitLabel="Weiter"
       submitDisabled={!ok}
       onClose={onClose}
@@ -410,23 +373,21 @@ function CustomFoodSheet({ barcode, name, onClose, onBack, onSaved }: { barcode:
         onSaved({ ...food, id });
       }}
     >
-      <p className="muted small">Die Werte stehen auf der Packung unter „Nährwerte je 100 {f.unit}“.{barcode ? ` Daywerk merkt sich den Barcode ${barcode}.` : ''}</p>
-      <div className="form-grid">
-        <label className="full">Name<input value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="z. B. Proteinriegel Erdnuss" required autoFocus /></label>
-        <label>Marke<input value={f.brand} onChange={(e) => set('brand', e.target.value)} placeholder="optional" /></label>
-        <label>Einheit
-          <select value={f.unit} onChange={(e) => set('unit', e.target.value)}>
-            <option value="g">Gramm</option>
-            <option value="ml">Milliliter</option>
-          </select>
-        </label>
-        <label>kcal je 100 {f.unit}<input inputMode="decimal" value={f.kcal} onChange={(e) => set('kcal', e.target.value)} required /></label>
-        <label>Eiweiß (g)<input inputMode="decimal" value={f.protein} onChange={(e) => set('protein', e.target.value)} /></label>
-        <label>Kohlenhydrate (g)<input inputMode="decimal" value={f.carbs} onChange={(e) => set('carbs', e.target.value)} /></label>
-        <label>Fett (g)<input inputMode="decimal" value={f.fat} onChange={(e) => set('fat', e.target.value)} /></label>
-        <label className="full">Eine Portion ({f.unit})<input inputMode="decimal" value={f.portion} onChange={(e) => set('portion', e.target.value)} placeholder="z. B. 45 für einen Riegel" /></label>
-      </div>
-      <button type="button" className="link small" onClick={onBack}>‹ Zurück zur Suche</button>
+      <NameField label="Name" value={f.name} onChange={(v) => set('name', v)} placeholder="Proteinriegel" autoFocus />
+      <p className="muted">Die Werte stehen auf der Packung unter „Nährwerte je 100 {f.unit}“.{barcode ? ` Daywerk merkt sich den Barcode ${barcode}.` : ''}</p>
+      <label>Marke<input value={f.brand} onChange={(e) => set('brand', e.target.value)} placeholder="optional" /></label>
+      <label>Einheit
+        <select value={f.unit} onChange={(e) => set('unit', e.target.value)}>
+          <option value="g">Gramm</option>
+          <option value="ml">Milliliter</option>
+        </select>
+      </label>
+      <label>kcal je 100 {f.unit}<input inputMode="decimal" value={f.kcal} onChange={(e) => set('kcal', e.target.value)} placeholder="nötig" required /></label>
+      <label>Eiweiß in g<input inputMode="decimal" value={f.protein} onChange={(e) => set('protein', e.target.value)} placeholder="0" /></label>
+      <label>Kohlenhydrate in g<input inputMode="decimal" value={f.carbs} onChange={(e) => set('carbs', e.target.value)} placeholder="0" /></label>
+      <label>Fett in g<input inputMode="decimal" value={f.fat} onChange={(e) => set('fat', e.target.value)} placeholder="0" /></label>
+      <label>Eine Portion in {f.unit}<input inputMode="decimal" value={f.portion} onChange={(e) => set('portion', e.target.value)} placeholder="z. B. 45" /></label>
+      <button type="button" className="link" onClick={onBack}>Zurück zur Suche</button>
     </Sheet>
   );
 }

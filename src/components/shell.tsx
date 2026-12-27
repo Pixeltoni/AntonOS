@@ -1,153 +1,244 @@
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { useStore } from '../store';
-import type { NavItem } from '../types';
-import { DEFAULT_SIDEBAR, mergeWithDefaults } from '../lib/layout';
-import { normalizeTabs } from '../lib/areas';
-import { Icon, NavIcon, PAGE_ICONS, Sym } from './icons';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { Brain, Calendar, Check, NotebookPen, Plus, Receipt, ShoppingCart, Timer, type LucideIcon } from 'lucide-react';
+import { bump, tap } from '../lib/haptics';
+import { isScrollLocked } from '../lib/mobile';
+import { Icon, NavIcon, PAGE_ICONS } from './icons';
 import { openSpotlight } from './spotlight';
 import { openAssistant } from './assistant';
 import { openBrainDump } from './braindump';
 import { useFocus } from './focus';
+import { useLeave } from './leave';
+import { useNavItems, useTabs } from './nav';
 
-/** Alle Seiten in der Reihenfolge und mit den Namen aus der Sidebar */
-export function useNavItems(): NavItem[] {
-  const { data } = useStore();
-  return mergeWithDefaults(data.settings.sidebar, DEFAULT_SIDEBAR, 'path', 'group');
+const root = document.documentElement;
+
+/**
+ * Kopfzeile und Leiste unten folgen dem Scrollen: Der Titel wandert in die Kopfzeile, die Leiste macht sich klein.
+ * Die Attribute stehen am html-Element (Styles unter `[data-scrolled]`, `[data-titled]`, `[data-slim]`).
+ */
+export function useScrollState(routeKey: string) {
+  const last = useRef(0);
+  useLayoutEffect(() => {
+    last.current = 0;
+    for (const name of ['data-scrolled', 'data-titled', 'data-slim']) root.removeAttribute(name);
+  }, [routeKey]);
+  useEffect(() => {
+    const onScroll = () => {
+      // Hinter einem offenen Blatt steht die Seite fest und meldet 0
+      if (isScrollLocked()) return;
+      const y = window.scrollY;
+      const atEnd = y + window.innerHeight > root.scrollHeight - 6;
+      root.toggleAttribute('data-scrolled', y > 4);
+      root.toggleAttribute('data-titled', y > 40);
+      if (y < 24) root.removeAttribute('data-slim');
+      else if (!atEnd && Math.abs(y - last.current) > 5) root.toggleAttribute('data-slim', y > last.current);
+      last.current = y;
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 }
 
-/** Die drei frei wählbaren Tabs */
-export function useTabs(): string[] {
-  const { data } = useStore();
-  const items = useNavItems();
-  return normalizeTabs(data.settings.tabs, items.map((i) => i.path));
-}
-
-/** Tab-Leiste am unteren Rand (nur am Handy sichtbar, wie in Fitness oder Things) */
+/** Leiste am unteren Rand (nur am Handy): drei wählbare Tabs, Bereiche und Suche. Die Linse lässt sich mit dem Finger schieben. */
 export function TabBar({ current }: { current: string }) {
   const items = useNavItems();
   const tabs = useTabs();
-  const item = (path: string) => items.find((i) => i.path === path) ?? { path, label: path, icon: '', group: '', hidden: false };
-  const areasActive = current === 'bereiche' || !tabs.includes(current);
+  const active = tabs.includes(current) ? tabs.indexOf(current) : tabs.length;
+  const count = tabs.length + 2;
+  const [lens, setLens] = useState<number | null>(null);
+  const drag = useRef<{ x: number; id: number; at: number } | null>(null);
+  const dragged = useRef(false);
+  const shown = lens === null ? active : Math.round(lens);
 
-  // Aktiven Tab nochmal antippen → nach oben scrollen (wie überall auf iOS)
+  const go = (i: number) => {
+    if (i === count - 1) openSpotlight();
+    else location.hash = `#/${tabs[i] ?? 'bereiche'}`;
+  };
+  // Klein ist nur der aktive Tab zu sehen: Antippen klappt die Leiste erst auf. Auf der eigenen Seite geht es nach oben.
   const onTab = (e: MouseEvent, path: string) => {
-    if (path !== current) return;
-    e.preventDefault();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (root.hasAttribute('data-slim')) {
+      e.preventDefault();
+      root.removeAttribute('data-slim');
+    } else if (path === current) {
+      e.preventDefault();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
-  // Gleitende Glas-Kapsel hinter dem aktiven Tab (Bereiche = Platz nach den drei Tabs)
-  const active = areasActive ? tabs.length : tabs.indexOf(current);
+  const onDown = (e: ReactPointerEvent<HTMLElement>) => {
+    dragged.current = false;
+    drag.current = { x: e.clientX, id: e.pointerId, at: active };
+  };
+  const onMove = (e: ReactPointerEvent<HTMLElement>) => {
+    const d = drag.current;
+    if (!d || root.hasAttribute('data-slim')) return;
+    if (!dragged.current) {
+      if (Math.abs(e.clientX - d.x) < 9) return;
+      dragged.current = true;
+      e.currentTarget.setPointerCapture(d.id);
+    }
+    const r = e.currentTarget.getBoundingClientRect();
+    const next = Math.max(0, Math.min(count - 1, ((e.clientX - r.left) / r.width) * count - 0.5));
+    if (Math.round(next) !== d.at) tap();
+    d.at = Math.round(next);
+    setLens(next);
+  };
+  const onUp = (e: ReactPointerEvent) => {
+    const d = drag.current;
+    drag.current = null;
+    if (!dragged.current || !d) return;
+    setLens(null);
+    if (e.type === 'pointerup' && d.at !== active) go(d.at);
+  };
+
+  const tab = (path: string, label: string, icon: string, i: number) => (
+    <a key={path} href={`#/${path}`} draggable={false} className={shown === i ? 'on' : ''} aria-current={path === current ? 'page' : undefined} onClick={(e) => onTab(e, path)}>
+      <NavIcon item={{ path, icon }} size={24} />
+      <span>{label}</span>
+    </a>
+  );
 
   return (
-    <nav className="tabbar" aria-label="Tabs" style={{ ['--tab-i' as string]: active, ['--tab-n' as string]: tabs.length + 2 }}>
-      <span className="tabbar-pill" aria-hidden="true" />
-      {tabs.map((path) => {
-        const it = item(path);
-        return (
-          <a key={path} href={`#/${path}`} className={current === path ? 'on' : ''} aria-current={current === path ? 'page' : undefined} onClick={(e) => onTab(e, path)}>
-            <NavIcon item={it} size={23} />
-            <span>{it.label}</span>
-          </a>
-        );
-      })}
-      <a href="#/bereiche" className={areasActive ? 'on' : ''} aria-current={current === 'bereiche' ? 'page' : undefined} onClick={(e) => onTab(e, 'bereiche')}>
-        <Icon icon={PAGE_ICONS.bereiche} size={23} />
-        <span>Bereiche</span>
-      </a>
-      <button type="button" onClick={openSpotlight}>
-        <Icon icon={PAGE_ICONS.suche} size={23} />
-        <span>Suche</span>
-      </button>
+    <nav className={`tabbar ${lens === null ? '' : 'dragging'}`} aria-label="Tabs" style={{ ['--tab-n' as string]: count, ['--tab-i' as string]: active, ['--lens-at' as string]: lens ?? active }}>
+      <div className="tabbar-pill">
+        <div
+          className="tabbar-row"
+          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+          onClickCapture={(e) => {
+            // Der Klick nach dem Schieben gehört zu keinem Tab
+            if (!dragged.current) return;
+            dragged.current = false;
+            e.preventDefault();
+            e.stopPropagation();
+          }}
+        >
+          <i className="tabbar-lens" aria-hidden="true" />
+          {tabs.map((path, i) => {
+            const it = items.find((n) => n.path === path);
+            return tab(path, it?.label ?? path, it?.icon ?? '', i);
+          })}
+          {tab('bereiche', 'Bereiche', '', tabs.length)}
+          <button type="button" className={shown === count - 1 ? 'on' : ''} onClick={openSpotlight}>
+            <Icon icon={PAGE_ICONS.suche} size={24} />
+            <span>Suche</span>
+          </button>
+        </div>
+      </div>
     </nav>
   );
 }
 
-const PLUS_ACTIONS: { label: string; emoji: string; prefill?: string; run?: 'focus' | 'dump' }[] = [
-  { label: 'Gedanken-Dump', emoji: '🧠', run: 'dump' },
-  { label: 'Aufgabe', emoji: '✓', prefill: 'Aufgabe: ' },
-  { label: 'Termin', emoji: '📅', prefill: 'Termin: ' },
-  { label: 'Ausgabe', emoji: '€', prefill: 'Ausgabe: ' },
-  { label: 'Notiz', emoji: '📝', prefill: 'Notiz: ' },
-  { label: 'Einkauf', emoji: '🛒', prefill: 'Kaufe ' },
-  { label: 'Fokus starten', emoji: '⏱', run: 'focus' },
+interface PlusAction {
+  label: string;
+  icon: LucideIcon;
+  prefill?: string;
+  run?: 'focus' | 'dump';
+}
+
+/** Von unten nach oben: was am nächsten am Daumen liegt, steht zuerst */
+const PLUS_ACTIONS: PlusAction[] = [
+  { label: 'Gedanken-Dump', icon: Brain, run: 'dump' },
+  { label: 'Aufgabe', icon: Check, prefill: 'Aufgabe: ' },
+  { label: 'Termin', icon: Calendar, prefill: 'Termin: ' },
+  { label: 'Ausgabe', icon: Receipt, prefill: 'Ausgabe: ' },
+  { label: 'Notiz', icon: NotebookPen, prefill: 'Notiz: ' },
+  { label: 'Einkauf', icon: ShoppingCart, prefill: 'Kaufe ' },
+  { label: 'Fokus starten', icon: Timer, run: 'focus' },
 ];
 
-/**
- * Runder Plus-Knopf wie „Magic Plus“ in Things: Tippen öffnet die Assistentin,
- * gedrückt halten (oder Rechtsklick) zeigt Abkürzungen.
- */
-export function PlusButton({ hidden }: { hidden?: boolean }) {
+const HOLD_MS = 320;
+
+/** Plus-Knopf: tippen trägt ein, halten (oder Rechtsklick) lässt ihn zum Menü wachsen, dabei hochfahren wählt gleich aus. */
+export function PlusButton() {
   const [menu, setMenu] = useState(false);
-  const timer = useRef<number | undefined>(undefined);
-  const long = useRef(false);
+  const [at, setAt] = useState(-1);
+  const hold = useRef<{ timer?: number; x: number; y: number; long: boolean; moved: boolean }>({ x: 0, y: 0, long: false, moved: false });
   const focus = useFocus();
-
-  useEffect(() => {
-    if (!menu) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(false);
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [menu]);
-
-  if (hidden) return null;
+  const close = () => {
+    setMenu(false);
+    setAt(-1);
+  };
 
   const openMenu = () => {
-    long.current = true;
+    hold.current.long = true;
+    bump();
     setMenu(true);
-    navigator.vibrate?.(10);
   };
-  const run = (a: (typeof PLUS_ACTIONS)[number]) => {
-    setMenu(false);
-    if (a.run === 'focus') {
-      if (!focus.timer.running) focus.start();
-      location.hash = '#/fokus';
-    } else if (a.run === 'dump') openBrainDump();
+  const run = (a: PlusAction) => {
+    close();
+    if (a.run === 'focus') focus.enter();
+    else if (a.run === 'dump') openBrainDump();
     else openAssistant(a.prefill ?? '');
+  };
+
+  const onDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return;
+    window.clearTimeout(hold.current.timer);
+    // So kommen die Bewegungen auch noch an, wenn der Finger über dem Menü ist
+    e.currentTarget.setPointerCapture(e.pointerId);
+    hold.current = { x: e.clientX, y: e.clientY, long: false, moved: false, timer: window.setTimeout(openMenu, HOLD_MS) };
+  };
+  const onMove = (e: ReactPointerEvent) => {
+    const h = hold.current;
+    if (!h.moved && Math.hypot(e.clientX - h.x, e.clientY - h.y) < 14) return;
+    h.moved = true;
+    if (!h.long) return window.clearTimeout(h.timer);
+    const hit = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el instanceof HTMLElement && el.dataset.plus) as HTMLElement | undefined;
+    const next = hit ? Number(hit.dataset.plus) : -1;
+    if (next !== at) {
+      if (next >= 0) tap();
+      setAt(next);
+    }
+  };
+  const onUp = (e: ReactPointerEvent) => {
+    window.clearTimeout(hold.current.timer);
+    if (e.type === 'pointerup' && hold.current.long && hold.current.moved && at >= 0) run(PLUS_ACTIONS[at]);
   };
 
   return (
     <>
-      {menu && <div className="plus-backdrop" onClick={() => setMenu(false)} aria-hidden="true" />}
-      {menu && (
-        <div className="plus-menu" role="menu" aria-label="Schnell eintragen">
-          {PLUS_ACTIONS.map((a) => (
-            <button key={a.label} type="button" role="menuitem" onClick={() => run(a)}>
-              <span aria-hidden="true"><Sym emoji={a.emoji} size={18} /></span>
-              {a.label}
-            </button>
-          ))}
-        </div>
-      )}
+      {menu && <PlusMenu at={at} onPick={run} onClose={close} />}
       <button
         type="button"
         className={`plus-fab ${menu ? 'open' : ''}`}
-        aria-label={menu ? 'Schließen' : 'Neu eintragen (gedrückt halten für mehr)'}
+        aria-label="Neu eintragen (gedrückt halten für mehr)"
         aria-expanded={menu}
-        onPointerDown={() => {
-          long.current = false;
-          window.clearTimeout(timer.current);
-          timer.current = window.setTimeout(openMenu, 450);
-        }}
-        onPointerUp={() => window.clearTimeout(timer.current)}
-        onPointerLeave={() => window.clearTimeout(timer.current)}
+        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
         onContextMenu={(e) => {
           e.preventDefault();
-          window.clearTimeout(timer.current);
+          window.clearTimeout(hold.current.timer);
           if (!menu) openMenu();
         }}
         onClick={() => {
-          if (long.current) {
-            long.current = false;
-            return;
-          }
-          if (menu) setMenu(false);
-          else openAssistant();
+          if (!hold.current.long) openAssistant();
+          hold.current.long = false;
         }}
       >
-        <Icon icon={PAGE_ICONS.plus} size={26} />
+        <Plus size={26} aria-hidden="true" />
       </button>
     </>
+  );
+}
+
+function PlusMenu({ at, onPick, onClose }: { at: number; onPick: (a: PlusAction) => void; onClose: () => void }) {
+  const ref = useLeave<HTMLDivElement>(280);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+  return (
+    <div ref={ref} className="plus-layer">
+      <div className="scrim" onClick={onClose} aria-hidden="true" />
+      <div className="plus-menu" role="menu" aria-label="Schnell eintragen">
+        {PLUS_ACTIONS.map((a, i) => (
+          <button key={a.label} type="button" role="menuitem" data-plus={i} className={at === i ? 'at' : ''} style={{ ['--i' as string]: i }} onClick={() => onPick(a)}>
+            <a.icon size={22} aria-hidden="true" />
+            {a.label}
+          </button>
+        )).reverse()}
+      </div>
+    </div>
   );
 }
 
@@ -160,56 +251,57 @@ function scrolledInside(target: HTMLElement, sheet: HTMLElement): boolean {
 }
 
 /**
- * Fenster (Modals) erscheinen am Handy als Blatt von unten (CSS). Hier: nach unten
- * wischen schließt das Blatt – wie in Karten oder Wallet. Das Schließen läuft über
- * den vorhandenen Klick auf den Hintergrund, damit jedes Fenster es ohne Änderung kann.
+ * Fenster erscheinen am Handy als Blatt von unten (CSS). Hier: nach unten wischen schließt das Blatt – wie in Karten
+ * oder Wallet, der Schleier dahinter wird dabei heller. Das Schließen läuft über den vorhandenen Klick auf den
+ * Hintergrund, damit jedes Fenster es ohne Änderung kann.
  */
 export function useSheetSwipe() {
   useEffect(() => {
     let sheet: HTMLElement | null = null;
+    let backdrop: HTMLElement | null = null;
     let startY = 0;
+    let startedAt = 0;
     let dy = 0;
-    const phone = () => window.matchMedia('(max-width: 800px)').matches;
 
     const onStart = (e: TouchEvent) => {
-      if (!phone()) return;
+      if (!window.matchMedia('(max-width: 800px)').matches) return;
       const target = e.target as HTMLElement;
-      const el = target.closest<HTMLElement>('.modal, .inspector');
-      if (!el) return;
-      const backdrop = el.classList.contains('inspector') ? el.previousElementSibling : el.parentElement;
-      if (!backdrop?.matches('.modal-backdrop, .inspector-backdrop')) return;
+      const el = target.closest<HTMLElement>('.modal');
+      if (!el?.parentElement?.matches('.modal-backdrop')) return;
       // Nur ziehen, wenn das Blatt ganz oben ist und nicht in einem Eingabefeld gewischt wird
       if (el.scrollTop > 0 || target.closest('input, textarea, select, [contenteditable="true"], .no-swipe')) return;
       // Auch nicht, solange ein Scroll-Bereich im Blatt (Inhalt des Blatts, Listen …) nicht ganz oben ist –
-      // dort scrollt man zurück; sonst zog das Blatt mit und schloss sich. Das Drehrad der Weckzeit ist `.no-swipe`.
+      // dort scrollt man zurück; sonst zog das Blatt mit und schloss sich. Der Schlafkreis im Wecker ist `.no-swipe`.
       if (scrolledInside(target, el)) return;
       sheet = el;
+      backdrop = el.parentElement;
       startY = e.touches[0].clientY;
+      startedAt = e.timeStamp;
       dy = 0;
     };
     const onMove = (e: TouchEvent) => {
-      if (!sheet) return;
-      dy = e.touches[0].clientY - startY;
-      if (dy <= 0 || sheet.scrollTop > 0) {
-        dy = 0;
-        sheet.style.transform = '';
-        return;
-      }
-      sheet.style.transition = 'none';
-      sheet.style.transform = `translateY(${dy}px)`;
+      if (!sheet || !backdrop) return;
+      dy = Math.max(0, e.touches[0].clientY - startY);
+      if (sheet.scrollTop > 0) dy = 0;
+      sheet.style.transition = dy ? 'none' : '';
+      sheet.style.transform = dy ? `translateY(${dy}px)` : '';
+      backdrop.style.setProperty('--pull', String(Math.min(1, dy / sheet.offsetHeight)));
     };
-    const onEnd = () => {
-      if (!sheet) return;
+    const onEnd = (e: TouchEvent) => {
+      if (!sheet || !backdrop) return;
       const el = sheet;
+      const behind = backdrop;
+      const fast = dy > 30 && dy / Math.max(1, e.timeStamp - startedAt) > 0.6;
       sheet = null;
-      el.style.transition = '';
-      if (dy > 110) {
-        el.style.transform = 'translateY(100%)';
-        const backdrop = el.classList.contains('inspector') ? el.previousElementSibling : el.parentElement;
-        window.setTimeout(() => {
-          backdrop?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-        }, 160);
-      } else el.style.transform = '';
+      const settle = () => {
+        el.style.transition = '';
+        el.style.transform = '';
+        behind.style.removeProperty('--pull');
+      };
+      if (e.type !== 'touchend' || (dy <= 110 && !fast)) return settle();
+      behind.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      // Bleibt das Fenster doch offen (Rückfrage), gleitet es zurück
+      window.setTimeout(() => el.isConnected && settle(), 60);
     };
     document.addEventListener('touchstart', onStart, { passive: true });
     document.addEventListener('touchmove', onMove, { passive: true });

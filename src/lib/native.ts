@@ -5,6 +5,7 @@ import { alreadyDelivered, noticeId, noticeOptions, type PlannedNotice } from '.
 import type { NativeAlarm } from './alarm';
 import type { CalendarOp, NativeCalendar, NativeEvent, OpResult } from './ioscal';
 import type { DayPhoto } from './journal';
+import type { ThemeMode } from '../types';
 
 /** Läuft Daywerk gerade als echte App aus dem App Store bzw. TestFlight? */
 export const isNativeApp = (): boolean => Capacitor.isNativePlatform();
@@ -287,6 +288,8 @@ interface AntonExtrasPlugin {
   tuneNotices(opts: { urgent: string[]; openTasks: string[] }): Promise<void>;
   /** Push-Kennung (APNs, hex) für Erinnerungen vom Server; null ohne Erlaubnis oder Netz */
   pushToken(): Promise<{ token: string | null }>;
+  /** Statusleiste, Tastatur und Auswahlfelder hell oder dunkel (`system` folgt dem iPhone) */
+  setTheme(opts: { mode: ThemeMode }): Promise<void>;
   /** iPhone-Kalender (EventKit), Logik in lib/ioscal.ts */
   calendarStatus(opts: { ask: boolean }): Promise<{ state: NativePermission }>;
   calendarList(): Promise<{ calendars: NativeCalendar[] }>;

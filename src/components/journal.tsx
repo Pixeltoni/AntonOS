@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, ImageIcon, MapPin, Music, Star, Sun, X, type LucideIcon } from 'lucide-react';
+import { Check, Cloud, CloudDrizzle, CloudFog, CloudLightning, CloudRain, CloudSnow, CloudSun, Music, Star, Sun, type LucideIcon } from 'lucide-react';
 import { newId, useStore } from '../store';
 import type { Data, DateStr, JournalEntry } from '../types';
-import { addDays, hours, parseDate, today } from '../lib/dates';
+import { addDays, longDate, parseDate, today } from '../lib/dates';
 import { AntonExtras, extras, isNativeApp } from '../lib/native';
 import {
   AUTO_PHOTOS, betterSong, dayFacts, defaultJournal, entryOf, parseWeather, pickPhotos, placesAt, setDaySentence, songOfDay, upsertEntry, weatherOf, weatherUrl,
   type DayFacts, type DayPhoto, type RecentPlay, type WeatherIcon,
 } from '../lib/journal';
 import { api, loadToken, SpotifyError } from '../lib/spotify';
+import { duration, listing, times } from '../lib/headline';
 import { moodOf } from '../lib/review';
+import { Full } from './full';
+import { Sheet } from './sheet';
+import { Row } from './ui';
 
 /**
  * Tagebuch: sammelt beim Öffnen der App (und stündlich) Wetter, Lied des Tages, Fotos und Orte für heute
@@ -205,32 +208,20 @@ const WEATHER_ICONS: Record<WeatherIcon, LucideIcon> = {
   sonne: Sun, wolkig: CloudSun, bedeckt: Cloud, nebel: CloudFog, niesel: CloudDrizzle, regen: CloudRain, schnee: CloudSnow, gewitter: CloudLightning,
 };
 
-export function WeatherBadge({ code, max, min }: { code: number; max: number; min: number }) {
+function Weather({ code, max, min }: { code: number; max: number; min: number }) {
   const w = weatherOf(code);
   const Icon = WEATHER_ICONS[w.icon];
-  return (
-    <span className="journal-weather" title={`${w.label}, ${min}° bis ${max}°`}>
-      <Icon size={16} aria-hidden />
-      <span>{max}°<span className="muted"> / {min}°</span></span>
-    </span>
-  );
+  return <span className="day-weather" title={`${w.label}, ${min}° bis ${max}°`}><Icon size={18} strokeWidth={1.8} aria-label={w.label} />{max}°</span>;
 }
 
 /** Großansicht eines Fotos */
 function Lightbox({ id, onClose }: { id: string; onClose: () => void }) {
   const big = usePhotoThumbs([id], 1600)[id];
   const small = usePhotoThumbs([id], 360)[id];
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-  return createPortal(
-    <div className="journal-lightbox" role="dialog" aria-modal="true" aria-label="Foto" onClick={onClose}>
-      {(big || small) && <img src={big || small} alt="" />}
-      <button type="button" className="icon" aria-label="Schließen" onClick={onClose}><X size={20} /></button>
-    </div>,
-    document.body,
+  return (
+    <Full label="Foto" className="photo" onClose={onClose}>
+      <button type="button" className="photo-stage" onClick={onClose} aria-label="Foto schließen">{(big || small) && <img src={big || small} alt="" />}</button>
+    </Full>
   );
 }
 
@@ -243,37 +234,24 @@ function PhotoPicker({ date, chosen, onSave, onClose }: { date: DateStr; chosen:
   }, [date]);
   const thumbs = usePhotoThumbs((photos ?? []).map((p) => p.id).slice(0, 24), 240);
   const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
-  return createPortal(
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label="Fotos wählen">
-        <div className="row between">
-          <h2>Fotos vom {parseDate(date).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}</h2>
-          <button type="button" className="icon" onClick={onClose} aria-label="Schließen">×</button>
-        </div>
-        {photos === null ? (
-          <p className="muted small">Lädt …</p>
-        ) : photos.length === 0 ? (
-          <p className="muted small">An diesem Tag gibt es keine Fotos in deiner Mediathek (oder Daywerk darf sie nicht sehen).</p>
-        ) : (
-          <div className="journal-pick">
-            {photos.slice(0, 24).map((p) => (
-              <button key={p.id} type="button" className={sel.includes(p.id) ? 'on' : ''} aria-pressed={sel.includes(p.id)} onClick={() => toggle(p.id)}>
-                {thumbs[p.id] ? <img src={thumbs[p.id]} alt="" /> : <span />}
-                <small>{p.at.slice(11)}</small>
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="row between">
-          <span className="small muted">{sel.length} gewählt</span>
-          <div className="row">
-            <button type="button" onClick={onClose}>Abbrechen</button>
-            <button type="button" className="primary" onClick={() => onSave(photos ? photos.filter((p) => sel.includes(p.id)).map((p) => p.id) : sel)}>Übernehmen</button>
-          </div>
-        </div>
-      </div>
-    </div>,
-    document.body,
+  return (
+    <Sheet
+      title={`Fotos vom ${parseDate(date).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' })}`} onClose={onClose}
+      submitLabel={sel.length ? `${sel.length} übernehmen` : 'Ohne Fotos'} onSubmit={() => onSave(photos ? photos.filter((p) => sel.includes(p.id)).map((p) => p.id) : sel)}
+    >
+      {photos === null ? <div className="loading" role="status" aria-label="Fotos werden geladen" />
+        : photos.length === 0 ? <p className="muted">An diesem Tag gibt es keine Fotos in deiner Mediathek, oder Daywerk darf sie nicht sehen.</p>
+          : (
+            <div className="photo-grid">
+              {photos.slice(0, 24).map((p) => (
+                <button key={p.id} type="button" className={sel.includes(p.id) ? 'on' : ''} aria-pressed={sel.includes(p.id)} aria-label={`Foto von ${p.at.slice(11)}`} onClick={() => toggle(p.id)}>
+                  {thumbs[p.id] && <img src={thumbs[p.id]} alt="" />}
+                  <i><Check size={15} strokeWidth={2.6} aria-hidden="true" /></i>
+                </button>
+              ))}
+            </div>
+          )}
+    </Sheet>
   );
 }
 
@@ -283,25 +261,17 @@ function Photos({ entry, date, editable }: { entry: JournalEntry | null; date: D
   const thumbs = usePhotoThumbs(ids, 480);
   const [open, setOpen] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
-  const native = isNativeApp();
-  if (!ids.length && !(native && editable)) return null;
+  if (!isNativeApp() || (!ids.length && !editable)) return null;
   return (
     <>
-      {ids.length > 0 && native && (
-        <div className={`journal-photos n${Math.min(ids.length, 4)}`}>
+      {ids.length > 0 && (
+        <div className={`photos n${Math.min(ids.length, 4)}`}>
           {ids.slice(0, 4).map((id) => (
-            <button key={id} type="button" onClick={() => setOpen(id)} aria-label="Foto ansehen">
-              {thumbs[id] ? <img src={thumbs[id]} alt="" /> : <span className="journal-photo-wait" />}
-            </button>
+            <button key={id} type="button" onClick={() => setOpen(id)} aria-label="Foto ansehen">{thumbs[id] && <img src={thumbs[id]} alt="" />}</button>
           ))}
         </div>
       )}
-      {ids.length > 0 && !native && (
-        <span className="journal-chip"><ImageIcon size={14} aria-hidden /> {ids.length} {ids.length === 1 ? 'Foto' : 'Fotos'} auf dem iPhone</span>
-      )}
-      {native && editable && (
-        <button type="button" className="link small journal-pick-btn" onClick={() => setPicking(true)}>{ids.length ? 'Andere Fotos wählen' : 'Fotos wählen'}</button>
-      )}
+      {editable && <button type="button" className="link" onClick={() => setPicking(true)}>{ids.length ? 'Andere Fotos wählen' : 'Fotos wählen'}</button>}
       {open && <Lightbox id={open} onClose={() => setOpen(null)} />}
       {picking && (
         <PhotoPicker
@@ -322,13 +292,13 @@ function Sentence({ date, value, editable }: { date: DateStr; value: string; edi
   const { mutate } = useStore();
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
-  if (!editable) return value ? <p className="journal-sentence">„{value}“</p> : null;
+  if (!editable) return value ? <p className="day-sentence">{value}</p> : null;
   return (
     <textarea
-      className="journal-input"
+      className="day-sentence"
       rows={2}
       value={text}
-      placeholder="Ein Satz zum Tag …"
+      placeholder="Ein Satz zum Tag"
       aria-label="Satz zum Tag"
       onChange={(e) => setText(e.target.value)}
       onBlur={() => text.trim() !== value && mutate((d) => setDaySentence(d, date, text, newId))}
@@ -336,82 +306,64 @@ function Sentence({ date, value, editable }: { date: DateStr; value: string; edi
   );
 }
 
-const duration = (minutes: number) => (minutes < 60 ? `${Math.round(minutes)} Min.` : `${hours(minutes)} Std.`);
-
-/** Kurze Fakten als Chips */
-function FactChips({ f }: { f: DayFacts }) {
-  const chips: { key: string; text: string; color?: string }[] = [];
-  if (f.mood) chips.push({ key: 'mood', text: moodOf(f.mood).label, color: moodOf(f.mood).color });
-  if (f.steps) chips.push({ key: 'steps', text: `${f.steps.toLocaleString('de-DE')} Schritte` });
-  for (const [i, w] of f.workouts.entries()) chips.push({ key: `w${i}`, text: w.minutes ? `${w.title} · ${w.minutes} Min.` : w.title });
-  if (f.ringsTotal && f.ringsClosed) chips.push({ key: 'rings', text: f.ringsClosed === f.ringsTotal ? 'Alle Ringe zu' : `${f.ringsClosed} von ${f.ringsTotal} Ringen` });
-  if (f.learnMinutes) chips.push({ key: 'learn', text: `${duration(f.learnMinutes)} gelernt` });
-  if (f.tasksDone) chips.push({ key: 'tasks', text: `${f.tasksDone} ${f.tasksDone === 1 ? 'Aufgabe' : 'Aufgaben'} erledigt` });
-  if (f.sleepMinutes) chips.push({ key: 'sleep', text: `${duration(f.sleepMinutes)} Schlaf` });
-  if (f.trip) chips.push({ key: 'trip', text: f.trip });
-  for (const b of f.birthdays) chips.push({ key: `b${b}`, text: `Geburtstag: ${b}` });
-  if (!chips.length) return null;
-  return (
-    <div className="journal-chips">
-      {chips.map((c) => (
-        <span key={c.key} className="journal-chip">
-          {c.color && <i style={{ background: c.color }} aria-hidden />}
-          {c.text}
-        </span>
-      ))}
-    </div>
-  );
+/** Was an dem Tag war, als ein leiser Satz */
+function facts(f: DayFacts): string {
+  const list: string[] = [];
+  if (f.mood) list.push(moodOf(f.mood).label);
+  if (f.steps) list.push(`${f.steps.toLocaleString('de-DE')} Schritte`);
+  for (const w of f.workouts) list.push(w.minutes ? `${w.title} (${w.minutes} Minuten)` : w.title);
+  if (f.ringsTotal && f.ringsClosed) list.push(f.ringsClosed === f.ringsTotal ? 'alle Ringe zu' : `${f.ringsClosed} von ${f.ringsTotal} Ringen`);
+  if (f.learnMinutes) list.push(`${duration(f.learnMinutes)} gelernt`);
+  if (f.tasksDone) list.push(`${f.tasksDone} ${f.tasksDone === 1 ? 'Aufgabe' : 'Aufgaben'} erledigt`);
+  if (f.sleepMinutes) list.push(`${duration(f.sleepMinutes)} Schlaf`);
+  if (f.trip) list.push(f.trip);
+  for (const b of f.birthdays) list.push(`Geburtstag von ${b}`);
+  if (f.places.length) list.push(listing(f.places, 4));
+  if (f.events.length) list.push(listing(f.events, 4));
+  if (!isNativeApp() && f.entry?.photos.length) list.push(`${f.entry.photos.length} ${f.entry.photos.length === 1 ? 'Foto' : 'Fotos'} auf dem iPhone`);
+  if (!list.length) return '';
+  const text = list.join(', ');
+  return `${text.slice(0, 1).toUpperCase()}${text.slice(1)}.`;
 }
 
 const dayLabel = (date: DateStr) => {
   const t = today();
   if (date === t) return 'Heute';
   if (date === addDays(t, -1)) return 'Gestern';
-  return parseDate(date).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', ...(date.slice(0, 4) !== t.slice(0, 4) ? { year: 'numeric' } : {}) });
+  return date.slice(0, 4) === t.slice(0, 4) ? longDate(date) : `${longDate(date)} ${date.slice(0, 4)}`;
 };
 
-/** Eine Tageskarte. `editable`: Satz und Fotos lassen sich ändern; `hero`: dunkel, z. B. „Heute vor einem Jahr“ */
-export function DayCard({ date, editable = false, hero = false, title }: { date: DateStr; editable?: boolean; hero?: boolean; title?: string }) {
+/** Ein Tag im Tagebuch. `editable`: Satz und Fotos lassen sich ändern; `bare`: ohne Datum und Stern (Tagesabschluss) */
+export function DayCard({ date, editable = false, bare = false, title }: { date: DateStr; editable?: boolean; bare?: boolean; title?: string }) {
   const { data, mutate } = useStore();
   const f = useMemo(() => dayFacts(data, date), [data, date]);
   const e = f.entry;
+  const text = facts(f);
   return (
-    <article className={`journal-card${hero ? ' hero' : ''}`}>
-      <header className="journal-head">
-        <div className="grow">
-          {title && <span className="journal-kicker">{title}</span>}
-          <h3>{dayLabel(date)}</h3>
-        </div>
-        {e?.weather && <WeatherBadge {...e.weather} />}
-        <button
-          type="button"
-          className={`icon journal-star${e?.starred ? ' on' : ''}`}
-          aria-pressed={!!e?.starred}
-          aria-label={e?.starred ? 'Markierung entfernen' : 'Tag markieren'}
-          onClick={() => mutate((d) => upsertEntry(d, date, { starred: !entryOf(d, date)?.starred }, newId))}
-        >
-          <Star size={18} />
-        </button>
-      </header>
-      <Photos entry={e} date={date} editable={editable} />
-      <Sentence date={date} value={f.sentence} editable={editable} />
-      <FactChips f={f} />
-      {(f.places.length > 0 || f.events.length > 0) && (
-        <p className="journal-line small muted">
-          {f.places.length > 0 && <><MapPin size={13} aria-hidden /> {f.places.slice(0, 4).join(', ')}{f.places.length > 4 ? ` und ${f.places.length - 4} mehr` : ''}</>}
-          {f.places.length > 0 && f.events.length > 0 && ' · '}
-          {f.events.length > 0 && `${f.events.slice(0, 3).join(', ')}${f.events.length > 3 ? ` und ${f.events.length - 3} mehr` : ''}`}
-        </p>
+    <article className="day">
+      {!bare && (
+        <header className="panel-head">
+          <h2>{title ?? dayLabel(date)}{title && <small>{dayLabel(date)}</small>}</h2>
+          {e?.weather && <Weather {...e.weather} />}
+          <button
+            type="button" className={`icon star ${e?.starred ? 'on' : ''}`} aria-pressed={!!e?.starred} aria-label={e?.starred ? 'Markierung entfernen' : 'Tag markieren'}
+            onClick={() => mutate((d) => upsertEntry(d, date, { starred: !entryOf(d, date)?.starred }, newId))}
+          >
+            <Star size={20} strokeWidth={1.8} aria-hidden="true" />
+          </button>
+        </header>
       )}
+      <Sentence date={date} value={f.sentence} editable={editable} />
+      <Photos entry={e} date={date} editable={editable} />
+      {text && <p className="note">{text}</p>}
       {e?.song && (
-        <a className="journal-song" href={e.song.url || undefined} target="_blank" rel="noreferrer">
-          {e.song.image ? <img src={e.song.image} alt="" /> : <span className="journal-song-ph"><Music size={16} /></span>}
-          <span className="grow">
-            <small>Lied des Tages{e.song.plays > 1 ? ` · ${e.song.plays}× gehört` : ''}</small>
-            <strong>{e.song.title}</strong>
-            <span className="muted">{e.song.artist}</span>
-          </span>
-        </a>
+        <ul className="list">
+          <Row
+            icon={e.song.image ? <img className="cover-small" src={e.song.image} alt="" /> : <Music size={22} strokeWidth={1.7} />}
+            title={e.song.title} sub={`${e.song.artist}${e.song.plays > 1 ? `, ${times(e.song.plays)} gehört` : ''}`}
+            onClick={() => e.song?.url && window.open(e.song.url, '_blank', 'noreferrer')}
+          />
+        </ul>
       )}
     </article>
   );

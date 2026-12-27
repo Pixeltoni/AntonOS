@@ -1,5 +1,6 @@
 import type { DateStr, Person } from '../types';
 import { daysBetween } from './dates';
+import { amount, inline, type Line } from './headline';
 
 export const PERSON_GROUPS = ['Familie', 'Freunde', 'Uni', 'WG', 'Arbeit'];
 export const PERSON_COLORS = ['#FF2D55', '#34C759', '#5AC8FA', '#AF52DE', '#FF9500', '#007AFF', '#A2845E'];
@@ -69,7 +70,7 @@ export function daysLabel(days: number): string {
 }
 
 /**
- * Tage seit dem letzten Kontakt, wenn es Zeit wird, sich zu melden – sonst null.
+ * Tage seit dem letzten Kontakt, wenn es Zeit wird, sich zu melden, sonst null.
  * Ohne eingetragenen Kontakt gilt die Person sofort als „dran“.
  */
 export function contactDue(p: Pick<Person, 'contactEvery' | 'lastContact'>, on: DateStr): number | null {
@@ -95,4 +96,17 @@ export function sinceLabel(from: DateStr, on: DateStr): string {
 export function birthdayFromDate(value: string, yearKnown: boolean): Pick<Person, 'birthday' | 'birthYear'> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return { birthday: '', birthYear: null };
   return { birthday: value.slice(5), birthYear: yearKnown ? Number(value.slice(0, 4)) : null };
+}
+
+/** „Lea hat morgen Geburtstag. Das wird der 24., eine Geschenkidee wartet.“ */
+export function peopleLine(people: Person[], on: DateStr): Line {
+  if (!people.length) return ['Noch niemand hier.', 'Trag Geburtstage ein, Daywerk erinnert dich eine Woche vorher.'];
+  const next = upcomingBirthdays(people, on)[0];
+  const due = people.filter((p) => contactDue(p, on) !== null);
+  if (!next || (next.days > 30 && due.length)) {
+    return due.length ? [due.length === 1 ? `Melde dich mal bei ${inline(due[0].name)}.` : `Bei ${due.length} Menschen wird es Zeit.`, 'Ein kurzer Gruß reicht oft.'] : [`${amount(people.length, 'Mensch', 'Menschen', '')}.`, 'Geburtstage sind noch keine eingetragen.'];
+  }
+  const ideas = next.person.gifts.filter((g) => !g.done).length;
+  const gift = ideas ? `${ideas === 1 ? 'eine Geschenkidee wartet' : `${ideas} Geschenkideen warten`}` : 'eine Geschenkidee fehlt noch';
+  return [`${inline(next.person.name)} hat ${daysLabel(next.days)} Geburtstag.`, next.age ? `Das wird der ${next.age}., ${gift}.` : `${gift.charAt(0).toUpperCase()}${gift.slice(1)}.`];
 }

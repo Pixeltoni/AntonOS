@@ -1,5 +1,6 @@
 import type { DateStr, ExerciseLog, ID, PlanExercise, SetLog, TrainingDay, Workout } from '../types';
-import { addDays } from './dates';
+import { addDays, daysBetween, relativeLabel } from './dates';
+import { inline, roughly, word, type Line } from './headline';
 import { weekdayOf } from './recurrence';
 
 /** Vorlage für einen Push/Pull-Split (ohne IDs, die vergibt der Aufrufer) */
@@ -90,14 +91,14 @@ export function bestSet(sets: SetLog[]): SetLog | null {
   return best;
 }
 
-/** „60 kg × 10 · 10 · 8“, „60×10 · 62,5×8“ bei wechselndem Gewicht, ohne Gewicht „15 · 12 · 10 Wdh.“ */
+/** „60 kg × 10, 10, 8“, „60 kg × 10, 62,5 kg × 8“ bei wechselndem Gewicht, ohne Gewicht „15, 12, 10 Wdh.“ */
 export function formatSets(sets: SetLog[], timed = false): string {
   const v = validSets(sets);
-  if (v.length === 0) return '–';
+  if (v.length === 0) return 'nichts';
   const same = v.every((s) => s.weight === v[0].weight);
-  if (same && v[0].weight <= 0) return `${v.map((s) => s.reps).join(' · ')} ${timed ? 'Sek.' : 'Wdh.'}`;
-  if (same) return `${formatNumber(v[0].weight)} kg × ${v.map((s) => s.reps).join(' · ')}`;
-  return v.map((s) => `${formatNumber(s.weight)}×${s.reps}`).join(' · ');
+  if (same && v[0].weight <= 0) return `${v.map((s) => s.reps).join(', ')} ${timed ? 'Sek.' : 'Wdh.'}`;
+  if (same) return `${formatNumber(v[0].weight)} kg × ${v.map((s) => s.reps).join(', ')}`;
+  return v.map((s) => `${formatNumber(s.weight)} kg × ${s.reps}`).join(', ');
 }
 
 const sameExercise = (log: ExerciseLog, exerciseId: ID, name: string) =>
@@ -317,18 +318,18 @@ export function setText(weight: number, reps: number, timed = false): string {
   return count;
 }
 
-/** „62,5 kg × 6 · 6 · 6“ bzw. „40 · 40 · 40 Sek.“ */
+/** „62,5 kg × 6, 6, 6“ bzw. „40, 40, 40 Sek.“ */
 export function formatTarget(t: NextTarget, timed = false): string {
-  if (t.weight <= 0) return `${t.reps.join(' · ')} ${timed ? 'Sek.' : 'Wdh.'}`;
+  if (t.weight <= 0) return `${t.reps.join(', ')} ${timed ? 'Sek.' : 'Wdh.'}`;
   return formatSets(t.reps.map((reps) => ({ weight: t.weight, reps })));
 }
 
-/** „↑ +2,5 kg“, „+2 Wdh.“, „alle Sätze schaffen“ bzw. „↓ −5 kg“ */
+/** „2,5 kg mehr“, „2 Wdh. mehr“, „alle Sätze schaffen“ bzw. „5 kg weniger“ */
 export function describeTarget(t: NextTarget, timed = false): string {
-  if (t.kind === 'steigern') return `↑ +${formatNumber(t.plus)} kg`;
-  if (t.kind === 'leichter') return `↓ −${formatNumber(t.plus)} kg`;
+  if (t.kind === 'steigern') return `${formatNumber(t.plus)} kg mehr`;
+  if (t.kind === 'leichter') return `${formatNumber(t.plus)} kg weniger`;
   if (t.kind === 'halten') return 'alle Sätze schaffen';
-  return `+${t.plus} ${timed ? 'Sek.' : 'Wdh.'}`;
+  return `${t.plus} ${timed ? 'Sek.' : 'Wdh.'} mehr`;
 }
 
 /** Für die Karte eines Trainingstags: Wo kommt heute mehr Gewicht drauf, wo ist eine leichtere Einheit dran? */
@@ -342,4 +343,25 @@ export function dayTargetSummary(day: TrainingDay, workouts: Workout[], date: Da
     else if (t?.kind === 'leichter') lighter.push(e.name);
   }
   return { up, lighter };
+}
+
+/* ---------- Der Satz oben ---------- */
+
+/** „Push ist dran. Zuletzt vor 4 Tagen, diese Woche 1:14 Stunden.“ `running` sind die geschafften Sätze des laufenden Trainings */
+export function trainingLine({ plan, workouts, day, weekMinutes, running }: {
+  plan: TrainingDay[]; workouts: Workout[]; day: DateStr; weekMinutes: number; running: { name: string; sets: number } | null;
+}): Line {
+  if (running) return [`${inline(running.name)} läuft.`, running.sets ? `${running.sets === 1 ? 'Ein Satz ist' : `${word(running.sets)} Sätze sind`} geschafft.` : undefined];
+  const week = weekMinutes ? `Diese Woche ${roughly(weekMinutes)}.` : 'Diese Woche noch nichts.';
+  const today = workouts.filter((w) => w.done && w.date === day);
+  if (today.length) return [`${inline(today[today.length - 1].title)} ist geschafft.`, week];
+  const next = nextTrainingDay(plan, workouts);
+  const due = workouts.filter((w) => !w.done && w.date >= day).sort((a, b) => a.date.localeCompare(b.date))[0];
+  if (due && (due.date === day || !next)) return [`${inline(due.title)} ist ${relativeLabel(due.date, day)} dran.`, week];
+  if (next) {
+    const last = lastSessionOf(workouts, next.id);
+    const ago = last ? daysBetween(last.date, day) : 0;
+    return [`${inline(next.name)} ist dran.`, last ? `Zuletzt ${ago === 1 ? 'gestern' : `vor ${ago} Tagen`}, ${week.charAt(0).toLowerCase()}${week.slice(1)}` : week];
+  }
+  return workouts.some((w) => w.done) ? [week, 'Leg einen Plan an, dann siehst du bei jedem Satz das Ziel.'] : ['Noch kein Training.', 'Trag eins ein oder leg einen Plan an.'];
 }

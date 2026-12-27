@@ -6,6 +6,7 @@ import { notify } from '../lib/notify';
 import { success } from '../lib/haptics';
 import { chime } from './focus';
 import { useToast } from './toast';
+import { Progress } from './ui';
 
 const KEY = 'antonos:satzpause';
 
@@ -52,7 +53,7 @@ export function useNow(active: boolean, ms = 250): number {
   return now;
 }
 
-const noticeBody = (t: RestTimer) => [t.next && `Weiter: ${t.next}`, t.goal && `Ziel: ${t.goal}`].filter(Boolean).join(' · ') || 'Auf zum nächsten Satz!';
+const noticeBody = (t: RestTimer) => [t.next && `Weiter: ${t.next}`, t.goal && `Ziel: ${t.goal}`].filter(Boolean).join(', ') || 'Auf zum nächsten Satz.';
 
 /**
  * Satzpause beim Training: läuft global weiter (auch bei geschlossenem Eintragen-Fenster und nach dem Neuladen),
@@ -80,7 +81,7 @@ export function RestProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isNativeApp()) return;
     const t = ref.current;
-    if (t) void planRestNotice(t.endAt, 'Satzpause vorbei 🏋️', noticeBody(t));
+    if (t) void planRestNotice(t.endAt, 'Satzpause vorbei', noticeBody(t));
     else void cancelRestNotice();
   }, [endAt]);
 
@@ -108,7 +109,7 @@ export function RestProvider({ children }: { children: ReactNode }) {
         chime();
         success();
       }
-      if (-left < 10 * 60_000) show(`🏋️ Pause vorbei${t.next ? ` – weiter: ${t.next}` : ''}`, undefined, 6000);
+      if (-left < 10 * 60_000) show(t.next ? `Pause vorbei, weiter mit ${t.next}` : 'Pause vorbei', undefined, 6000);
     };
     step();
     const id = setInterval(step, 250);
@@ -134,27 +135,19 @@ export function RestProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-/** Countdown der Satzpause mit „+30 s“ und „Überspringen“ */
-export function RestBar({ compact }: { compact?: boolean }) {
+/** Satzpause: Restzeit, was danach kommt, verlängern oder weiter */
+export function RestBar() {
   const { timer, extend, skip } = useRest();
   const now = useNow(!!timer);
   if (!timer) return null;
   const left = restLeft(timer, now);
   return (
-    <div className={`rest-bar ${compact ? 'compact' : ''}`} role="timer" aria-label={`Satzpause, noch ${mmss(left)}`}>
-      <div className="rest-top">
-        <span className="rest-time">{mmss(left)}</span>
-        <span className="rest-label">{compact ? 'Pause' : 'Satzpause'}</span>
-        <button type="button" className="rest-btn" onClick={() => extend(30)}>+30 s</button>
-        <button type="button" className="rest-btn" onClick={skip}>Überspringen</button>
-      </div>
-      <div className="rest-track" aria-hidden><i style={{ width: `${restProgress(timer, now) * 100}%` }} /></div>
-      {(timer.next || timer.goal) && (
-        <div className="rest-next small">
-          {timer.next && <span>Als Nächstes: <b>{timer.next}</b></span>}
-          {timer.goal && <span className="rest-goal">🎯 {timer.goal}</span>}
-        </div>
-      )}
+    <div className="rest" role="timer" aria-label={`Satzpause, noch ${mmss(left)}`}>
+      <strong className="rest-time">{mmss(left)}</strong>
+      <button type="button" className="small-pill" onClick={() => extend(30)} aria-label="30 Sekunden länger">+30</button>
+      <button type="button" className="small-pill" onClick={skip}>Weiter</button>
+      <p className="note">{timer.next ? `Danach ${[timer.next, timer.goal].filter(Boolean).join(', ')}` : 'Gleich geht es weiter'}</p>
+      <Progress value={restProgress(timer, now) * 100} />
     </div>
   );
 }

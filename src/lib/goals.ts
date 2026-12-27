@@ -31,7 +31,7 @@ export type GoalSources = Pick<Data, 'pots' | 'transactions' | 'cards' | 'course
 export interface Measure {
   /** Erreicht, 0–1 */
   share: number;
-  /** Name, z. B. „✈️ Auslandssemester“ */
+  /** Name, z. B. „Auslandssemester“ */
   label: string;
   /** Stand, z. B. „1.240 € von 3.000 €“ */
   text: string;
@@ -61,7 +61,7 @@ export function measureResult(kr: KeyResult, src: GoalSources, day: DateStr): Me
   const last28 = addDays(day, -27);
   const target = kr.target ?? defaultTarget(kr.kind) ?? 1;
   const base = (label: string, href: string) => ({ label: kr.label?.trim() || label, href, missing: false, week: '' });
-  const gone = (label: string, href: string): Measure => ({ ...base(label, href), share: 0, text: 'Verknüpfung fehlt – bitte neu wählen', missing: true });
+  const gone = (label: string, href: string): Measure => ({ ...base(label, href), share: 0, text: 'Gibt es nicht mehr, bitte neu wählen', missing: true });
 
   switch (kr.kind) {
     case 'spartopf': {
@@ -76,7 +76,7 @@ export function measureResult(kr: KeyResult, src: GoalSources, day: DateStr): Me
         moved += t.description.startsWith('Aus Spartopf') ? -t.amount : t.amount;
       }
       return {
-        ...base(`${pot.icon} ${pot.name}`, '#/finanzen'),
+        ...base(pot.name, '#/finanzen'),
         share: pot.target > 0 ? clamp(pot.saved / pot.target) : 0,
         text: `${euro(pot.saved)} von ${euro(pot.target)}`,
         week: moved > 0 ? `+${euro(Math.round(moved * 100) / 100)} gespart` : moved < 0 ? `${euro(Math.round(-moved * 100) / 100)} entnommen` : '',
@@ -104,7 +104,7 @@ export function measureResult(kr: KeyResult, src: GoalSources, day: DateStr): Me
       return {
         ...base(`${num(target)}× Training pro Woche`, '#/training'),
         share: clamp(recent / (4 * target)),
-        text: `Ø ${num(recent / 4)} pro Woche (4 Wochen) · Ziel ${num(target)}`,
+        text: `zuletzt ${num(recent / 4)}`,
         week: now ? plural(now, 'Training', 'Trainings') : '',
       };
     }
@@ -115,11 +115,11 @@ export function measureResult(kr: KeyResult, src: GoalSources, day: DateStr): Me
       const used = Math.min(100, own.reduce((s, g) => s + g.weight, 0));
       const grade = courseGrade(src.grades, course.id);
       const label = `${course.name} mit ${formatGrade(target, 1)}`;
-      if (grade === null) return { ...base(label, '#/noten'), share: 0, text: `Noch keine Note · Ziel ${formatGrade(target, 1)}` };
+      if (grade === null) return { ...base(label, '#/noten'), share: 0, text: 'Noch keine Note' };
       return {
         ...base(label, '#/noten'),
         share: clamp((used / 100) * gradeQuality(grade, target)),
-        text: `Kursnote ${formatGrade(truncateGrade(grade), 1)} · Ziel ${formatGrade(target, 1)}${used < 100 ? ` · ${100 - used} % offen` : ''}`,
+        text: `${formatGrade(truncateGrade(grade), 1)}${used < 100 ? `, ${100 - used} % offen` : ''}`,
       };
     }
     case 'schnitt': {
@@ -128,13 +128,13 @@ export function measureResult(kr: KeyResult, src: GoalSources, day: DateStr): Me
       const need = degreeNeed(src.courses, src.grades, total, target);
       const s = summary(src.courses, src.grades);
       const label = `Schnitt ${formatGrade(target, 1)}`;
-      if (s.average === null) return { ...base(label, '#/noten'), share: 0, text: `Noch keine Noten · Ziel ${formatGrade(target, 1)}` };
+      if (s.average === null) return { ...base(label, '#/noten'), share: 0, text: 'Noch keine Noten' };
       const graded = need ? need.graded : total;
-      const hint = need ? (need.needed === null ? ' · nicht mehr erreichbar' : ` · in den übrigen ECTS Ø ${formatGrade(need.needed, 1)}`) : '';
+      const hint = need ? (need.needed === null ? ', nicht mehr zu schaffen' : `, ab jetzt ${formatGrade(need.needed, 1)}`) : '';
       return {
         ...base(label, '#/noten'),
         share: clamp((graded / total) * gradeQuality(s.average, target)),
-        text: `Schnitt ${formatGrade(s.truncated, 1)}${hint}`,
+        text: `${formatGrade(s.truncated, 1)}${hint}`,
       };
     }
     case 'projekt': {
@@ -161,9 +161,9 @@ export function measureResult(kr: KeyResult, src: GoalSources, day: DateStr): Me
         if (d >= from) now += 1;
       }
       return {
-        ...base(`${habit.icon} ${habit.name} an ${num(target)} Tagen pro Woche`, '#/gewohnheiten'),
+        ...base(`${habit.name}, ${num(target)}× pro Woche`, '#/gewohnheiten'),
         share: clamp(recent / (4 * target)),
-        text: `Ø ${num(recent / 4)} Tage pro Woche (4 Wochen) · Ziel ${num(target)}`,
+        text: `zuletzt ${num(recent / 4)}`,
         week: now ? plural(now, 'Tag', 'Tage') : '',
       };
     }

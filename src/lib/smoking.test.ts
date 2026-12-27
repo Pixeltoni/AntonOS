@@ -84,9 +84,9 @@ describe('Zigaretten-Zähler', () => {
   });
 
   it('beschriftet Zeitspannen', () => {
-    expect(durationLabel(42 * 60_000)).toBe('42 min');
-    expect(durationLabel((2 * 60 + 14) * 60_000)).toBe('2 h 14 min');
-    expect(durationLabel((24 + 5) * 3600_000)).toBe('1 Tag 5 h');
+    expect(durationLabel(42 * 60_000)).toBe('42 Min.');
+    expect(durationLabel((2 * 60 + 14) * 60_000)).toBe('2:14 Std.');
+    expect(durationLabel((24 + 5) * 3600_000)).toBe('1 Tag 5 Std.');
   });
 
   it('verteilt auf Stunden und Wochentage', () => {
@@ -179,4 +179,17 @@ describe('Spaß mit Zahlen', () => {
     expect(l.share).toBeCloseTo(0.4);
     expect(cigaretteLength(0)).toMatchObject({ passed: null, times: 0 });
   });
+});
+
+import { smokingLine } from './smoking';
+
+describe('Satz oben auf der Rauchen-Seite', () => {
+  const now = new Date(2026, 11, 23, 12, 0);
+  it('sagt, wie viele und wie lange die letzte her ist', () => {
+    expect(smokingLine(4, 0, new Date(2026, 11, 23, 10, 40), now)).toEqual(['Vier heute.', 'Die letzte ist 1:20 Stunden her.']);
+    expect(smokingLine(4, 7, new Date(2026, 11, 23, 11, 59, 40), now)[1]).toBe('Die letzte ist gerade eben gewesen, noch drei bis zum Limit.');
+    expect(smokingLine(8, 7, new Date(2026, 11, 23, 11, 30), now)[1]).toBe('Die letzte ist 30 Minuten her, eine über dem Limit.');
+    expect(smokingLine(0, 0, new Date(2026, 11, 20, 12, 0), now)).toEqual(['Heute noch keine.', 'Die letzte ist 3 Tage her.']);
+  });
+  it('kennt den leeren Anfang', () => expect(smokingLine(0, 0, null, now)[0]).toBe('Noch keine gezählt.'));
 });

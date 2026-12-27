@@ -1,147 +1,105 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
+import { CirclePause, CirclePlay, Pencil, Trash2 } from 'lucide-react';
 import { useStore } from '../store';
-import type { Recurring } from '../types';
-import { formatDate, relativeLabel, today } from '../lib/dates';
-import { formatMoney, monthKey } from '../lib/life';
-import { categoryStyle, nextBooking } from '../lib/finance';
-import { contractStatus, detectSubscriptions, everyLabel, INTERVALS, isRunning, perMonth, priceChanges, subscriptionTotals, type ContractStatus } from '../lib/subscriptions';
-import { Empty, PageHeader, Panel } from '../components/ui';
+import type { ID, Recurring, TxType } from '../types';
+import { dayMonth, shortDay, today } from '../lib/dates';
+import { euro, formatMoney, monthKey } from '../lib/life';
+import { amount as count, type Line } from '../lib/headline';
+import { amountInput, categoryIcon, nextBooking, parseAmount } from '../lib/finance';
+import { contractStatus, contractText, detectSubscriptions, INTERVALS, isRunning, perMonth, priceChanges, subscriptionTotals } from '../lib/subscriptions';
+import { Choice, Empty, Meter, NameField, PageHeader, Panel, Toggle } from '../components/ui';
 import { AddButton, Sheet } from '../components/sheet';
+import { Sym } from '../components/icons';
 import { useToast } from '../components/toast';
 import { useDelete } from '../components/undo';
+import { usePressMenu } from '../components/pressmenu';
+import { readLocal, writeLocal } from '../components/nav';
+import { AccountSelect, AmountField, CategorySelect } from './Finance';
 
-const CATEGORIES = ['Abos', 'Miete', 'Mobilität', 'Freizeit', 'Studium', 'Gesundheit', 'Sport', 'Versicherung', 'Handy & Internet', 'Sonstiges'];
-const NOTICE_OPTIONS = [
-  { days: 0, label: 'keine' },
-  { days: 14, label: '2 Wochen' },
-  { days: 30, label: '1 Monat' },
-  { days: 60, label: '2 Monate' },
-  { days: 90, label: '3 Monate' },
-];
-const RENEW_OPTIONS = [
-  { months: 0, label: 'endet von selbst' },
-  { months: 1, label: 'um 1 Monat' },
-  { months: 12, label: 'um 12 Monate' },
-  { months: 24, label: 'um 24 Monate' },
-];
+const NOTICE: [number, string][] = [[0, 'keine'], [14, '2 Wochen'], [30, '1 Monat'], [60, '2 Monate'], [90, '3 Monate']];
+const RENEW: [number, string][] = [[0, 'endet von selbst'], [1, 'um 1 Monat'], [12, 'um 12 Monate'], [24, 'um 24 Monate']];
 const DISMISSED_KEY = 'antonos:abo-vorschlaege-aus';
 
-const parseAmount = (raw: string) => {
-  const v = Number(raw.trim().replace(/\s|€/g, '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'));
-  return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
-};
-
-/** Farbiges Kästchen mit Anfangsbuchstaben in Kategoriefarbe */
-function AboIcon({ r }: { r: Recurring }) {
-  const c = categoryStyle(r.category).color;
-  return <span className="abo-icon" style={{ background: c }} aria-hidden>{(r.description || r.category).trim().charAt(0).toUpperCase()}</span>;
-}
-
-function statusText(s: ContractStatus): string {
-  switch (s.state) {
-    case 'gekuendigt':
-      return `gekündigt zum ${formatDate(s.deadline!)}`;
-    case 'beendet':
-      return `beendet am ${formatDate(s.deadline!)}`;
-    case 'pausiert':
-      return 'pausiert';
-    case 'frist':
-      return s.daysLeft === 0 ? 'heute letzter Tag zum Kündigen' : `Kündigen bis ${formatDate(s.deadline!)}`;
-    case 'laufzeit':
-      return `Laufzeit bis ${formatDate(s.termEnd!)} · kündbar bis ${formatDate(s.deadline!)}`;
-    case 'flexibel':
-      return 'jederzeit kündbar';
-  }
-}
+const everyName = (every = 1) => INTERVALS.find((i) => i.months === every)?.label ?? `alle ${every} Monate`;
 
 type Draft = Omit<Recurring, 'id'>;
 const blank = (): Draft => ({ type: 'Ausgabe', description: '', amount: 0, category: 'Abos', account: 'Girokonto', day: Number(today().slice(8)), start: monthKey(today()), lastBooked: null, every: 1, termEnd: null, noticeDays: 0, renewMonths: 0, endsOn: null });
 
-/** Abo anlegen oder bearbeiten */
-function AboSheet({ initial, id, onClose }: { initial: Draft; id?: string; onClose: () => void }) {
+/** Feste Zahlung oder Einnahme anlegen und ändern */
+function AboSheet({ initial, id, onClose }: { initial: Draft; id?: ID; onClose: () => void }) {
   const { add, update } = useStore();
   const del = useDelete();
   const [d, setD] = useState(initial);
-  const [amount, setAmount] = useState(initial.amount ? String(initial.amount).replace('.', ',') : '');
+  const [amount, setAmount] = useState(amountInput(initial.amount));
   const [contract, setContract] = useState(!!initial.termEnd);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
-  const value = parseAmount(amount);
+  const value = Math.abs(parseAmount(amount));
+  const fixed = contract && d.type === 'Ausgabe';
+  const save = () => {
+    const next = { ...d, description: d.description.trim(), amount: value, termEnd: fixed ? d.termEnd || null : null, noticeDays: fixed ? d.noticeDays : 0, renewMonths: fixed ? d.renewMonths : 0 };
+    if (id) update('recurring', id, next);
+    else add('recurring', next);
+    onClose();
+  };
   return (
-    <Sheet
-      title={id ? 'Abo bearbeiten' : 'Neues Abo'}
-      submitLabel={id ? 'Sichern' : 'Hinzufügen'}
-      submitDisabled={!d.description.trim() || !(value > 0)}
-      onClose={onClose}
-      onSubmit={() => {
-        const next = { ...d, description: d.description.trim(), amount: value, termEnd: contract ? d.termEnd || null : null, noticeDays: contract ? d.noticeDays : 0, renewMonths: contract ? d.renewMonths : 0 };
-        if (id) update('recurring', id, next);
-        else add('recurring', next);
-        onClose();
-      }}
-    >
-      <div className="form-grid">
-        <label className="full">Name<input value={d.description} onChange={(e) => set('description', e.target.value)} placeholder="z. B. Netflix, Fitnessstudio, Handyvertrag" autoFocus={!id} /></label>
-        <label>Betrag in €<input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="9,99" /></label>
-        <label>Abstand
-          <select value={d.every ?? 1} onChange={(e) => set('every', Number(e.target.value))}>
-            {INTERVALS.map((i) => <option key={i.months} value={i.months}>{i.label}</option>)}
-          </select>
-        </label>
-        <label>Am Tag<input type="number" min={1} max={31} value={d.day} onChange={(e) => set('day', Math.min(31, Math.max(1, Number(e.target.value) || 1)))} /></label>
-        <label>{(d.every ?? 1) > 1 ? 'Nächste Abbuchung im Monat' : 'Ab Monat'}<input type="month" value={d.start} onChange={(e) => e.target.value && set('start', e.target.value)} /></label>
-        <label>Kategorie<input list="abo-categories" value={d.category} onChange={(e) => set('category', e.target.value)} /></label>
-        <datalist id="abo-categories">{CATEGORIES.map((c) => <option key={c} value={c} />)}</datalist>
-        <label>Konto<input value={d.account} onChange={(e) => set('account', e.target.value)} /></label>
-        <label className="check full"><input type="checkbox" checked={contract} onChange={(e) => setContract(e.target.checked)} /> Vertrag mit fester Laufzeit</label>
-        {contract && (
-          <>
-            <label>Laufzeit endet am<input type="date" value={d.termEnd ?? ''} onChange={(e) => set('termEnd', e.target.value || null)} /></label>
-            <label>Kündigungsfrist
-              <select value={d.noticeDays ?? 0} onChange={(e) => set('noticeDays', Number(e.target.value))}>
-                {NOTICE_OPTIONS.map((o) => <option key={o.days} value={o.days}>{o.label}</option>)}
-              </select>
-            </label>
-            <label>Ohne Kündigung verlängert sich der Vertrag
-              <select value={d.renewMonths ?? 0} onChange={(e) => set('renewMonths', Number(e.target.value))}>
-                {RENEW_OPTIONS.map((o) => <option key={o.months} value={o.months}>{o.label}</option>)}
-              </select>
-            </label>
-          </>
-        )}
-        {id && <label>Gekündigt zum<input type="date" value={d.endsOn ?? ''} onChange={(e) => set('endsOn', e.target.value || null)} /></label>}
-        {id && <label className="check"><input type="checkbox" checked={!!d.paused} onChange={(e) => set('paused', e.target.checked)} /> Pausiert</label>}
-      </div>
-      <p className="muted small">Daywerk bucht die Zahlung automatisch in den Finanzen und erinnert dich zwei Wochen vor einer Kündigungsfrist.</p>
-      {id && (
-        <button type="button" className="danger" onClick={() => { del('recurring', id, `„${d.description}“`); onClose(); }}>Abo löschen</button>
+    <Sheet title={id ? d.description || d.category : 'Neue feste Zahlung'} submitLabel={id ? 'Sichern' : 'Hinzufügen'} submitDisabled={!d.description.trim() || !(value > 0)} onClose={onClose} onSubmit={save}>
+      <AmountField label="Betrag in Euro" value={amount} onChange={setAmount} autoFocus={!id} />
+      <Choice<TxType> label="Art" value={d.type} options={[['Ausgabe', 'Ausgabe'], ['Einnahme', 'Einnahme']]} onChange={(type) => setD({ ...d, type, category: !id && type === 'Einnahme' && d.category === 'Abos' ? 'Gehalt' : !id && type === 'Ausgabe' && d.category === 'Gehalt' ? 'Abos' : d.category })} />
+      <NameField label="Name" placeholder={d.type === 'Ausgabe' ? 'Handyvertrag' : 'Nebenjob'} value={d.description} onChange={(v) => set('description', v)} />
+      <label>Wie oft<select value={d.every ?? 1} onChange={(e) => set('every', Number(e.target.value))}>{INTERVALS.map((i) => <option key={i.months} value={i.months}>{i.label}</option>)}</select></label>
+      <label>Am Tag<select value={d.day} onChange={(e) => set('day', Number(e.target.value))}>{Array.from({ length: 31 }, (_, i) => <option key={i} value={i + 1}>{i + 1}.</option>)}</select></label>
+      <label>{(d.every ?? 1) > 1 ? 'Zum ersten Mal im' : 'Ab Monat'}<input type="month" value={d.start} onChange={(e) => e.target.value && set('start', e.target.value)} /></label>
+      <CategorySelect value={d.category} onChange={(v) => set('category', v)} />
+      <AccountSelect value={d.account} onChange={(v) => set('account', v)} />
+      {d.type === 'Ausgabe' && <Toggle title="Vertrag mit Laufzeit" text="Zwei Wochen vor der Kündigungsfrist erinnert dich Daywerk." on={contract} onChange={setContract} />}
+      {fixed && (
+        <>
+          <label>Laufzeit endet am<input type="date" value={d.termEnd ?? ''} onChange={(e) => set('termEnd', e.target.value || null)} /></label>
+          <label>Kündigungsfrist<select value={d.noticeDays ?? 0} onChange={(e) => set('noticeDays', Number(e.target.value))}>{NOTICE.map(([days, text]) => <option key={days} value={days}>{text}</option>)}</select></label>
+          <label>Verlängert sich<select value={d.renewMonths ?? 0} onChange={(e) => set('renewMonths', Number(e.target.value))}>{RENEW.map(([months, text]) => <option key={months} value={months}>{text}</option>)}</select></label>
+        </>
       )}
+      {id && <label>{d.type === 'Ausgabe' ? 'Gekündigt zum' : 'Endet am'}<input type="date" value={d.endsOn ?? ''} onChange={(e) => set('endsOn', e.target.value || null)} /></label>}
+      {id && <Toggle title="Pausiert" text="Solange bucht Daywerk nichts." on={!!d.paused} onChange={(on) => set('paused', on)} />}
+      {!id && <p className="note">Daywerk bucht den Betrag dann von selbst in den Finanzen.</p>}
+      {id && <button type="button" className="row-button ruled danger" onClick={() => { onClose(); del('recurring', id, `„${d.description}“`); }}>Löschen</button>}
     </Sheet>
   );
 }
 
-function AboRow({ r, onOpen }: { r: Recurring; onOpen: () => void }) {
+function AboList({ list, onOpen }: { list: Recurring[]; onOpen: (r: Recurring) => void }) {
+  const { update } = useStore();
+  const del = useDelete();
+  const menu = usePressMenu();
   const t = today();
-  const s = contractStatus(r, t);
-  const next = nextBooking(r, t);
-  const ended = s.state === 'beendet' || s.state === 'pausiert';
   return (
-    <li className={`abo-row ${ended ? 'paused' : ''}`}>
-      <button type="button" className="abo-open grow" onClick={onOpen}>
-        <AboIcon r={r} />
-        <span className="grow abo-text">
-          <span className="task-title">{r.description || r.category}</span>
-          <span className={`meta ${s.state === 'frist' ? 'abo-warn' : ''}`}>
-            {!ended && next && <span>{relativeLabel(next, t)}</span>}
-            <span>{everyLabel(r)}</span>
-            <span>{statusText(s)}</span>
-          </span>
-        </span>
-        <span className="abo-amount">
-          <strong className={s.state === 'beendet' ? 'struck' : ''}>{formatMoney(r.amount)}</strong>
-          {(r.every ?? 1) > 1 && <span className="muted small">{formatMoney(perMonth(r))} / Monat</span>}
-        </span>
-      </button>
-    </li>
+    <>
+      <ul className="list" style={{ ['--inset']: '38px' } as CSSProperties}>
+        {list.map((r) => {
+          const s = contractStatus(r, t);
+          const next = nextBooking(r, t);
+          const off = s.state === 'beendet' || s.state === 'pausiert';
+          const name = r.description || r.category;
+          return (
+            <li key={r.id} {...menu.press(() => ({
+              title: name, hint: `${formatMoney(r.amount)} ${everyName(r.every)}`,
+              entries: [
+                { label: 'Bearbeiten', icon: <Pencil size={22} />, run: () => onOpen(r) },
+                ...(s.state === 'beendet' ? [] : [{ label: r.paused ? 'Fortsetzen' : 'Pausieren', icon: r.paused ? <CirclePlay size={22} /> : <CirclePause size={22} />, run: () => update('recurring', r.id, { paused: !r.paused }) }]),
+                { label: 'Löschen', icon: <Trash2 size={22} />, danger: true, section: true, run: () => del('recurring', r.id, `„${name}“`) },
+              ],
+            }))}>
+              <button type="button" className="row-button" onClick={() => onOpen(r)}>
+                <span className="row-icon"><Sym emoji={categoryIcon(r.category)} size={21} /></span>
+                <span className="grow"><strong>{name}</strong><small>{[!off && next && shortDay(next, t), (r.every ?? 1) > 1 && everyName(r.every), contractText(s, t)].filter(Boolean).join(', ')}</small></span>
+                <span className={`amount ${off ? 'muted' : ''}`}>{formatMoney(r.amount)}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {menu.element}
+    </>
   );
 }
 
@@ -149,136 +107,110 @@ export function Subscriptions() {
   const { data, add, update, mutate } = useStore();
   const { show } = useToast();
   const t = today();
-  const [yearly, setYearly] = useState(false);
-  const [sheet, setSheet] = useState<{ initial: Draft; id?: string } | null>(null);
+  const [sheet, setSheet] = useState<{ initial: Draft; id?: ID } | null>(null);
   const [dismissed, setDismissed] = useState<string[]>(() => {
     try {
-      return JSON.parse(localStorage.getItem(DISMISSED_KEY) ?? '[]');
+      return JSON.parse(readLocal(DISMISSED_KEY) ?? '[]') as string[];
     } catch {
       return [];
     }
   });
-  const expenses = data.recurring.filter((r) => r.type === 'Ausgabe');
-  const running = expenses
-    .filter((r) => isRunning(r, t))
-    .map((r) => ({ r, next: nextBooking(r, t) ?? '9999' }))
-    .sort((a, b) => a.next.localeCompare(b.next))
-    .map((x) => x.r);
-  const stopped = expenses.filter((r) => !isRunning(r, t));
+  const byNext = (list: Recurring[]) => list.map((r) => ({ r, next: nextBooking(r, t) ?? '9999' })).sort((a, b) => a.next.localeCompare(b.next)).map((x) => x.r);
+  const running = byNext(data.recurring.filter((r) => isRunning(r, t)));
+  const out = running.filter((r) => r.type === 'Ausgabe');
+  const income = running.filter((r) => r.type === 'Einnahme');
+  const stopped = data.recurring.filter((r) => !isRunning(r, t));
   const totals = subscriptionTotals(data.recurring, t);
-  const deadlines = running.map((r) => ({ r, s: contractStatus(r, t) })).filter((x) => x.s.state === 'frist');
-  const hints = detectSubscriptions(data.transactions, data.recurring, t).filter((h) => !dismissed.includes(h.description.toLowerCase()));
+  const deadlines = out.map((r) => ({ r, s: contractStatus(r, t) })).filter((x) => x.s.state === 'frist');
+  const hints = detectSubscriptions(data.transactions, data.recurring, t).filter((h) => !dismissed.includes(h.description.toLowerCase())).slice(0, 4);
   const changes = priceChanges(data.transactions, data.recurring, t).filter((c) => !dismissed.includes(`preis:${c.recurringId}:${c.to}`));
-  const sum = yearly ? totals.year : totals.month;
+  const open = (r: Recurring) => setSheet({ initial: r, id: r.id });
 
   const dismiss = (name: string) => {
-    const next = [...dismissed, name.toLowerCase()];
+    const next = [...dismissed, name.toLowerCase()].slice(-100);
     setDismissed(next);
-    try {
-      localStorage.setItem(DISMISSED_KEY, JSON.stringify(next.slice(-100)));
-    } catch {
-      // egal
-    }
+    writeLocal(DISMISSED_KEY, JSON.stringify(next));
   };
+  const line: Line = out.length
+    ? [`${euro(totals.month)} im Monat.`, `${count(out.length, 'feste Zahlung', 'feste Zahlungen')}, im Jahr ${out.length === 1 ? 'macht das' : 'sind das zusammen'} ${euro(Math.round(totals.year))}.`]
+    : ['Noch keine Abos.', 'Trag ein, was regelmäßig abgeht, dann bucht Daywerk es von selbst.'];
 
   return (
     <>
-      <PageHeader
-        title="Abos & Verträge"
-        subtitle={running.length ? `${running.length} laufend · ${formatMoney(totals.month)} im Monat` : 'Noch nichts erfasst'}
-        actions={<AddButton label="Neues Abo" onClick={() => setSheet({ initial: blank() })} />}
-      />
-      <div className="abo-top">
-        <div className="abo-summary">
-          <div className="row between">
-            <span className="abo-summary-label">Laufende Kosten</span>
-            <div className="segmented dark" role="radiogroup" aria-label="Zeitraum">
-              <button type="button" role="radio" aria-checked={!yearly} className={!yearly ? 'selected' : ''} onClick={() => setYearly(false)}>Monat</button>
-              <button type="button" role="radio" aria-checked={yearly} className={yearly ? 'selected' : ''} onClick={() => setYearly(true)}>Jahr</button>
-            </div>
-          </div>
-          <div className="abo-sum"><strong>{formatMoney(sum)}</strong><span>pro {yearly ? 'Jahr' : 'Monat'}</span></div>
-          {totals.byCategory.length > 0 && (
-            <>
-              <div className="abo-bar" aria-hidden>
-                {totals.byCategory.map((c) => <span key={c.category} style={{ flex: c.amount, background: categoryStyle(c.category).color }} />)}
-              </div>
-              <ul className="abo-legend">
-                {totals.byCategory.map((c) => (
-                  <li key={c.category}><span className="ring-dot" style={{ background: categoryStyle(c.category).color }} />{c.category}<span className="grow" />{formatMoney(yearly ? c.amount * 12 : c.amount)}</li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-        <div className="stack">
+      <PageHeader title="Abos und Verträge" headline={line} actions={<AddButton label="Neue feste Zahlung" onClick={() => setSheet({ initial: blank() })} />} />
+
+      {(deadlines.length > 0 || changes.length > 0 || hints.length > 0) && (
+        <div className="notices">
           {deadlines.map(({ r, s }) => (
-            <div key={r.id} className="abo-deadline" role="status">
-              <strong>{r.description}: {s.daysLeft === 0 ? 'heute letzter Tag zum Kündigen' : `noch ${s.daysLeft} ${s.daysLeft === 1 ? 'Tag' : 'Tage'} kündbar`}</strong>
-              <span>{(r.renewMonths ?? 0) > 0 ? `Verlängert sich sonst am ${formatDate(s.termEnd!)} um ${r.renewMonths} ${r.renewMonths === 1 ? 'Monat' : 'Monate'}.` : `Läuft am ${formatDate(s.termEnd!)} aus.`}</span>
+            <div key={r.id} className="alert" role="status">
+              <strong>{r.description} {s.daysLeft === 0 ? 'ist nur noch heute kündbar.' : `ist noch ${s.daysLeft === 1 ? 'einen Tag' : `${s.daysLeft} Tage`} kündbar.`}</strong>
+              <p className="note">{(r.renewMonths ?? 0) > 0 ? `Danach verlängert sich der Vertrag am ${dayMonth(s.termEnd!, t)} um ${r.renewMonths === 1 ? 'einen Monat' : `${r.renewMonths} Monate`}.` : `Er läuft am ${dayMonth(s.termEnd!, t)} aus.`}</p>
               <div className="row wrap">
                 <button
-                  type="button"
-                  className="primary"
+                  type="button" className="small-pill"
                   onClick={() => {
-                    add('tasks', { title: `${r.description} kündigen`, courseId: null, kind: 'Aufgabe', status: 'offen', priority: 'hoch', due: s.deadline, note: `Kündigungsfrist: ${formatDate(s.deadline!)}` });
+                    add('tasks', { title: `${r.description} kündigen`, courseId: null, kind: 'Aufgabe', status: 'offen', priority: 'hoch', due: s.deadline, note: `Kündigungsfrist am ${dayMonth(s.deadline!, t)}` });
                     show('Aufgabe angelegt', { label: 'Ansehen', run: () => (location.hash = '#/aufgaben') });
                   }}
                 >
                   Als Aufgabe
                 </button>
-                <button type="button" onClick={() => update('recurring', r.id, { endsOn: s.termEnd })}>Ist gekündigt</button>
+                <button type="button" className="small-pill" onClick={() => update('recurring', r.id, { endsOn: s.termEnd })}>Schon gekündigt</button>
               </div>
             </div>
           ))}
-          {changes.map((c) => (
-            <div key={c.recurringId} className="abo-hint abo-price" role="status">
-              <strong>{c.description}: Preis {c.to > c.from ? 'gestiegen' : 'gesunken'}</strong>
-              <span>
-                Am {formatDate(c.date)} hast du {formatMoney(c.to)} eingetragen, im Abo stehen {formatMoney(c.from)}
-                {' '}({c.to > c.from ? '+' : '−'}{formatMoney(Math.abs(c.to - c.from) * 12 / Math.max(1, data.recurring.find((r) => r.id === c.recurringId)?.every ?? 1))} im Jahr).
-              </span>
-              <div className="row">
-                <button type="button" onClick={() => { update('recurring', c.recurringId, { amount: c.to }); show(`„${c.description}“ kostet jetzt ${formatMoney(c.to)}`); }}>Betrag anpassen</button>
-                <button type="button" className="link-button" onClick={() => dismiss(`preis:${c.recurringId}:${c.to}`)}>Passt so</button>
+          {changes.map((c) => {
+            const every = Math.max(1, data.recurring.find((r) => r.id === c.recurringId)?.every ?? 1);
+            return (
+              <div key={c.recurringId} className="alert" role="status">
+                <strong>{c.description} kostet jetzt {formatMoney(c.to)}.</strong>
+                <p className="note">Im Abo stehen noch {formatMoney(c.from)}. Im Jahr sind das {formatMoney((Math.abs(c.to - c.from) * 12) / every)} {c.to > c.from ? 'mehr' : 'weniger'}.</p>
+                <div className="row wrap">
+                  <button type="button" className="small-pill" onClick={() => { update('recurring', c.recurringId, { amount: c.to }); show(`„${c.description}“ kostet jetzt ${formatMoney(c.to)}`); }}>Betrag anpassen</button>
+                  <button type="button" className="small-pill" onClick={() => dismiss(`preis:${c.recurringId}:${c.to}`)}>Passt so</button>
+                </div>
               </div>
-            </div>
-          ))}
-          {hints.slice(0, 4).map((h) => (
-            <div key={h.description} className="abo-hint">
-              <strong>Abo erkannt: {h.description}</strong>
-              <span>
-                {formatMoney(h.amount)} {INTERVALS.find((i) => i.months === h.every)?.label ?? 'regelmäßig'}, schon {h.months}× bezahlt
-                {h.priceChange && <> · zuletzt teurer: vorher {formatMoney(h.priceChange.from)}</>}
-              </span>
-              <div className="row">
+            );
+          })}
+          {hints.map((h) => (
+            <div key={h.description} className="alert">
+              <strong>Ist {h.description} ein Abo?</strong>
+              <p className="note">Du hast schon {h.months} Mal {everyName(h.every)} {formatMoney(h.amount)} bezahlt{h.priceChange ? `, davor ${formatMoney(h.priceChange.from)}` : ''}.</p>
+              <div className="row wrap">
                 <button
-                  type="button"
+                  type="button" className="small-pill"
                   onClick={() => {
                     mutate((d) => ({ ...d, recurring: [...d.recurring, { id: crypto.randomUUID(), type: 'Ausgabe', description: h.description, amount: h.amount, category: h.category === 'Sonstiges' ? 'Abos' : h.category, account: h.account, day: h.day, start: h.last, lastBooked: h.last, every: h.every }] }));
-                    show(`„${h.description}“ als Abo gespeichert`);
+                    show(`„${h.description}“ als Abo gesichert`);
                   }}
                 >
-                  Als Abo speichern
+                  Ja, eintragen
                 </button>
-                <button type="button" className="link-button" onClick={() => dismiss(h.description)}>Kein Abo</button>
+                <button type="button" className="small-pill" onClick={() => dismiss(h.description)}>Nein</button>
               </div>
             </div>
           ))}
         </div>
-      </div>
-      <Panel title="Nächste Abbuchungen">
-        {running.length === 0 ? <Empty>Noch keine Abos. Tipp mit „+“ eins an – z. B. Netflix, Handyvertrag oder Fitnessstudio.</Empty> : (
-          <ul className="list abo-list">{running.map((r) => <AboRow key={r.id} r={r} onOpen={() => setSheet({ initial: r, id: r.id })} />)}</ul>
-        )}
-      </Panel>
+      )}
+
+      {out.length > 0 && <Panel title="Als Nächstes"><AboList list={out} onOpen={open} /></Panel>}
+      {totals.byCategory.length > 1 && (
+        <Panel title="Im Monat">
+          <ul className="meters">{totals.byCategory.map((c) => <Meter key={c.category} name={c.category} text={formatMoney(c.amount)} share={c.amount / totals.byCategory[0].amount} />)}</ul>
+        </Panel>
+      )}
+      {income.length > 0 && (
+        <Panel title="Kommt herein" actions={<span className="value">{euro(Math.round(income.reduce((s, r) => s + perMonth(r), 0) * 100) / 100)} im Monat</span>}>
+          <AboList list={income} onOpen={open} />
+        </Panel>
+      )}
       {stopped.length > 0 && (
-        <details className="panel abo-stopped">
-          <summary>{stopped.length} beendet oder pausiert</summary>
-          <ul className="list abo-list">{stopped.map((r) => <AboRow key={r.id} r={r} onOpen={() => setSheet({ initial: r, id: r.id })} />)}</ul>
+        <details className="panel">
+          <summary>Beendet oder pausiert <span className="value">{stopped.length}</span></summary>
+          <AboList list={stopped} onOpen={open} />
         </details>
       )}
-      <p className="muted small">Abos sind Daueraufträge aus den <a href="#/finanzen">Finanzen</a> – sie werden dort automatisch gebucht. Einnahmen wie Gehalt stehen nur in den Finanzen.</p>
+      {data.recurring.length === 0 && <Empty>Miete, Handyvertrag, Streaming, Fitnessstudio: alles, was von selbst abgeht.</Empty>}
       {sheet && <AboSheet initial={sheet.initial} id={sheet.id} onClose={() => setSheet(null)} />}
     </>
   );

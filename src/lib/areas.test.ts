@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { demoData } from '../demo';
-import { AREA_COLORS, areaBadges, areaColor, areaHints, areaNow, dayPhase, DEFAULT_TABS, greeting, moveNavItem, NEUTRAL_COLOR, normalizeTabs, pageColor, pushRecent, quickActions, RECENT_MAX, searchAreas, shortLabel, storyWeek, todaySections, todayTiles } from './areas';
+import { AREA_COLORS, areaBadges, areaColor, areaHints, areaNow, dayPhase, DEFAULT_TABS, greeting, groupHint, moveNavItem, NEUTRAL_COLOR, normalizeTabs, pageColor, pushRecent, quickActions, RECENT_MAX, searchAreas, shortLabel, storyWeek, todaySections, todayTiles } from './areas';
 import type { NavItem } from '../types';
 
 describe('Bereichsfarben', () => {
@@ -84,12 +84,10 @@ describe('Heute nach Tageszeit', () => {
   it('früheres Tag-abschließen zieht den Abend vor', () => {
     expect(dayPhase(at(17, 30), '17:00')).toBe('abend');
   });
-  it('abends steht der Abschluss oben, morgens der Termin', () => {
-    expect(todaySections('abend')[0]).toBe('abschluss');
-    expect(todaySections('morgen')[0]).toBe('termin');
-    // Die Routine zur Tageszeit gleich darunter
-    expect(todaySections('morgen')[1]).toBe('routine');
-    expect(todaySections('abend')[1]).toBe('routine');
+  it('morgens steht die Routine oben, abends der Tagesabschluss', () => {
+    expect(todaySections('morgen')[0]).toBe('routine');
+    expect(todaySections('abend').slice(0, 2)).toEqual(['abschluss', 'routine']);
+    expect(todaySections('tag')).not.toContain('abschluss');
   });
   it('Begrüßung', () => {
     expect(greeting(at(8))).toBe('Guten Morgen');
@@ -134,6 +132,12 @@ describe('Abzeichen, Wichtiges und Überblick', () => {
     const hungry = areaNow(d, t, { knubbel: 'hat Hunger' }, {}, 'hunger');
     expect(hungry).toEqual([{ path: 'knubbel', text: 'hat Hunger' }]);
     expect(areaNow(d, t, {}, {}, null)).toEqual([]);
+  });
+  it('Stand einer Gruppe: zuerst, was ansteht, sonst der erste Hinweis', () => {
+    const badges = { aufgaben: { count: 2, text: 'fällig' } };
+    expect(groupHint(['kalender', 'aufgaben'], { kalender: 'Zahnarzt 10:00' }, badges)).toBe('2 fällig');
+    expect(groupHint(['kalender', 'notizen'], { kalender: 'Zahnarzt 10:00' }, badges)).toBe('Zahnarzt 10:00');
+    expect(groupHint(['notizen'], {}, badges)).toBe('');
   });
   it('„Jetzt dran“: Prüfung nur in den nächsten sieben Tagen', () => {
     const d = base();

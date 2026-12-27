@@ -1,17 +1,18 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
-import { Mic, Square, WandSparkles } from 'lucide-react';
+import { Brain, Check, Mic, Square } from 'lucide-react';
 import { useStore } from '../store';
 import type { Collection, Data, ID } from '../types';
-import { formatDate, relativeLabel, today } from '../lib/dates';
-import { INTENT_LABELS, interpret, type Intent } from '../lib/assistant';
+import { today } from '../lib/dates';
+import { describeIntent, intentKind, interpret, type Intent } from '../lib/assistant';
+import { inline, type Line } from '../lib/headline';
 import { dueTaskReminders } from '../lib/calendar';
 import { habitSteps } from '../lib/life';
 import { categorize } from '../lib/shopping';
 import { askNotifications, notify } from '../lib/notify';
 import { joinSpeech, MAX_LISTEN_MS, SILENCE_MS, START_TIMEOUT_MS, transcriptOf } from '../lib/speech';
 import { useToast } from './toast';
-import { Icon } from './icons';
+import { Backdrop } from './sheet';
+import { GrowArea, Headline, NameField, Row, Toggle } from './ui';
 
 const OPEN_EVENT = 'antonos:assistentin';
 
@@ -50,32 +51,10 @@ export const SpeechCtor = (): (new () => Recognition) | undefined => {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition;
 };
 
-const dayLabel = (due: string, t: string) => {
-  const rel = relativeLabel(due, t);
-  return /^(heute|morgen|gestern)$/.test(rel) ? rel.replace(/^./, (c) => c.toUpperCase()) : formatDate(due);
-};
-const euro = (n: number) => n.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
-
-/** Eine Zeile Vorschau, z. B. „Morgen, 08:00 · 🔔 · Den Müll mitnehmen“ */
-export function summary(intent: Intent, data: Data, t: string): string {
-  switch (intent.kind) {
-    case 'task':
-      return [intent.title || '(ohne Titel)', intent.due && `${dayLabel(intent.due, t)}${intent.dueTime ? `, ${intent.dueTime}` : ''}`, intent.evening && 'Heute Abend', intent.remind && '🔔 Erinnerung'].filter(Boolean).join(' · ');
-    case 'shopping':
-      return intent.items.map((i) => `${i.amount ? `${i.amount} ` : ''}${i.name}`).join(', ');
-    case 'event': {
-      const e = intent.event;
-      return [e.title, `${dayLabel(e.start, t)}${e.startTime ? `, ${e.startTime}${e.endTime ? `–${e.endTime}` : ''}` : ''}`, e.location && `📍 ${e.location}`].filter(Boolean).join(' · ');
-    }
-    case 'habit': {
-      const h = data.habits.find((x) => x.id === intent.habitId);
-      return [h ? `${h.icon} ${h.name}` : 'Gewohnheit', intent.amount !== null && `+${intent.amount.toLocaleString('de-DE')} ${h?.unit ?? ''}`.trim(), dayLabel(intent.date, t)].filter(Boolean).join(' · ');
-    }
-    case 'expense':
-      return [`${intent.type === 'Einnahme' ? '+' : '−'}${euro(intent.amount)}`, intent.description || intent.category, intent.category].join(' · ');
-    case 'note':
-      return intent.content;
-  }
+/** „Termin: Zahnarzt. Morgen um 10:00.“ */
+function intentLine(intent: Intent, data: Data, t: string): Line {
+  const { title, detail } = describeIntent(intent, data.habits, t);
+  return [`${intentKind(intent)}: ${inline(title, 60)}${/[?!…]$/.test(title) ? '' : '.'}`, detail ? `${inline(detail, 90)}.` : undefined];
 }
 
 interface Done {
@@ -148,12 +127,12 @@ export function applyIntent(intent: Intent, raw: string, d: Data, { add, update,
 }
 
 export const DONE_TITLES: Record<Intent['kind'], string> = {
-  task: 'Aufgabe angelegt',
-  shopping: 'Auf der Einkaufsliste',
+  task: 'Aufgabe eingetragen',
+  shopping: 'Steht auf der Einkaufsliste',
   event: 'Termin eingetragen',
-  habit: 'Gewohnheit abgehakt',
+  habit: 'Abgehakt',
   expense: 'Gebucht',
-  note: 'Notiz angelegt',
+  note: 'Notiz gesichert',
 };
 
 /**
@@ -169,7 +148,7 @@ export function Assistant() {
   const [listening, setListening] = useState(false);
   const [problem, setProblem] = useState('');
   const recognition = useRef<Recognition | null>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const dataRef = useRef(data);
   dataRef.current = data;
   const canListen = !!SpeechCtor();
@@ -203,7 +182,7 @@ export function Assistant() {
   }, []);
 
   useEffect(() => {
-    if (open) requestAnimationFrame(() => input.current?.focus());
+    if (open) requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
     else {
       stopListening(true);
       setText('');
@@ -222,7 +201,7 @@ export function Assistant() {
       return;
     }
     const result = applyIntent(intent, raw, d, { add, update, remove });
-    const title = intent.kind === 'task' && intent.remind ? 'Erinnerung angelegt' : DONE_TITLES[intent.kind];
+    const title = intent.kind === 'task' && intent.remind ? 'Erinnerung eingetragen' : DONE_TITLES[intent.kind];
     setDone({ ...result, intent, title });
     setText('');
   };
@@ -287,9 +266,9 @@ export function Assistant() {
       rec.onerror = (e) => {
         if (e.error === 'no-speech' || e.error === 'aborted') return;
         session.stopped = true;
-        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') setProblem('Das Mikrofon ist nicht erlaubt – bitte in den Einstellungen des Browsers bzw. Geräts erlauben.');
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') setProblem('Das Mikrofon ist nicht erlaubt. Du kannst es in den Einstellungen des Geräts erlauben.');
         else if (e.error === 'network') setProblem('Die Spracherkennung braucht Internet.');
-        else setProblem('Die Spracherkennung hat nicht geklappt – versuch es noch einmal oder tippe.');
+        else setProblem('Das habe ich nicht verstanden. Versuch es noch einmal oder tipp es ein.');
       };
       rec.onend = () => {
         session.heard = joinSpeech(session.heard, session.pending);
@@ -323,151 +302,130 @@ export function Assistant() {
   if (!open) return null;
 
   const preview = text.trim() ? interpret(text, new Date(), { habits: data.habits, courses: data.courses }) : null;
+  const submit = () => text.trim() && run(text);
 
-  return createPortal(
-    <div className="spotlight-backdrop" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div className="spotlight assistant" role="dialog" aria-modal="true" aria-label="Assistentin">
-        <form
-          className="spotlight-input"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (text.trim()) run(text);
-          }}
-        >
-          <span aria-hidden className="assistant-spark"><Icon icon={WandSparkles} size={20} /></span>
-          <input
-            ref={input}
+  return (
+    <Backdrop onClose={close}>
+      <div className="modal write" role="dialog" aria-modal="true" aria-label="Eintragen">
+        <form className="write-field" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+          <GrowArea
+            areaRef={input}
             value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), close())}
-            placeholder={listening ? 'Ich höre zu … (Pause oder ■ = fertig)' : 'Was soll ich eintragen?'}
+            onChange={(e) => setText(e.target.value.replace(/\n/g, ' '))}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              submit();
+            }}
+            placeholder={listening ? 'Ich höre zu …' : done ? 'Noch etwas?' : 'Was steht an?'}
             aria-label="Was soll ich eintragen?"
             autoComplete="off"
             enterKeyHint="send"
           />
           {canListen && (
-            <button type="button" className={`assistant-mic ${listening ? 'on' : ''}`} onClick={listen} aria-label={listening ? 'Zuhören beenden' : 'Sprechen'} title={listening ? 'Zuhören beenden' : 'Sprechen'}>
-              <Icon icon={listening ? Square : Mic} size={18} />
+            <button type="button" className={`write-mic ${listening ? 'selected' : ''}`} onClick={listen} aria-label={listening ? 'Zuhören beenden' : 'Sprechen'} title={listening ? 'Zuhören beenden' : 'Sprechen'}>
+              {listening ? <Square size={18} fill="currentColor" aria-hidden="true" /> : <Mic size={22} aria-hidden="true" />}
             </button>
           )}
-          <button type="button" className="spotlight-close" onClick={close}>Fertig</button>
+          {(!listening || !canListen) && <button type="submit" className="write-go" disabled={!preview} aria-label="Eintragen"><Check size={24} strokeWidth={2.2} aria-hidden="true" /></button>}
         </form>
-        <div className="assistant-body">
-          {problem && <p className="danger small" role="alert">{problem}</p>}
-          {preview && (
-            <button type="button" className="assistant-preview" onClick={() => run(text)}>
-              <span className="assistant-kind">{INTENT_LABELS[preview.kind].icon} {preview.kind === 'task' && preview.remind ? 'Erinnerung' : INTENT_LABELS[preview.kind].label}</span>
-              <span className="assistant-sum">{summary(preview, data, t)}</span>
-              <span className="assistant-enter">↵</span>
-            </button>
-          )}
-          {done && <Confirmation done={done} onUndo={() => { done.undo(); setDone(null); }} onOpen={() => { close(); location.hash = done.href; }} />}
-          {!preview && !done && (
-            <div className="assistant-examples">
-              <span className="muted small">Sag oder tippe zum Beispiel:</span>
-              {EXAMPLES.map((x) => (
-                <button key={x} type="button" className="assistant-example" onClick={() => { setText(x); input.current?.focus(); }}>„{x}“</button>
-              ))}
-              {!canListen && <span className="muted small">Tipp: Zum Sprechen das Mikrofon der Tastatur (Diktieren) benutzen.</span>}
-              <button type="button" className="assistant-example assistant-dump" onClick={() => { close(); window.dispatchEvent(new CustomEvent('antonos:gedanken')); }}>Mehrere Dinge auf einmal? <strong>Gedanken-Dump</strong></button>
-            </div>
-          )}
-        </div>
+        {problem && <p className="note danger" role="alert">{problem}</p>}
+        {listening && !text && <div className="loading" role="status" aria-label="Ich höre zu. Eine Pause beendet es." />}
+        {preview && <Headline as="p" text={intentLine(preview, data, t)} className="still" />}
+        {done && !preview && !listening && <Confirmation done={done} onUndo={() => { done.undo(); setDone(null); }} onOpen={() => { close(); location.hash = done.href; }} onClose={close} />}
+        {!preview && !done && !listening && (
+          <>
+            <ul className="examples">
+              {EXAMPLES.map((x) => <li key={x}><button type="button" onClick={() => { setText(x); input.current?.focus({ preventScroll: true }); }}>{x}</button></li>)}
+            </ul>
+            <ul className="list write-more">
+              <Row icon={<Brain size={22} aria-hidden="true" />} title="Mehrere Dinge auf einmal" sub="Red drauflos, Daywerk sortiert es." onClick={() => { close(); window.dispatchEvent(new CustomEvent('antonos:gedanken')); }} />
+            </ul>
+            {!canListen && <p className="note">Sprechen geht mit dem Mikrofon der Tastatur.</p>}
+          </>
+        )}
       </div>
-    </div>,
-    document.body,
+    </Backdrop>
   );
 }
 
-/** Das kleine Popup nach dem Anlegen: was eingetragen wurde, direkt änderbar */
-function Confirmation({ done, onUndo, onOpen }: { done: Done; onUndo: () => void; onOpen: () => void }) {
+/** Nach dem Anlegen: was eingetragen wurde, gleich hier änderbar */
+function Confirmation({ done, onUndo, onOpen, onClose }: { done: Done; onUndo: () => void; onOpen: () => void; onClose: () => void }) {
   const { data, update } = useStore();
-  const items = (data[done.collection] as { id: ID }[]).filter((x) => done.ids.includes(x.id));
-  const field = (label: string, control: ReactNode) => (
-    <label className="assistant-field" key={label}>
-      <span>{label}</span>
-      {control}
-    </label>
-  );
+  const gone = !(data[done.collection] as { id: ID }[]).some((x) => done.ids.includes(x.id));
+  const id = done.ids[0];
 
   let fields: ReactNode = null;
+  let then: string | undefined;
   if (done.collection === 'tasks') {
-    const task = data.tasks.find((x) => x.id === done.ids[0]);
+    const task = data.tasks.find((x) => x.id === id);
     if (task)
       fields = (
         <>
-          {field('Titel', <input value={task.title} onChange={(e) => update('tasks', task.id, { title: e.target.value })} />)}
-          {field('Datum', <input type="date" value={task.due ?? ''} onChange={(e) => update('tasks', task.id, { due: e.target.value || null })} />)}
-          {field('Uhrzeit', <input type="time" value={task.dueTime ?? ''} onChange={(e) => update('tasks', task.id, { dueTime: e.target.value })} disabled={!task.due} />)}
-          {field('Erinnern', <input type="checkbox" checked={!!task.remind} disabled={!task.due || !task.dueTime} onChange={(e) => { update('tasks', task.id, { remind: e.target.checked }); if (e.target.checked) askNotifications(); }} />)}
+          <NameField label="Titel" value={task.title} onChange={(title) => update('tasks', task.id, { title })} />
+          <label>Tag<input type="date" value={task.due ?? ''} onChange={(e) => update('tasks', task.id, { due: e.target.value || null })} /></label>
+          <label>Uhrzeit<input type="time" value={task.dueTime ?? ''} onChange={(e) => update('tasks', task.id, { dueTime: e.target.value })} disabled={!task.due} /></label>
+          <Toggle title="Erinnern" text={task.due && task.dueTime ? undefined : 'Braucht Tag und Uhrzeit'} on={!!task.remind} disabled={!task.due || !task.dueTime} onChange={(remind) => { update('tasks', task.id, { remind }); if (remind) askNotifications(); }} />
         </>
       );
   } else if (done.collection === 'events') {
-    const ev = data.events.find((x) => x.id === done.ids[0]);
+    const ev = data.events.find((x) => x.id === id);
     if (ev)
       fields = (
         <>
-          {field('Titel', <input value={ev.title} onChange={(e) => update('events', ev.id, { title: e.target.value })} />)}
-          {field('Datum', <input type="date" value={ev.start} onChange={(e) => e.target.value && update('events', ev.id, { start: e.target.value })} />)}
-          {field('Beginn', <input type="time" value={ev.startTime} onChange={(e) => update('events', ev.id, { startTime: e.target.value })} />)}
-          {field('Ende', <input type="time" value={ev.endTime} onChange={(e) => update('events', ev.id, { endTime: e.target.value })} />)}
-          {field('Ort', <input value={ev.location ?? ''} onChange={(e) => update('events', ev.id, { location: e.target.value })} />)}
+          <NameField label="Titel" value={ev.title} onChange={(title) => update('events', ev.id, { title })} />
+          <label>Tag<input type="date" value={ev.start} onChange={(e) => e.target.value && update('events', ev.id, { start: e.target.value })} /></label>
+          <label>Beginn<input type="time" value={ev.startTime} onChange={(e) => update('events', ev.id, { startTime: e.target.value })} /></label>
+          <label>Ende<input type="time" value={ev.endTime} onChange={(e) => update('events', ev.id, { endTime: e.target.value })} /></label>
+          <label>Ort<input value={ev.location ?? ''} onChange={(e) => update('events', ev.id, { location: e.target.value })} /></label>
         </>
       );
   } else if (done.collection === 'shopping') {
     fields = data.shopping
       .filter((x) => done.ids.includes(x.id))
       .map((item) => (
-        <div className="assistant-field" key={item.id}>
-          <input className="assistant-amount" value={item.amount} placeholder="Menge" aria-label={`Menge ${item.name}`} onChange={(e) => update('shopping', item.id, { amount: e.target.value })} />
-          <input value={item.name} aria-label="Artikel" onChange={(e) => update('shopping', item.id, { name: e.target.value, aisle: categorize(e.target.value) })} />
+        <div className="write-item" key={item.id}>
+          <input value={item.name} aria-label="Was" onChange={(e) => update('shopping', item.id, { name: e.target.value, aisle: categorize(e.target.value) })} />
+          <input value={item.amount} placeholder="Menge" aria-label={`Menge von ${item.name}`} onChange={(e) => update('shopping', item.id, { amount: e.target.value })} />
         </div>
       ));
   } else if (done.collection === 'transactions') {
-    const tx = data.transactions.find((x) => x.id === done.ids[0]);
+    const tx = data.transactions.find((x) => x.id === id);
     if (tx)
       fields = (
         <>
-          {field('Was', <input value={tx.description} onChange={(e) => update('transactions', tx.id, { description: e.target.value })} />)}
-          {field('Betrag €', <input type="number" step="0.01" min="0" value={tx.amount} onChange={(e) => Number(e.target.value) > 0 && update('transactions', tx.id, { amount: Number(e.target.value) })} />)}
-          {field('Kategorie', <input value={tx.category} onChange={(e) => update('transactions', tx.id, { category: e.target.value })} />)}
-          {field('Art', <span>{tx.type}</span>)}
-          {field('Datum', <input type="date" value={tx.date} onChange={(e) => e.target.value && update('transactions', tx.id, { date: e.target.value })} />)}
+          <NameField label="Beschreibung" value={tx.description} placeholder={tx.type === 'Ausgabe' ? 'Wofür?' : 'Woher?'} onChange={(description) => update('transactions', tx.id, { description })} />
+          <label>Betrag in Euro<input type="number" inputMode="decimal" step="0.01" min="0" value={tx.amount} onChange={(e) => Number(e.target.value) > 0 && update('transactions', tx.id, { amount: Number(e.target.value) })} /></label>
+          <label>Kategorie<input value={tx.category} onChange={(e) => update('transactions', tx.id, { category: e.target.value })} /></label>
+          <label>Tag<input type="date" value={tx.date} onChange={(e) => e.target.value && update('transactions', tx.id, { date: e.target.value })} /></label>
         </>
       );
   } else if (done.collection === 'notes') {
-    const note = data.notes.find((x) => x.id === done.ids[0]);
+    const note = data.notes.find((x) => x.id === id);
     if (note)
       fields = (
         <>
-          {field('Titel', <input value={note.title} onChange={(e) => update('notes', note.id, { title: e.target.value })} />)}
-          {field('Text', <textarea rows={3} value={note.content} onChange={(e) => update('notes', note.id, { content: e.target.value, updated: new Date().toISOString() })} />)}
+          <NameField label="Titel" value={note.title} onChange={(title) => update('notes', note.id, { title })} />
+          <label>Text<GrowArea rows={3} value={note.content} onChange={(e) => update('notes', note.id, { content: e.target.value, updated: new Date().toISOString() })} /></label>
         </>
       );
   } else if (done.collection === 'habitLogs') {
-    const log = data.habitLogs.find((x) => x.id === done.ids[0]);
+    const log = data.habitLogs.find((x) => x.id === id);
     const habit = data.habits.find((h) => h.id === log?.habitId);
     if (log && habit)
-      fields = (
-        <>
-          {field('Gewohnheit', <span>{habit.icon} {habit.name}</span>)}
-          {field('Tag', <span>{formatDate(log.date)}</span>)}
-          {habit.target && field('Heute', <span>{(log.amount ?? 0).toLocaleString('de-DE')} / {habit.target.toLocaleString('de-DE')} {habit.unit ?? ''}</span>)}
-        </>
-      );
+      then = habit.target
+        ? `${habit.name}, ${(log.amount ?? 0).toLocaleString('de-DE')} von ${habit.target.toLocaleString('de-DE')} ${habit.unit ?? ''}`.trim() + '.'
+        : `${habit.name}.`;
   }
 
-  const gone = items.length === 0;
   return (
-    <div className="assistant-done" role="status">
-      <div className="assistant-done-head">
-        <strong>✓ {done.title}</strong>
-        <span className="muted small">{INTENT_LABELS[done.intent.kind].label}</span>
-      </div>
-      {gone ? <p className="muted small">Nicht mehr vorhanden.</p> : <div className="assistant-fields">{fields}</div>}
-      <div className="row between">
+    <div className="write-done" role="status">
+      <Headline as="p" text={[gone ? 'Nicht mehr da.' : `${done.title}.`, gone ? undefined : then]} />
+      {!gone && fields && <div className="fields">{fields}</div>}
+      {!gone && <button type="button" className="row-button ruled" onClick={onOpen}>Ansehen</button>}
+      <div className="grid-2 fixed">
         <button type="button" onClick={onUndo} disabled={gone}>Widerrufen</button>
-        <button type="button" className="primary" onClick={onOpen}>Ansehen</button>
+        <button type="button" className="primary" onClick={onClose}>Fertig</button>
       </div>
     </div>
   );
@@ -493,7 +451,7 @@ export function useTaskReminders() {
       if (due.length === 0) return;
       for (const task of due) {
         notify(`🔔 ${task.title}`, `Erinnerung · ${task.dueTime} Uhr`, `task-${task.id}`).then((ok) => {
-          if (!ok) show(`🔔 ${task.title}`, { label: 'Aufgaben', run: () => (location.hash = '#/aufgaben') }, 10000);
+          if (!ok) show(task.title, { label: 'Aufgaben', run: () => (location.hash = '#/aufgaben') }, 10000);
         });
       }
       try {

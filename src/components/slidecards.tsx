@@ -3,11 +3,11 @@
  * Karten, Zusammenfassung und Probeklausur erstellen lassen, prüfen, übernehmen, Klausur schreiben.
  * Logik in lib/slidecards.ts.
  */
-import { useEffect, useRef, useState } from 'react';
-import { FileText, Images, WandSparkles } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { SUPABASE_KEY, SUPABASE_URL, supabase } from '../lib/cloud';
 import { clockCountdown } from '../lib/countdown';
 import { today } from '../lib/dates';
+import { amount } from '../lib/headline';
 import {
   checkMaterial, examPoints, examScore, formatGrade, formatPoints, freshCards, grade, IMAGE_EDGE, parseCards, parseExam, slideError, summaryNote,
   type CardsPart, type ExamPart, type Mark,
@@ -15,10 +15,9 @@ import {
 import { START_EASE } from '../lib/srs';
 import { useStore } from '../store';
 import type { ID } from '../types';
-import { Icon } from './icons';
 import { Sheet } from './sheet';
 import { useSync } from './sync';
-import { CourseSelect } from './ui';
+import { CheckCircle, Choice, CourseSelect, GrowArea, Row, Toggle } from './ui';
 import { askConfirm } from './dialog';
 
 /* ---------- Material vorbereiten ---------- */
@@ -128,6 +127,7 @@ export function SlideCardsSheet({ courseId, onClose }: { courseId: ID | null; on
   const [started, setStarted] = useState(0);
   const [now, setNow] = useState(Date.now());
   const abort = useRef<AbortController | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
 
   useEffect(() => () => abort.current?.abort(), []);
   useEffect(() => {
@@ -172,114 +172,79 @@ export function SlideCardsSheet({ courseId, onClose }: { courseId: ID | null; on
   if (step === 'klausur' && result?.exam) return <ExamSheet exam={result.exam} title={result.cards?.titel || 'Probeklausur'} onClose={onClose} />;
 
   if (step === 'laedt') {
-    const secs = Math.round((now - started) / 1000);
     return (
-      <Sheet title="Aus Folien" onClose={() => { abort.current?.abort(); onClose(); }} onSubmit={() => undefined} submitLabel="Erstellen" submitDisabled>
-        <div className="slide-wait">
-          <span className="slide-wait-icon" aria-hidden><Icon icon={WandSparkles} size={26} /></span>
-          <strong>Claude liest {check.pdf ? 'die Folien' : check.images.length === 1 ? 'das Foto' : 'die Fotos'} …</strong>
-          <p className="muted small">Karten, Zusammenfassung und Probeklausur entstehen gleichzeitig. Das dauert meist ein bis zwei Minuten.</p>
-          <span className="slide-clock">{clockCountdown(secs * 1000)}</span>
-        </div>
+      <Sheet title="Aus Folien" onClose={() => { abort.current?.abort(); onClose(); }}>
+        <div className="loading" role="status" aria-label="Wird erstellt" />
+        <p className="lead">Claude liest {check.pdf ? 'die Folien' : check.images.length === 1 ? 'das Foto' : 'die Fotos'}. <span>Karten, Zusammenfassung und Probeklausur entstehen gleichzeitig, das dauert meist ein bis zwei Minuten.</span></p>
+        <p className="note">{clockCountdown(Math.round((now - started) / 1000) * 1000)}</p>
       </Sheet>
     );
   }
 
   if (step === 'fertig' && saved) {
+    const exam = result?.exam?.aufgaben.length ? result.exam : null;
     return (
-      <Sheet title="Aus Folien" onClose={onClose}>
-        <div className="slide-done">
-          <strong>{saved.cards} {saved.cards === 1 ? 'Karte' : 'Karten'} im Stapel{courseName ? ` „${courseName}“` : ''}</strong>
-          {saved.noteId && <p className="muted small">Zusammenfassung{result?.exam?.aufgaben.length ? ' und Probeklausur mit Musterlösungen' : ''} stehen in der Notiz <a href={`#/notizen/${saved.noteId}`} onClick={onClose}>„{data.notes.find((n) => n.id === saved.noteId)?.title ?? 'Notiz'}“</a>.</p>}
-          {result?.exam?.aufgaben.length ? (
-            <button type="button" className="primary" onClick={() => setStep('klausur')}>Probeklausur schreiben · {result.exam.minuten} Min.</button>
-          ) : result?.examError ? <p className="muted small">Probeklausur: {result.examError}</p> : null}
-        </div>
+      <Sheet title="Aus Folien" onClose={onClose} onSubmit={exam ? () => setStep('klausur') : onClose} submitLabel={exam ? 'Probeklausur schreiben' : 'Fertig'}>
+        <p className="lead">
+          {amount(saved.cards, 'Karte', 'Karten')} {saved.cards === 1 ? 'liegt' : 'liegen'} im Stapel.{' '}
+          <span>{exam ? `Die Probeklausur dauert ${exam.minuten} Minuten.` : result?.examError ? `Eine Probeklausur gibt es nicht: ${result.examError}` : ''}</span>
+        </p>
+        {saved.noteId && <ul className="list"><Row title={data.notes.find((n) => n.id === saved.noteId)?.title ?? 'Notiz'} sub={`Zusammenfassung${exam ? ' und Musterlösungen' : ''}`} href={`#/notizen/${saved.noteId}`} /></ul>}
       </Sheet>
     );
   }
 
   if (step === 'pruefen' && result) {
     return (
-      <Sheet title={result.cards?.titel || 'Aus Folien'} onClose={onClose} onSubmit={take} submitLabel={chosen.length ? `${chosen.length} übernehmen` : 'Übernehmen'} submitDisabled={!chosen.length && !saveNote}>
-        {result.cardsError && <p className="slide-error">Karten: {result.cardsError}</p>}
+      <Sheet title={result.cards?.titel || 'Aus Folien'} onClose={onClose} onSubmit={take} submitLabel={chosen.length ? `${amount(chosen.length, 'Karte', 'Karten')} übernehmen` : 'Übernehmen'} submitDisabled={!chosen.length && !saveNote}>
+        {result.cardsError && <p className="alert">Karten: {result.cardsError}</p>}
         {result.cards && (
-          <>
-            <div className="slide-summary">
-              <span><b>{fresh.length}</b> {fresh.length === 1 ? 'Karte' : 'Karten'}{dupes > 0 ? ` · ${dupes} schon im Stapel` : ''}</span>
-              {fresh.length > 0 && (
-                <button type="button" className="link" onClick={() => setSkip(skip.size ? new Set() : new Set(fresh.map((_, i) => i)))}>
-                  {skip.size ? 'Alle übernehmen' : 'Keine übernehmen'}
-                </button>
-              )}
+          <section>
+            <div className="panel-head">
+              <h3>{amount(fresh.length, 'neue Karte', 'neue Karten')}{dupes > 0 && <span className="muted">, {dupes} schon im Stapel</span>}</h3>
+              {fresh.length > 0 && <button type="button" className="more" onClick={() => setSkip(skip.size ? new Set() : new Set(fresh.map((_, i) => i)))}>{skip.size ? 'Alle' : 'Keine'}</button>}
             </div>
-            <ul className="slide-cards">
+            <ul className="list" style={{ ['--inset']: '42px' } as CSSProperties}>
               {fresh.map((c, i) => {
                 const off = skip.has(i);
                 return (
-                  <li key={i} className={off ? 'off' : ''}>
-                    <div className="grow">
-                      <div className="task-title">{c.frage}</div>
-                      <div className="muted small">{c.antwort}</div>
-                    </div>
-                    <button type="button" className={off ? '' : 'slide-keep'} onClick={() => setSkip((s) => { const n = new Set(s); if (off) n.delete(i); else n.add(i); return n; })} aria-pressed={!off}>
-                      {off ? 'Weg' : 'Dabei'}
-                    </button>
+                  <li key={i}>
+                    <CheckCircle on={!off} label={`„${c.frage}“ übernehmen`} onClick={() => setSkip((s) => { const n = new Set(s); if (off) n.delete(i); else n.add(i); return n; })} />
+                    <span className="grow"><strong>{c.frage}</strong><small>{c.antwort}</small></span>
                   </li>
                 );
               })}
             </ul>
-          </>
+          </section>
         )}
-        {result.exam && result.exam.aufgaben.length > 0 && (
-          <p className="muted small">Probeklausur: {result.exam.aufgaben.length} Aufgaben, {examPoints(result.exam)} Punkte, {result.exam.minuten} Min. – schreiben kannst du sie gleich nach dem Übernehmen.</p>
-        )}
-        {result.examError && <p className="slide-error">Probeklausur: {result.examError}</p>}
         {(result.cards?.zusammenfassung.length || result.exam?.aufgaben.length) ? (
-          <label className="row slide-switch">
-            <span className="grow">Zusammenfassung{result.exam?.aufgaben.length ? ' und Klausur' : ''} als Notiz{courseName ? ` in „${courseName}“` : ''} speichern</span>
-            <input type="checkbox" className="switch" checked={saveNote} onChange={(e) => setSaveNote(e.target.checked)} />
-          </label>
+          <Toggle title="Als Notiz sichern" text={`Zusammenfassung${result.exam?.aufgaben.length ? ' und Probeklausur mit Lösungen' : ''}${courseName ? `, bei ${courseName}` : ''}.`} on={saveNote} onChange={setSaveNote} />
         ) : null}
+        {result.exam && result.exam.aufgaben.length > 0 && <p className="note">Die Probeklausur hat {result.exam.aufgaben.length} Aufgaben und {examPoints(result.exam)} Punkte. Schreiben kannst du sie gleich danach.</p>}
+        {result.examError && <p className="alert">Probeklausur: {result.examError}</p>}
       </Sheet>
     );
   }
 
   const lastError = result && !result.cards && !result.exam ? result.cardsError ?? result.examError : undefined;
+  const chosenFiles = [check.pdf && `${check.pdf.name}, ${sizeLabel(check.pdf.size)}`, check.images.length > 0 && `${check.images.length} ${check.images.length === 1 ? 'Foto' : 'Fotos'}`].filter(Boolean).join(' und ');
   return (
     <Sheet title="Aus Folien" onClose={onClose} onSubmit={() => void run()} submitLabel="Erstellen" submitDisabled={!user || (!check.pdf && !check.images.length)}>
-      <label>
-        Folien oder Skript
-        <input type="file" accept="application/pdf,.pdf,image/*" multiple onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
-      </label>
-      {files.length > 0 && !check.error && (
-        <p className="muted small slide-files">
-          <Icon icon={check.pdf ? FileText : Images} size={14} />
-          {check.pdf ? `${check.pdf.name} · ${sizeLabel(check.pdf.size)}` : ''}
-          {check.pdf && check.images.length ? ' + ' : ''}
-          {check.images.length ? `${check.images.length} ${check.images.length === 1 ? 'Foto' : 'Fotos'}` : ''}
-        </p>
-      )}
-      {files.length > 0 && check.error && <p className="slide-error">{check.error}</p>}
+      <p className="lead">Aus Folien werden Karten. <span>Dazu kommen eine Zusammenfassung und eine Probeklausur, und du siehst alles, bevor es in den Stapel kommt.</span></p>
+      <input ref={picker} type="file" accept="application/pdf,.pdf,image/*" multiple hidden onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
+      <ul className="list"><Row title="PDF oder Fotos" sub={chosenFiles || undefined} value={chosenFiles ? 'ändern' : 'wählen'} onClick={() => picker.current?.click()} /></ul>
+      {files.length > 0 && check.error && <p className="alert">{check.error}</p>}
       <label>Kurs<CourseSelect value={course} onChange={setCourse} /></label>
-      <label>Wunsch (optional)<textarea rows={2} placeholder="z. B. nur Kapitel 3, mehr Rechenaufgaben, auf Englisch" value={hint} onChange={(e) => setHint(e.target.value.slice(0, 500))} /></label>
-      {lastError && <p className="slide-error">{lastError}</p>}
-      <p className="muted small">
-        {user
-          ? 'Das Material geht zum Auswerten an Claude (Anthropic). Daraus entstehen Lernkarten, eine Zusammenfassung und eine Probeklausur – du siehst alles, bevor es in den Stapel kommt.'
-          : 'Dafür brauchst du ein Konto: Melde dich unter Einstellungen → Synchronisierung an.'}
-      </p>
+      <label>Wunsch<GrowArea placeholder="nur Kapitel 3, mehr Rechenaufgaben, auf Englisch" value={hint} onChange={(e) => setHint(e.target.value.slice(0, 500))} /></label>
+      {lastError && <p className="alert" role="alert">{lastError}</p>}
+      <p className="note">{user ? 'Das Material geht zum Auswerten an Claude (Anthropic).' : <>Dafür brauchst du ein Konto. <a href="#/einstellungen/sync" onClick={onClose}>Anmelden</a></>}</p>
     </Sheet>
   );
 }
 
 /* ---------- Probeklausur schreiben und selbst bewerten ---------- */
 
-const MARKS: { id: Mark; label: string }[] = [
-  { id: 'richtig', label: 'Richtig' },
-  { id: 'halb', label: 'Halb' },
-  { id: 'falsch', label: 'Falsch' },
-];
+const MARKS: [Mark, string][] = [['richtig', 'Richtig'], ['halb', 'Halb'], ['falsch', 'Falsch']];
 
 function ExamSheet({ exam, title, onClose }: { exam: ExamPart; title: string; onClose: () => void }) {
   const [end] = useState(() => Date.now() + exam.minuten * 60_000);
@@ -295,44 +260,32 @@ function ExamSheet({ exam, title, onClose }: { exam: ExamPart; title: string; on
 
   const left = end - now;
   const score = examScore(exam, marks);
-  const marked = marks.filter(Boolean).length;
+  const open = marks.filter((m) => !m).length;
   const close = async () => {
-    if (!handedIn && !(await askConfirm({ title: 'Probeklausur abbrechen?', message: 'Deine Antworten gehen dabei verloren.', action: 'Abbrechen und schließen', danger: true }))) return;
+    if (!handedIn && !(await askConfirm({ title: 'Probeklausur abbrechen?', message: 'Die Zeit läuft dann nicht weiter.', action: 'Abbrechen', danger: true }))) return;
     onClose();
   };
 
   return (
     <Sheet title={title} onClose={() => void close()} onSubmit={handedIn ? undefined : () => setHandedIn(true)} submitLabel="Abgeben">
-      <div className="exam-head">
-        <span className={`slide-clock ${left <= 0 && !handedIn ? 'over' : ''}`}>{handedIn ? 'Abgegeben' : left > 0 ? clockCountdown(left) : 'Zeit um'}</span>
-        <span className="muted small">{exam.aufgaben.length} Aufgaben · {examPoints(exam)} Punkte</span>
-      </div>
-      {!handedIn && <p className="muted small">Schreib deine Lösungen auf Papier. Nach „Abgeben“ siehst du die Musterlösungen und bewertest dich selbst.</p>}
-      <ol className="exam-tasks">
+      <p className="lead">
+        {!handedIn ? <>{left > 0 ? `Noch ${clockCountdown(left)}.` : 'Die Zeit ist um.'} <span>Schreib deine Lösungen auf Papier, nach dem Abgeben siehst du die Musterlösungen.</span></>
+          : open > 0 ? <>Wie lief es? <span>Vergleich mit der Musterlösung, {open === 1 ? 'eine Aufgabe fehlt' : `${open} Aufgaben fehlen`} noch.</span></>
+          : <>{formatPoints(score.points)} von {score.max} Punkten. <span>Das wäre etwa eine {formatGrade(grade(score.share))}.</span></>}
+      </p>
+      <ol className="paper-tasks">
         {exam.aufgaben.map((a, i) => (
           <li key={i}>
-            <div className="exam-task"><span className="grow">{a.aufgabe}</span><span className="muted small">{a.punkte} P.</span></div>
+            <p>{a.aufgabe} <span className="muted">{a.punkte} {a.punkte === 1 ? 'Punkt' : 'Punkte'}</span></p>
             {handedIn && (
               <>
-                <div className="exam-solution">{a.loesung}</div>
-                <div className="segmented" role="group" aria-label={`Aufgabe ${i + 1} bewerten`}>
-                  {MARKS.map((m) => (
-                    <button type="button" key={m.id} className={marks[i] === m.id ? 'selected' : ''} onClick={() => setMarks((cur) => cur.map((x, j) => (j === i ? m.id : x)))}>
-                      {m.label}
-                    </button>
-                  ))}
-                </div>
+                <p className="note">{a.loesung}</p>
+                <Choice<Mark | ''> label={`Aufgabe ${i + 1} bewerten`} value={marks[i] ?? ''} options={MARKS} onChange={(m) => setMarks((cur) => cur.map((x, j) => (j === i && m ? m : x)))} />
               </>
             )}
           </li>
         ))}
       </ol>
-      {handedIn && (
-        <div className="exam-result">
-          <strong>{formatPoints(score.points)} von {score.max} Punkten · {Math.round(score.share * 100)} %</strong>
-          <span>{marked < exam.aufgaben.length ? `Noch ${exam.aufgaben.length - marked} zu bewerten` : `Geschätzte Note ${formatGrade(grade(score.share))}`}</span>
-        </div>
-      )}
     </Sheet>
   );
 }

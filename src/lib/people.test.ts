@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Person } from '../types';
-import { ageOn, birthdayFromDate, contactDue, initials, nextBirthday, sinceLabel, upcomingBirthdays } from './people';
+import { ageOn, birthdayFromDate, contactDue, initials, nextBirthday, peopleLine, sinceLabel, upcomingBirthdays } from './people';
 
 const person = (p: Partial<Person>): Person => ({ id: Math.random().toString(), name: 'Lea Meier', birthday: '', birthYear: null, group: 'Freunde', note: '', color: '#FF2D55', gifts: [], contactEvery: 0, lastContact: null, meetings: [], ...p });
 
@@ -35,5 +35,20 @@ describe('Menschen', () => {
     expect(initials('Anna Lena von Berg')).toBe('AB');
     expect(birthdayFromDate('2004-11-02', true)).toEqual({ birthday: '11-02', birthYear: 2004 });
     expect(birthdayFromDate('2004-11-02', false)).toEqual({ birthday: '11-02', birthYear: null });
+  });
+});
+
+it('kürzt Namen für den kleinen Kreis', () => {
+  expect(initials('Anna Lena Berg')).toBe('AB');
+  expect(initials(' sam ')).toBe('S');
+});
+
+describe('Satz oben auf der Menschen-Seite', () => {
+  it('nennt den nächsten Geburtstag oder wer dran ist', () => {
+    const lea = person({ birthday: '11-02', birthYear: 2004, gifts: [{ id: 'g', title: 'Kletterkurs', done: false, added: '2026-10-01' }] });
+    expect(peopleLine([lea], '2026-11-01')).toEqual(['Lea Meier hat morgen Geburtstag.', 'Das wird der 22., eine Geschenkidee wartet.']);
+    expect(peopleLine([person({ birthday: '11-02' })], '2026-11-02')[1]).toBe('Eine Geschenkidee fehlt noch.');
+    expect(peopleLine([person({ contactEvery: 7 })], '2026-11-02')[0]).toBe('Melde dich mal bei Lea Meier.');
+    expect(peopleLine([], '2026-11-02')[0]).toBe('Noch niemand hier.');
   });
 });

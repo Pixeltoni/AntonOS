@@ -1,208 +1,204 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
+import { CalendarRange, Check, Pencil, Trash2 } from 'lucide-react';
 import { useStore } from '../store';
 import type { Course, ID } from '../types';
+import { defaultSemester } from '../demo';
 import { courseGrade, formatGrade } from '../lib/grades';
-import { addDays, formatDate, hours, relativeLabel, today } from '../lib/dates';
+import { courseLine, coursesLine, nextSlot, slotWhen } from '../lib/studium';
+import { addDays, daysBetween, hhmm, relativeLabel, shortDay, today } from '../lib/dates';
+import { duration, inline } from '../lib/headline';
+import { formatMinutes } from '../lib/tasks';
 import { isDue } from '../lib/srs';
-import { TaskForm, TaskList } from '../components/TaskList';
-import { Empty, PageHeader, Panel, Progress } from '../components/ui';
-import { CourseSlots, SemesterSettingsForm, Timetable } from '../components/timetable';
-import { CourseGoal, SheetsPanel } from '../components/studium';
-import { useUndoable } from '../components/undo';
 import { withoutCourse } from '../lib/undo';
+import { TaskForm, TaskList } from '../components/TaskList';
+import { NameField, PageHeader, Panel, Row } from '../components/ui';
+import { AddButton, Sheet } from '../components/sheet';
+import { CourseSlots, SemesterSheet, Timetable } from '../components/timetable';
+import { CourseGoal, SheetsPanel } from '../components/studium';
+import { MoreButton, usePressMenu } from '../components/pressmenu';
+import { useUndoable } from '../components/undo';
 import { askConfirm } from '../components/dialog';
+import { GradeSheet } from './Grades';
 
 const COLORS = ['#6366f1', '#10b981', '#f59e0b', '#ef4444', '#0ea5e9', '#a855f7', '#ec4899', '#64748b'];
 
 type CourseDraft = Omit<Course, 'id'>;
 
-const blank = (n: number): CourseDraft => ({
-  name: '', code: '', semester: '', lecturer: '', room: '', ects: 5, color: COLORS[n % COLORS.length],
-});
+const blank = (n: number, semester = ''): CourseDraft => ({ name: '', code: '', semester, lecturer: '', room: '', ects: 5, color: COLORS[n % COLORS.length] });
 
-function CourseForm({ initial, onSave, onCancel }: { initial: CourseDraft; onSave: (c: CourseDraft) => void; onCancel?: () => void }) {
-  const [c, setC] = useState(initial);
+/** Löschen nimmt alles mit, was am Kurs hängt; darum mit Rückfrage und „Widerrufen“ */
+function useDeleteCourse() {
+  const undoable = useUndoable();
+  return async (course: Course) => {
+    if (!(await askConfirm({ title: `„${course.name}“ löschen?`, message: 'Aufgaben, Notizen, Karten, Prüfungen und Noten dieses Kurses gehen mit.', action: 'Kurs löschen', danger: true }))) return;
+    if (location.hash.startsWith(`#/kurse/${course.id}`)) location.hash = '#/kurse';
+    undoable(`„${course.name}“ gelöscht`, (d) => withoutCourse(d, course.id));
+  };
+}
+
+function CourseSheet({ course, onClose }: { course?: Course; onClose: () => void }) {
+  const { data, add, update } = useStore();
+  const remove = useDeleteCourse();
+  const [c, setC] = useState<CourseDraft>(course ?? blank(data.courses.length, data.courses[data.courses.length - 1]?.semester));
+  const [ects, setEcts] = useState(String(c.ects).replace('.', ','));
   const set = <K extends keyof CourseDraft>(k: K, v: CourseDraft[K]) => setC((x) => ({ ...x, [k]: v }));
+  const save = () => {
+    const points = Number(ects.replace(',', '.'));
+    const final = { ...c, name: c.name.trim(), ects: Number.isFinite(points) ? Math.max(0, points) : 0 };
+    if (course) update('courses', course.id, final);
+    else {
+      const id = add('courses', final);
+      location.hash = `#/kurse/${id}`;
+    }
+    onClose();
+  };
   return (
-    <form
-      className="form-grid"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (c.name.trim()) onSave({ ...c, name: c.name.trim() });
-      }}
-    >
-      <label>Name<input value={c.name} onChange={(e) => set('name', e.target.value)} required /></label>
-      <label>Kürzel<input value={c.code} onChange={(e) => set('code', e.target.value)} /></label>
-      <label>Semester<input value={c.semester} onChange={(e) => set('semester', e.target.value)} placeholder="WiSe 26/27" /></label>
-      <label>Dozent/in<input value={c.lecturer} onChange={(e) => set('lecturer', e.target.value)} /></label>
-      <label>Raum<input value={c.room} onChange={(e) => set('room', e.target.value)} /></label>
-      <label>ECTS<input type="number" min={0} step={0.5} value={c.ects} onChange={(e) => set('ects', Number(e.target.value))} /></label>
-      <label>Farbe<input type="color" value={c.color} onChange={(e) => set('color', e.target.value)} /></label>
-      <div className="row end">
-        {onCancel && <button type="button" onClick={onCancel}>Abbrechen</button>}
-        <button className="primary" type="submit">Speichern</button>
+    <Sheet title={course ? 'Kurs' : 'Neuer Kurs'} submitLabel={course ? 'Sichern' : 'Anlegen'} submitDisabled={!c.name.trim()} onSubmit={save} onClose={onClose}>
+      <NameField label="Name" placeholder="Analysis I" value={c.name} onChange={(v) => set('name', v)} autoFocus={!course} />
+      <label>Dozent/in<input value={c.lecturer} placeholder="Prof. Weber" onChange={(e) => set('lecturer', e.target.value)} /></label>
+      <label>Raum<input value={c.room} placeholder="H 1" onChange={(e) => set('room', e.target.value)} /></label>
+      <label>ECTS<input inputMode="decimal" value={ects} onChange={(e) => setEcts(e.target.value)} /></label>
+      <label>Semester<input value={c.semester} placeholder="WiSe 26/27" onChange={(e) => set('semester', e.target.value)} /></label>
+      <label>Kürzel<input value={c.code} placeholder="MA-101" onChange={(e) => set('code', e.target.value)} /></label>
+      <div className="field wrap">
+        <div><strong>Farbe</strong><span>Als kleiner Punkt im Kalender.</span></div>
+        <div className="color-dots" role="radiogroup" aria-label="Farbe">
+          {[...new Set([...COLORS, c.color])].map((color) => <button key={color} type="button" role="radio" aria-checked={c.color === color} aria-label={color} style={{ ['--c']: color } as CSSProperties} onClick={() => set('color', color)}><i /></button>)}
+        </div>
       </div>
-    </form>
+      {course && <button type="button" className="row-button ruled danger" onClick={() => { onClose(); void remove(course); }}>Kurs löschen</button>}
+    </Sheet>
   );
 }
 
 export function Courses() {
-  const { data, add } = useStore();
-  const [adding, setAdding] = useState(false);
-
+  const { data } = useStore();
+  const remove = useDeleteCourse();
+  const menu = usePressMenu();
+  const [sheet, setSheet] = useState<'neu' | 'semester' | ID | null>(null);
+  const t = today();
+  const semester = data.settings.semester ?? defaultSemester();
+  const at = hhmm(new Date());
+  const edited = data.courses.find((c) => c.id === sheet);
   return (
     <>
       <PageHeader
-        title="Kurse"
-        subtitle={`${data.courses.length} Kurse · ${data.courses.reduce((s, c) => s + c.ects, 0)} ECTS`}
-        actions={!adding && <button className="primary" onClick={() => setAdding(true)}>+ Kurs</button>}
+        title="Kurse" headline={coursesLine(data.courses, nextSlot(data.courses, semester, t, at), t)}
+        actions={(
+          <>
+            <MoreButton label="Kurse" entries={[{ label: 'Semester und Erinnerung', icon: <CalendarRange size={22} />, run: () => setSheet('semester') }]} />
+            <AddButton label="Neuer Kurs" onClick={() => setSheet('neu')} />
+          </>
+        )}
       />
-      {adding && (
-        <Panel title="Neuer Kurs">
-          <CourseForm
-            initial={blank(data.courses.length)}
-            onCancel={() => setAdding(false)}
-            onSave={(c) => {
-              add('courses', c);
-              setAdding(false);
-            }}
-          />
-        </Panel>
-      )}
-      {data.courses.length === 0 && !adding ? (
-        <Empty>Noch keine Kurse.</Empty>
-      ) : (
-        <div className="course-grid">
-          {data.courses.map((c) => {
-            const tasks = data.tasks.filter((x) => x.courseId === c.id);
-            const done = tasks.filter((x) => x.status === 'erledigt').length;
-            const grade = courseGrade(data.grades, c.id);
-            return (
-              <a key={c.id} className="course-card" href={`#/kurse/${c.id}`} style={{ ['--c' as string]: c.color }}>
-                <strong>{c.name}</strong>
-                <span className="muted">{[c.code, c.semester].filter(Boolean).join(' · ')}</span>
-                <span className="muted small">{c.lecturer}{c.room && ` · ${c.room}`}</span>
-                <Progress value={tasks.length ? (done / tasks.length) * 100 : 0} color={c.color} />
-                <span className="row between small">
-                  <span>{done}/{tasks.length} Aufgaben</span>
-                  <span>Note {formatGrade(grade, 1)}</span>
-                </span>
-              </a>
-            );
-          })}
-        </div>
-      )}
-      {data.courses.length > 0 && (
-        <div className="grid-2">
-          <Panel title="🗓️ Stundenplan"><Timetable /></Panel>
-          <Panel title="🎓 Semester"><SemesterSettingsForm /></Panel>
-        </div>
-      )}
+      <Timetable />
+      <ul className="list" style={{ ['--inset']: '26px' } as CSSProperties}>
+        {data.courses.map((c) => {
+          const next = nextSlot([c], semester, t, at);
+          const exam = data.exams.filter((e) => e.courseId === c.id && e.date >= t).sort((a, b) => a.date.localeCompare(b.date))[0];
+          const open = data.tasks.filter((x) => x.courseId === c.id && x.status !== 'erledigt').length;
+          const grade = courseGrade(data.grades, c.id);
+          const facts = [
+            exam && daysBetween(t, exam.date) <= 45 ? `${inline(exam.title, 24)} ${relativeLabel(exam.date, t)}` : next && slotWhen(next, t),
+            open > 0 && `${open} ${open === 1 ? 'Aufgabe' : 'Aufgaben'} offen`,
+          ].filter(Boolean).join(', ');
+          return (
+            <Row
+              key={c.id} href={`#/kurse/${c.id}`} icon={<i className="dot" style={{ ['--c']: c.color } as CSSProperties} />} title={c.name} sub={facts || c.lecturer} value={grade === null ? '' : formatGrade(grade, 1)}
+              {...menu.press(() => ({
+                title: c.name, hint: [c.lecturer, c.room].filter(Boolean).join(', '),
+                entries: [
+                  { label: 'Bearbeiten', icon: <Pencil size={22} />, run: () => setSheet(c.id) },
+                  { label: 'Löschen', icon: <Trash2 size={22} />, danger: true, section: true, run: () => void remove(c) },
+                ],
+              }))}
+            />
+          );
+        })}
+      </ul>
+      {menu.element}
+      {sheet === 'neu' && <CourseSheet onClose={() => setSheet(null)} />}
+      {sheet === 'semester' && <SemesterSheet onClose={() => setSheet(null)} />}
+      {edited && <CourseSheet key={edited.id} course={edited} onClose={() => setSheet(null)} />}
     </>
   );
 }
 
 export function CourseDetail({ id }: { id: ID }) {
-  const { data, update } = useStore();
-  const undoable = useUndoable();
-  const [editing, setEditing] = useState(false);
+  const { data } = useStore();
+  const remove = useDeleteCourse();
+  const [sheet, setSheet] = useState<'kurs' | 'note' | ID | null>(null);
   const course = data.courses.find((c) => c.id === id);
-  if (!course) return <Empty>Kurs nicht gefunden. <a href="#/kurse">Zurück zu den Kursen</a></Empty>;
+  if (!course) return <PageHeader title="Kurs" headline={['Diesen Kurs gibt es nicht mehr.']} />;
 
   const t = today();
-  const tasks = data.tasks.filter((x) => x.courseId === id);
   const notes = data.notes.filter((x) => x.courseId === id && !x.deletedAt);
   const cards = data.cards.filter((x) => x.courseId === id);
-  const exams = data.exams.filter((x) => x.courseId === id).sort((a, b) => a.date.localeCompare(b.date));
+  const due = cards.filter((c) => isDue(c, t)).length;
+  const exams = data.exams.filter((x) => x.courseId === id && x.date >= t).sort((a, b) => a.date.localeCompare(b.date));
   const grades = data.grades.filter((x) => x.courseId === id);
   const grade = courseGrade(data.grades, id);
-  const courseSessions = data.sessions.filter((x) => x.courseId === id);
-  const totalFocus = courseSessions.reduce((sum, x) => sum + x.minutes, 0);
-  const weekFocus = courseSessions.filter((x) => x.date >= addDays(t, -6)).reduce((sum, x) => sum + x.minutes, 0);
+  const sessions = data.sessions.filter((x) => x.courseId === id);
+  const total = sessions.reduce((s, x) => s + x.minutes, 0);
+  const week = sessions.filter((x) => x.date >= addDays(t, -6)).reduce((s, x) => s + x.minutes, 0);
+  const tasks = data.tasks.filter((x) => x.courseId === id);
+  const done = tasks.filter((x) => x.status === 'erledigt');
+  const edited = grades.find((g) => g.id === sheet);
+  const facts = [course.lecturer, `${course.ects.toLocaleString('de-DE')} ECTS`, course.semester, course.code].filter(Boolean).join(', ');
 
   return (
     <>
       <PageHeader
-        title={course.name}
-        subtitle={[course.code, course.semester, course.lecturer, course.room, `${course.ects} ECTS`].filter(Boolean).join(' · ')}
-        actions={
-          <>
-            <button onClick={() => setEditing((e) => !e)}>{editing ? 'Schließen' : 'Bearbeiten'}</button>
-            <button
-              className="danger"
-              onClick={async () => {
-                if (await askConfirm({ title: `„${course.name}“ löschen?`, message: 'Aufgaben, Notizen, Karten, Prüfungen und Noten dieses Kurses werden mitgelöscht.', action: 'Kurs löschen', danger: true })) {
-                  undoable(`„${course.name}“ gelöscht`, (d) => withoutCourse(d, id));
-                  location.hash = '#/kurse';
-                }
-              }}
-            >
-              Löschen
-            </button>
-          </>
-        }
-      />
-      <div className="color-bar" style={{ background: course.color }} />
-      {editing && (
-        <Panel title="Kurs bearbeiten">
-          <CourseForm
-            initial={course}
-            onSave={(c) => {
-              update('courses', id, c);
-              setEditing(false);
-            }}
+        title={course.name} headline={courseLine(course, data.exams, nextSlot([course], data.settings.semester ?? defaultSemester(), t, hhmm(new Date())), t)}
+        actions={(
+          <MoreButton
+            label={course.name}
+            entries={[
+              { label: 'Kurs bearbeiten', icon: <Pencil size={22} />, run: () => setSheet('kurs') },
+              { label: 'Kurs löschen', icon: <Trash2 size={22} />, danger: true, section: true, run: () => void remove(course) },
+            ]}
           />
-        </Panel>
-      )}
-
+        )}
+        tools={<p className="note">{facts}</p>}
+      />
       <div className="grid-2">
-        <Panel title="Aufgaben">
-          <TaskForm courseId={id} />
-          <TaskList tasks={tasks} showCourse={false} />
-        </Panel>
         <div className="stack">
-          <Panel title="Prüfungen" actions={<a href="#/pruefungen">Verwalten →</a>}>
-            {exams.length === 0 ? <Empty>Keine Prüfungen.</Empty> : (
-              <ul className="list">
-                {exams.map((e) => (
-                  <li key={e.id}>
-                    <span className="grow">{e.title}<br /><span className="muted small">{formatDate(e.date)}</span></span>
-                    <strong>{relativeLabel(e.date, t)}</strong>
-                  </li>
-                ))}
-              </ul>
-            )}
+          <Panel title="Aufgaben" actions={done.length > 0 && <span className="value"><Check size={16} aria-hidden="true" /> {done.length} von {tasks.length}</span>}>
+            <TaskForm courseId={id} />
+            <TaskList tasks={tasks.filter((x) => x.status !== 'erledigt')} showCourse={false} emptyText="Für diesen Kurs ist nichts offen." />
           </Panel>
           <SheetsPanel course={course} />
-          <Panel title="🗓️ Zeiten im Stundenplan"><CourseSlots course={course} /></Panel>
-          <Panel title="⏱️ Lernzeit" actions={<a href="#/fokus">Fokus starten →</a>}>
-            <p>
-              Diese Woche <strong>{hours(weekFocus)} Std.</strong> · insgesamt <strong>{hours(totalFocus)} Std.</strong>
-            </p>
+        </div>
+        <div className="stack">
+          <Panel title="Lernen">
+            <ul className="list">
+              {exams.map((e) => <Row key={e.id} title={e.title} sub={[shortDay(e.date, t), e.time, e.location].filter(Boolean).join(', ')} value={relativeLabel(e.date, t)} href="#/pruefungen" />)}
+              <Row title="Lernkarten" value={cards.length ? due ? `${due} fällig` : 'alles wiederholt' : 'noch keine'} href={`#/lernen/${id}`} />
+              <Row title="Lernzeit" sub={total ? `insgesamt ${duration(total)}` : 'noch nichts gelernt'} value={week ? `${formatMinutes(week)} in 7 Tagen` : ''} href="#/fokus" />
+            </ul>
           </Panel>
-          <Panel title="Lernkarten" actions={<a href={`#/lernen/${id}`}>Lernen →</a>}>
-            <p>{cards.length} Karten, davon <strong>{cards.filter((c) => isDue(c, t)).length}</strong> heute fällig.</p>
-          </Panel>
-          <Panel title="Noten" actions={<a href="#/noten">Verwalten →</a>}>
-            <p>Kursnote: <strong>{formatGrade(grade)}</strong></p>
-            <CourseGoal course={course} />
+          <CourseSlots course={course} />
+          <Panel title="Noten" actions={<AddButton label="Neue Note" onClick={() => setSheet('note')} />}>
             {grades.length > 0 && (
-              <ul className="list">
-                {grades.map((g) => (
-                  <li key={g.id}><span className="grow">{g.title}</span><span>{formatGrade(g.value, 1)} · {g.weight} %</span></li>
-                ))}
-              </ul>
+              <>
+                <p className="lead">{formatGrade(grade, 1)} bisher.{grades.reduce((s, g) => s + g.weight, 0) < 100 && <span> Noch {100 - grades.reduce((s, g) => s + g.weight, 0)} % sind offen.</span>}</p>
+                <ul className="list">
+                  {grades.map((g) => <li key={g.id}><button type="button" className="row-button" onClick={() => setSheet(g.id)}><span className="grow"><strong>{g.title}</strong><small>zählt {g.weight.toLocaleString('de-DE')} %</small></span><span className="amount">{formatGrade(g.value, 1)}</span></button></li>)}
+                </ul>
+              </>
             )}
+            <CourseGoal course={course} />
           </Panel>
-          <Panel title="Notizen" actions={<a href="#/notizen">Alle Notizen →</a>}>
-            {notes.length === 0 ? <Empty>Keine Notizen.</Empty> : (
-              <ul className="list">
-                {notes.map((n) => <li key={n.id}><a href={`#/notizen/${n.id}`}>{n.title || 'Ohne Titel'}</a></li>)}
-              </ul>
-            )}
-          </Panel>
+          {notes.length > 0 && (
+            <Panel title="Notizen">
+              <ul className="list">{notes.map((n) => <Row key={n.id} title={n.title || 'Ohne Titel'} href={`#/notizen/${n.id}`} />)}</ul>
+            </Panel>
+          )}
         </div>
       </div>
+      {sheet === 'kurs' && <CourseSheet course={course} onClose={() => setSheet(null)} />}
+      {sheet === 'note' && <GradeSheet course={course} onClose={() => setSheet(null)} />}
+      {edited && <GradeSheet key={edited.id} course={course} grade={edited} onClose={() => setSheet(null)} />}
     </>
   );
 }

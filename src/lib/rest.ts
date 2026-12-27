@@ -8,7 +8,7 @@ export interface RestTimer {
   endAt: number;
   /** Übung, deren Satz gerade fertig ist */
   exercise: string;
-  /** Was als Nächstes kommt, z. B. „Bankdrücken · Satz 3 von 4“ */
+  /** Was als Nächstes kommt, z. B. „Bankdrücken, Satz 3 von 4“ */
   next: string;
   /** Ziel für den nächsten Satz, z. B. „62,5 kg × 8“ */
   goal: string;
@@ -66,8 +66,8 @@ export function nextOpenSet(rows: { sets: { done?: boolean }[] }[], row: number,
   return null;
 }
 
-/** „Bankdrücken · Satz 3 von 4“ */
-export const setLabel = (name: string, set: number, of: number) => `${name} · Satz ${set + 1} von ${of}`;
+/** „Bankdrücken, Satz 3 von 4“ */
+export const setLabel = (name: string, set: number, of: number) => `${name}, Satz ${set + 1} von ${of}`;
 
 /* ---------- Laufendes Training ---------- */
 

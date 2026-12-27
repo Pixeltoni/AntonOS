@@ -1,16 +1,15 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { bump } from '../lib/haptics';
-import { Archive, Bell, CalendarDays, Check, ChevronRight, Clock, Flag, GripVertical, Moon, Play, Repeat, StickyNote, Sun, Timer, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { bump, tap } from '../lib/haptics';
+import { CalendarArrowDown, CalendarClock, ChevronRight, Clock, Flag, GripVertical, Play, Trash2 } from 'lucide-react';
 import { useStore } from '../store';
-import type { ID, Task } from '../types';
-import { formatDate, parseDate, relativeLabel, today } from '../lib/dates';
+import type { DateStr, ID, Task } from '../types';
+import { relativeLabel, today } from '../lib/dates';
 import { parseQuickAdd } from '../lib/quickadd';
-import { describeTaskRepeat, dropPatch, dueTone, formatMinutes, moveId, sortTasks } from '../lib/tasks';
-import { noteTitle } from '../lib/notes';
-import { whenOf } from '../lib/things';
+import { describeTaskRepeat, dropPatch, formatMinutes, moveId, sortTasks, taskHint, taskWhen } from '../lib/tasks';
 import { useTaskActions, useTaskUI } from './taskui';
 import { useTaskMenu } from './entrymenu';
 import { usePressMenu } from './pressmenu';
+import { AddRow, CheckCircle, Empty } from './ui';
 
 export { KINDS, STATUSES } from './taskui';
 export { sortTasks } from '../lib/tasks';
@@ -21,25 +20,19 @@ export function useCompleteTask() {
   return (task: Task) => actions.complete([task.id]);
 }
 
-const cap = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
-/** „Mo., 2. Nov.“ */
-const shortDate = (d: string) => parseDate(d).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
-
 /**
  * Schnelleingabe in natürlicher Sprache: „Übungsblatt morgen 10 Uhr !!! #analysis“.
- * Erkanntes wird als Chips angezeigt, bevor die Aufgabe angelegt wird.
+ * Was Daywerk darin erkennt, steht als leiser Satz darunter, bevor die Aufgabe angelegt wird.
  */
 export function TaskForm({
   courseId = null,
   projectId = null,
   defaults = {},
-  compact = false,
-  placeholder,
+  placeholder = 'Neue Aufgabe',
 }: {
   courseId?: ID | null;
   projectId?: ID | null;
   defaults?: Partial<Pick<Task, 'flagged' | 'due' | 'plannedFor' | 'evening' | 'someday' | 'section' | 'listId'>>;
-  compact?: boolean;
   placeholder?: string;
 }) {
   const { data, add } = useStore();
@@ -49,8 +42,7 @@ export function TaskForm({
   const course = data.courses.find((c) => c.id === (parsed.courseId ?? courseId));
   const list = data.taskLists.find((l) => l.id === parsed.listId);
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
+  const submit = () => {
     if (!parsed.title) return;
     const listId = parsed.listId ?? (parsed.courseId ? null : defaults.listId ?? null);
     add('tasks', {
@@ -78,51 +70,24 @@ export function TaskForm({
     setText('');
   };
 
-  const chips = [
-    parsed.due && { icon: <CalendarDays size={12} />, text: `${cap(relativeLabel(parsed.due, t))}${parsed.dueTime ? `, ${parsed.dueTime}` : ''}` },
-    parsed.evening && { icon: <Moon size={12} />, text: 'Heute Abend' },
-    parsed.someday && { icon: <Archive size={12} />, text: 'Irgendwann' },
-    parsed.repeat && { icon: <Repeat size={12} />, text: describeTaskRepeat(parsed.repeat, parsed.due ?? parsed.repeatStart) },
-    parsed.priority && { icon: null, text: `Priorität ${parsed.priority}` },
-    parsed.courseId && course && { icon: null, text: course.name },
-    list && { icon: null, text: list.name },
-    parsed.estimate && { icon: <Timer size={12} />, text: formatMinutes(parsed.estimate) },
-    ...parsed.tags.map((tag) => ({ icon: null, text: `@${tag}` })),
-  ].filter(Boolean) as { icon: React.ReactNode; text: string }[];
+  const found = [
+    parsed.due && `${relativeLabel(parsed.due, t)}${parsed.dueTime ? ` um ${parsed.dueTime}` : ''}`,
+    parsed.evening && 'heute Abend',
+    parsed.someday && 'irgendwann',
+    parsed.repeat && describeTaskRepeat(parsed.repeat, parsed.due ?? parsed.repeatStart).replace(/^./, (c) => c.toLowerCase()),
+    parsed.priority && (parsed.priority === 'hoch' ? 'wichtig' : `Priorität ${parsed.priority}`),
+    parsed.courseId && course?.name,
+    list?.name,
+    parsed.estimate && formatMinutes(parsed.estimate),
+    ...parsed.tags.map((tag) => `@${tag}`),
+  ].filter(Boolean).join(', ');
 
-  return (
-    <form className={`quick-add ${compact ? 'compact' : ''}`} onSubmit={submit}>
-      <div className="quick-add-row">
-        <button type="submit" className="qa-plus" aria-label="Aufgabe hinzufügen" disabled={!parsed.title}>+</button>
-        <input
-          className="grow"
-          placeholder={placeholder ?? (compact ? 'Neue Aufgabe …' : 'Neue Aufgabe, z. B. „Wäsche jeden Sonntag ~30m @zuhause“')}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          aria-label="Titel der Aufgabe"
-        />
-      </div>
-      {chips.length > 0 && (
-        <div className="qa-chips" aria-label="Erkannt">
-          {chips.map((c) => <span key={c.text} className="qa-chip">{c.icon}{c.text}</span>)}
-        </div>
-      )}
-    </form>
-  );
+  return <AddRow value={text} onChange={setText} onAdd={submit} placeholder={placeholder} label="Aufgabe hinzufügen" disabled={!parsed.title} hint={found && `„${parsed.title}“, ${found}`} />;
 }
 
-/** Leere Liste mit kleiner Illustration */
-export function TaskEmpty({ text = 'Keine Aufgaben – genieß die freie Zeit.' }: { text?: string }) {
-  return (
-    <div className="task-empty">
-      <svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
-        <circle cx="32" cy="32" r="22" fill="var(--accent-soft)" />
-        <path d="M22 32.5l7 7 13-14" fill="none" stroke="var(--accent)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-        <path d="M52 12v6M49 15h6M10 46v4M8 48h4M54 44l2 2M56 44l-2 2" stroke="var(--muted)" strokeWidth="1.8" strokeLinecap="round" />
-      </svg>
-      <span>{text}</span>
-    </div>
-  );
+/** Leere Liste */
+export function TaskEmpty({ text = 'Keine Aufgaben. Genieß die freie Zeit.' }: { text?: string }) {
+  return <Empty>{text}</Empty>;
 }
 
 interface Gesture {
@@ -145,11 +110,11 @@ interface Gesture {
 }
 
 /** Ab dieser Strecke (px) löst Wischen aus */
-const SWIPE_DONE = 90;
+const SWIPE_DONE = 84;
 const SWIPE_OPEN = 70;
-const ACTIONS_WIDTH = 216;
+const ACTIONS_WIDTH = 214;
 /** So lange läuft die Abhak-Animation, bevor die Aufgabe als erledigt gilt */
-const CHECK_MS = 650;
+const CHECK_MS = 820;
 /** So lange halten: Zeile anheben, und wer sie dann nicht bewegt, bekommt das Menü */
 const LIFT_MS = 380;
 const MENU_MS = 320;
@@ -157,18 +122,24 @@ const MOVE_PX = 6;
 const reducedMotion = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * Aufgabenliste im Stil von Apple Erinnerungen: runder Haken in Listenfarbe,
- * Erledigen mit „Widerrufen“, Antippen öffnet die Details.
- * Am Handy: nach rechts wischen = erledigt, nach links = Aktionen, gedrückt halten = Menü, dabei bewegen = verschieben.
- * Am Computer: Rechtsklick = Menü, am Griff ziehen – auch auf Listen in der Seitenleiste.
+ * Aufgabenliste: Haken, Titel, leise Zeile, rechts die Zeit. Abhaken zieht eine Linie durch den Titel, dann gleitet
+ * die Zeile weg („Widerrufen“ holt sie zurück). Antippen öffnet die Einzelheiten.
+ * Am Handy: nach rechts wischen = erledigt, nach links = Morgen, Wann, Löschen; halten = Menü, dabei bewegen = verschieben.
+ * Am Computer: Rechtsklick = Menü, am Griff ziehen – auch auf eine Liste daneben.
  */
-export function TaskList({ tasks, showCourse = true, compact = false, sortable = true, emptyText }: {
+export function TaskList({ tasks, showCourse = true, compact = false, sortable = true, emptyText, day, hide }: {
   tasks: Task[];
+  /** Kurs, Liste oder Projekt in der leisen Zeile nennen */
   showCourse?: boolean;
+  /** Ohne Wischen, Notiz und Werkzeuge, z. B. auf „Heute“ */
   compact?: boolean;
   /** Eigene Reihenfolge per Ziehen erlauben */
   sortable?: boolean;
   emptyText?: string;
+  /** Tag, unter dem die Liste steht: rechts erscheint dann nur noch die Uhrzeit */
+  day?: DateStr;
+  /** Angabe, die sich in dieser Liste von selbst versteht, z. B. „abends“ */
+  hide?: string;
 }) {
   const { data, update, mutate } = useStore();
   const ui = useTaskUI();
@@ -179,23 +150,20 @@ export function TaskList({ tasks, showCourse = true, compact = false, sortable =
   const [drag, setDrag] = useState<{ id: ID; dy: number; over: number; dropping: boolean } | null>(null);
   const [swipe, setSwipe] = useState<{ id: ID; dx: number } | null>(null);
   const [swipeOpen, setSwipeOpen] = useState<ID | null>(null);
-  // Gerade abgehakt: Kreis füllt sich, Zeile gleitet weg, dann erst erledigt
+  // Gerade abgehakt: Linie durch den Titel, Zeile gleitet weg, dann erst erledigt
   const [checking, setChecking] = useState<Set<ID>>(new Set());
   const checkTimers = useRef<number[]>([]);
   useEffect(() => () => checkTimers.current.forEach((x) => clearTimeout(x)), []);
-  const check = (task: Task) => {
-    if (compact || reducedMotion()) {
-      actions.complete([task.id]);
-      return;
-    }
-    if (checking.has(task.id)) return;
+  const check = (id: ID) => {
+    if (reducedMotion()) return actions.complete([id]);
+    if (checking.has(id)) return;
     bump();
-    setChecking((s) => new Set(s).add(task.id));
+    setChecking((s) => new Set(s).add(id));
     checkTimers.current.push(window.setTimeout(() => {
-      latest.current.actions.complete([task.id]);
+      latest.current.actions.complete([id]);
       setChecking((s) => {
         const n = new Set(s);
-        n.delete(task.id);
+        n.delete(id);
         return n;
       });
     }, CHECK_MS));
@@ -213,8 +181,8 @@ export function TaskList({ tasks, showCourse = true, compact = false, sortable =
     const task = tasks.find((x) => x.id === id);
     if (task) menu.open(row, taskMenu(task));
   };
-  const latest = useRef({ actions, mutate, openMenu });
-  latest.current = { actions, mutate, openMenu };
+  const latest = useRef({ actions, mutate, openMenu, check });
+  latest.current = { actions, mutate, openMenu, check };
 
   // Bewegungen laufen über das ganze Fenster, damit nichts verloren geht
   useEffect(() => {
@@ -243,7 +211,7 @@ export function TaskList({ tasks, showCourse = true, compact = false, sortable =
         document.body.classList.remove('task-dragging');
       } else if (g.mode === 'swipe') {
         suppressClick.current = true;
-        if (!cancelled && g.dx > SWIPE_DONE) act.complete([g.id]);
+        if (!cancelled && g.dx > SWIPE_DONE) latest.current.check(g.id);
         else if (!cancelled && g.dx < -SWIPE_OPEN) setSwipeOpen(g.id);
         setSwipe(null);
       }
@@ -264,6 +232,7 @@ export function TaskList({ tasks, showCourse = true, compact = false, sortable =
         }
       }
       if (g.mode === 'swipe') {
+        if ((g.dx > SWIPE_DONE) !== (dx > SWIPE_DONE)) tap();
         g.dx = dx;
         setSwipe({ id: g.id, dx: Math.max(-ACTIONS_WIDTH - 20, Math.min(160, dx)) });
         return;
@@ -271,7 +240,7 @@ export function TaskList({ tasks, showCourse = true, compact = false, sortable =
       if (!g.moved && g.menuTimer && Math.hypot(dx, dy) < MOVE_PX) return;
       g.moved = true;
       clearTimeout(g.menuTimer);
-      // Ziehen: Ablageziel (Liste in der Seitenleiste, Tag) oder neue Position
+      // Ziehen: Ablageziel (Liste daneben, Tag) oder neue Position
       const under = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-drop]') ?? null;
       if (under !== g.drop) {
         g.drop?.classList.remove('drop-over');
@@ -304,7 +273,7 @@ export function TaskList({ tasks, showCourse = true, compact = false, sortable =
   useEffect(() => {
     if (!swipeOpen) return;
     const close = (e: PointerEvent) => {
-      if ((e.target as HTMLElement | null)?.closest('.rem-actions')) return;
+      if ((e.target as HTMLElement | null)?.closest('.task-back')) return;
       if (!listRef.current?.contains(e.target as Node)) setSwipeOpen(null);
     };
     document.addEventListener('pointerdown', close, true);
@@ -314,7 +283,7 @@ export function TaskList({ tasks, showCourse = true, compact = false, sortable =
   if (tasks.length === 0) return <TaskEmpty text={emptyText ?? (compact ? 'Alles erledigt.' : undefined)} />;
 
   const startDrag = (g: Gesture) => {
-    const rows = [...(listRef.current?.querySelectorAll<HTMLElement>(':scope > .rem-row') ?? [])];
+    const rows = [...(listRef.current?.querySelectorAll<HTMLElement>(':scope > .task') ?? [])];
     g.mids = rows.map((r) => {
       const b = r.getBoundingClientRect();
       return b.top + b.height / 2;
@@ -338,14 +307,14 @@ export function TaskList({ tasks, showCourse = true, compact = false, sortable =
   const onPointerDown = (e: ReactPointerEvent<HTMLLIElement>, task: Task, index: number) => {
     const target = e.target as HTMLElement;
     suppressClick.current = false;
-    if (swipeOpen && !target.closest('.rem-actions')) {
+    if (swipeOpen && !target.closest('.task-back')) {
       setSwipeOpen(null);
       suppressClick.current = true;
       return;
     }
     if (e.button !== 0 || renaming === task.id) return;
-    const handle = target.closest('.rem-grip');
-    if (!handle && (e.pointerType === 'mouse' || target.closest('.rem-check, .rem-flag, .rem-focus, .rem-expand, .rem-actions, .rem-subs, input'))) return;
+    const handle = target.closest('.grip');
+    if (!handle && (e.pointerType === 'mouse' || target.closest('.check-circle, .task-tools, .task-back, .task-subs, input'))) return;
     const g: Gesture = { id: task.id, index, pointerId: e.pointerId, pointerType: e.pointerType, x0: e.clientX, y0: e.clientY, mode: 'pending', row: e.currentTarget, mids: [], dx: 0, over: index, drop: null };
     gesture.current = g;
     if (handle) {
@@ -386,197 +355,122 @@ export function TaskList({ tasks, showCourse = true, compact = false, sortable =
   const others = drag ? sortedIds.filter((id) => id !== drag.id) : [];
   const dropBefore = drag && !drag.dropping && sortable ? others[drag.over] : undefined;
   const dropAfter = drag && !drag.dropping && sortable && drag.over >= others.length ? others[others.length - 1] : undefined;
+  const place = (task: Task) =>
+    data.courses.find((c) => c.id === task.courseId)?.name ?? data.taskLists.find((l) => l.id === task.listId)?.name ?? data.projects.find((p) => p.id === task.projectId)?.title;
 
   return (
     <>
-    <ul ref={listRef} className={`rem-list ${compact ? 'compact' : ''}`}>
-      {sorted.map((task, index) => {
-        const done = task.status === 'erledigt';
-        const overdue = !done && task.due !== null && task.due < t;
-        const course = data.courses.find((c) => c.id === task.courseId);
-        const list = data.taskLists.find((l) => l.id === task.listId);
-        const color = course?.color ?? list?.color;
-        const subs = task.subtasks ?? [];
-        const subsDone = subs.filter((s) => s.done).length;
-        const when = whenOf(task, t);
-        const isOpen = expanded.has(task.id);
-        const dx = swipe?.id === task.id ? swipe.dx : swipeOpen === task.id ? -ACTIONS_WIDTH : 0;
-        const dragging = drag?.id === task.id;
-        const isChecking = checking.has(task.id);
-        const note = task.noteId ? data.notes.find((n) => n.id === task.noteId && !n.deletedAt) : undefined;
-        const cls = [
-          'rem-row',
-          done && 'done',
-          isChecking && 'checking',
-          ui.selected.has(task.id) && 'selected',
-          ui.cursor === task.id && 'cursor',
-          dragging && 'dragging',
-          dropBefore === task.id && 'drop-before',
-          dropAfter === task.id && 'drop-after',
-          dx !== 0 && 'swiping',
-        ].filter(Boolean).join(' ');
-        return (
-          <li
-            key={task.id}
-            data-task-id={task.id}
-            className={cls}
-            style={{ ...(color ? { ['--c' as string]: color, ['--ring' as string]: color } : {}), ...(dragging ? { transform: `translateY(${drag!.dy}px)` } : {}) }}
-            onPointerDown={(e) => onPointerDown(e, task, index)}
-            onContextMenu={(e) => {
-              if ((e.target as HTMLElement).closest('input')) return;
-              e.preventDefault();
-              // Beim Finger entscheidet die Geste oben
-              if (!gesture.current && !suppressClick.current) menu.show(e.currentTarget.getBoundingClientRect(), taskMenu(task));
-            }}
-          >
-            {dx !== 0 && (
-              <div className="rem-swipe-bg" aria-hidden={dx > 0}>
-                {dx > 0 ? (
-                  <span className={`rem-swipe-done ${dx > SWIPE_DONE ? 'armed' : ''}`}><Check size={18} strokeWidth={3} /> Erledigt</span>
+      <ul ref={listRef} className={`tasks ${compact ? 'compact' : ''}`}>
+        {sorted.map((task, index) => {
+          const done = task.status === 'erledigt';
+          const subs = task.subtasks ?? [];
+          const isOpen = expanded.has(task.id);
+          const dx = swipe?.id === task.id ? swipe.dx : swipeOpen === task.id ? -ACTIONS_WIDTH : 0;
+          const lifted = drag?.id === task.id;
+          const isChecking = checking.has(task.id);
+          const armed = dx > SWIPE_DONE;
+          const hint = taskHint(compact ? { ...task, tags: [], repeat: null } : task, showCourse ? place(task) : undefined);
+          const when = day && (task.due ?? task.plannedFor) === day ? { text: task.dueTime ?? '', late: false } : taskWhen(task, t);
+          const cls = [
+            'task',
+            done && 'done',
+            isChecking && 'checking',
+            ui.selected.has(task.id) && 'chosen',
+            ui.cursor === task.id && 'cursor',
+            lifted && 'lifted-row',
+            dropBefore === task.id && 'drop-before',
+            dropAfter === task.id && 'drop-after',
+            swipe?.id === task.id && 'swiping',
+          ].filter(Boolean).join(' ');
+          return (
+            <li
+              key={task.id}
+              data-task-id={task.id}
+              className={cls}
+              style={{ ['--x']: `${dx}px`, ['--pull']: Math.min(1, Math.max(0, -dx / ACTIONS_WIDTH)), ...(lifted ? { transform: `translateY(${drag!.dy}px)` } : {}) } as CSSProperties}
+              onPointerDown={(e) => onPointerDown(e, task, index)}
+              onContextMenu={(e) => {
+                if ((e.target as HTMLElement).closest('input')) return;
+                e.preventDefault();
+                // Beim Finger entscheidet die Geste oben
+                if (!gesture.current && !suppressClick.current) menu.show(e.currentTarget.getBoundingClientRect(), taskMenu(task));
+              }}
+            >
+              {dx < 0 && (
+                <div className="task-back">
+                  <button type="button" onClick={() => { setSwipeOpen(null); actions.tomorrow([task.id]); }}><i><CalendarArrowDown size={20} aria-hidden="true" /></i>Morgen</button>
+                  <button type="button" onClick={() => { setSwipeOpen(null); ui.later([task.id]); }}><i><CalendarClock size={20} aria-hidden="true" /></i>Wann</button>
+                  <button type="button" onClick={() => { setSwipeOpen(null); actions.remove([task.id]); }}><i><Trash2 size={20} aria-hidden="true" /></i>Löschen</button>
+                </div>
+              )}
+              <div className="task-front">
+                <CheckCircle
+                  on={done || isChecking || armed}
+                  onClick={() => (done ? actions.reopen([task.id]) : check(task.id))}
+                  label={done ? `${task.title} wieder öffnen` : `${task.title} erledigen`}
+                />
+                {renaming === task.id ? (
+                  <input
+                    className="grow plain"
+                    autoFocus
+                    defaultValue={task.title}
+                    aria-label="Titel"
+                    onBlur={(e) => {
+                      if (e.target.value.trim()) update('tasks', task.id, { title: e.target.value.trim() });
+                      setRenaming(null);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                      if (e.key === 'Escape') setRenaming(null);
+                    }}
+                  />
                 ) : (
-                  <span className="rem-actions">
-                    <button type="button" className="act-tomorrow" onClick={() => { setSwipeOpen(null); ui.later([task.id]); }}><Clock size={16} /> Später</button>
-                    <button type="button" className="act-flag" onClick={() => { setSwipeOpen(null); actions.flag([task.id]); }}><Flag size={16} /> {task.flagged ? 'Lösen' : 'Markieren'}</button>
-                    <button type="button" className="act-delete" onClick={() => { setSwipeOpen(null); actions.remove([task.id]); }}><Trash2 size={16} /> Löschen</button>
+                  <button type="button" className="task-main" onClick={(e) => onRowClick(e, task)} onDoubleClick={() => !compact && setRenaming(task.id)}>
+                    <strong><u>{task.title}</u></strong>
+                    {hint && <small>{hint}</small>}
+                    {task.note && !compact && <small className="task-note">{task.note}</small>}
+                  </button>
+                )}
+                {task.flagged && !done && <Flag size={16} fill="currentColor" className="task-flag" aria-label="markiert" />}
+                {(when.text && when.text !== hide) && <time className={when.late ? 'late' : ''}>{when.text}</time>}
+                {subs.length > 0 && !compact && (
+                  <button
+                    type="button"
+                    className="icon task-more"
+                    onClick={() => setExpanded((s) => { const n = new Set(s); if (n.has(task.id)) n.delete(task.id); else n.add(task.id); return n; })}
+                    aria-expanded={isOpen}
+                    aria-label={isOpen ? 'Unteraufgaben zuklappen' : 'Unteraufgaben zeigen'}
+                  >
+                    <ChevronRight size={18} />
+                  </button>
+                )}
+                {!compact && (
+                  <span className="task-tools">
+                    {!done && <button type="button" className="icon" onClick={() => ui.later([task.id])} aria-label="Auf später verschieben" title="Wann"><Clock size={17} /></button>}
+                    {!done && <button type="button" className="icon" onClick={() => actions.startFocus(task)} aria-label="Fokus starten" title="Fokus starten"><Play size={16} /></button>}
+                    <button type="button" className="icon" onClick={() => update('tasks', task.id, { flagged: !task.flagged })} aria-label={task.flagged ? 'Markierung entfernen' : 'Markieren'} aria-pressed={!!task.flagged} title={task.flagged ? 'Markierung entfernen' : 'Markieren'}><Flag size={16} fill={task.flagged ? 'currentColor' : 'none'} /></button>
+                    {sortable && <span className="icon grip" title="Ziehen zum Verschieben" aria-hidden="true"><GripVertical size={17} /></span>}
                   </span>
                 )}
               </div>
-            )}
-            <div className="rem-row-inner" style={dx ? { transform: `translateX(${dx}px)` } : undefined}>
-              <button
-                type="button"
-                className={`rem-check ${done || isChecking ? 'on' : ''} ${task.priority === 'hoch' ? 'prio-hoch' : ''}`}
-                onClick={() => (done ? actions.reopen([task.id]) : check(task))}
-                aria-label={done ? `${task.title} wieder öffnen` : `${task.title} erledigen`}
-                aria-pressed={done}
-              >
-                {(done || isChecking) && <Check size={12} strokeWidth={3.5} color="#fff" aria-hidden />}
-              </button>
-              {renaming === task.id ? (
-                <input
-                  className="rem-rename"
-                  autoFocus
-                  defaultValue={task.title}
-                  aria-label="Titel"
-                  onBlur={(e) => {
-                    if (e.target.value.trim()) update('tasks', task.id, { title: e.target.value.trim() });
-                    setRenaming(null);
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                    if (e.key === 'Escape') setRenaming(null);
-                  }}
-                />
-              ) : (
-                <button type="button" className="rem-main" onClick={(e) => onRowClick(e, task)} onDoubleClick={() => !compact && setRenaming(task.id)} title="Details öffnen (Doppelklick: umbenennen)">
-                  <span className="rem-title">
-                    {task.priority === 'hoch' && <span className="rem-prio hoch">Hoch</span>}
-                    {task.priority === 'niedrig' && !compact && <span className="rem-prio niedrig">Niedrig</span>}
-                    {task.title}
-                  </span>
-                  {task.note && !compact && <span className="rem-note">{task.note}</span>}
-                  <span className="rem-meta">
-                    {task.due && (
-                      <span className={`rem-due ${done ? '' : `tone-${dueTone(task.due, t)}`} ${overdue ? 'rem-overdue' : ''}`} title={formatDate(task.due)}>
-                        <CalendarDays size={12} aria-hidden />
-                        {cap(relativeLabel(task.due, t))}
-                        {task.dueTime && `, ${task.dueTime}`}
-                      </span>
-                    )}
-                    {task.remind && task.dueTime && <span title="Erinnerung"><Bell size={12} aria-label="Erinnerung" /></span>}
-                    {!compact && task.repeat && <span><Repeat size={12} aria-hidden />{describeTaskRepeat(task.repeat, task.due ?? task.plannedFor ?? null)}</span>}
-                    {!compact && !done && (when === 'morgen' || when === 'datum') && task.plannedFor && (
-                      <span><Sun size={12} aria-hidden />{when === 'morgen' ? 'Morgen' : `Ab ${shortDate(task.plannedFor)}`}</span>
-                    )}
-                    {!compact && !done && when === 'irgendwann' && <span><Archive size={12} aria-hidden />Irgendwann</span>}
-                    {!compact && !done && when === 'abends' && <span className="rem-when-evening"><Moon size={12} aria-hidden />Abends</span>}
-                    {showCourse && !compact && (course || list) && (
-                      <span className="rem-listdot"><i style={{ background: color }} aria-hidden />{course ? course.code || course.name : list!.name}</span>
-                    )}
-                    {!compact && task.kind !== 'Aufgabe' && <span>{task.kind}</span>}
-                    {!compact && task.status === 'in Arbeit' && <span className="rem-doing">in Arbeit</span>}
-                    {subs.length > 0 && (
-                      <span className="rem-subbar" title={`${subsDone} von ${subs.length} Unteraufgaben erledigt`}>
-                        <span aria-hidden><i style={{ width: `${(subsDone / subs.length) * 100}%` }} /></span>
-                        {subsDone}/{subs.length}
-                      </span>
-                    )}
-                    {note && !compact && (
-                      <span
-                        className="rem-notelink"
-                        role="link"
-                        tabIndex={0}
-                        title="Notiz öffnen"
-                        onClick={(e) => { e.stopPropagation(); location.hash = `#/notizen/${note.id}`; }}
-                        onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); location.hash = `#/notizen/${note.id}`; } }}
-                      >
-                        <StickyNote size={11} aria-hidden />{noteTitle(note)}
-                      </span>
-                    )}
-                    {!compact && task.estimate && <span className="rem-est"><Timer size={12} aria-hidden />{formatMinutes(task.estimate)}</span>}
-                    {!compact && (task.tags ?? []).map((tag) => <span key={tag} className="rem-tag">@{tag}</span>)}
-                  </span>
-                </button>
+              {isOpen && subs.length > 0 && (
+                <ul className="task-subs">
+                  {subs.map((s) => (
+                    <li key={s.id} className={s.done ? 'done' : ''}>
+                      <CheckCircle on={s.done} label={`${s.title} ${s.done ? 'wieder öffnen' : 'erledigen'}`} onClick={() => update('tasks', task.id, { subtasks: subs.map((x) => (x.id === s.id ? { ...x, done: !x.done } : x)) })} />
+                      <u>{s.title}</u>
+                    </li>
+                  ))}
+                </ul>
               )}
-              {subs.length > 0 && !compact && (
-                <button
-                  type="button"
-                  className={`icon rem-expand ${isOpen ? 'open' : ''}`}
-                  onClick={() => setExpanded((s) => { const n = new Set(s); if (n.has(task.id)) n.delete(task.id); else n.add(task.id); return n; })}
-                  aria-expanded={isOpen}
-                  aria-label={isOpen ? 'Unteraufgaben zuklappen' : 'Unteraufgaben zeigen'}
-                >
-                  <ChevronRight size={16} />
-                </button>
-              )}
-              {!compact && !done && (
-                <button type="button" className="icon rem-focus rem-later" onClick={() => ui.later([task.id])} aria-label="Auf später verschieben" title="Später …">
-                  <Clock size={15} />
-                </button>
-              )}
-              {!compact && !done && (
-                <button type="button" className="icon rem-focus" onClick={() => actions.startFocus(task)} aria-label="Fokus starten" title="Fokus starten">
-                  <Play size={14} />
-                </button>
-              )}
-              <button
-                type="button"
-                className={`icon rem-flag ${task.flagged ? 'on' : ''}`}
-                onClick={() => update('tasks', task.id, { flagged: !task.flagged })}
-                aria-label={task.flagged ? 'Markierung entfernen' : 'Markieren'}
-                aria-pressed={!!task.flagged}
-                title={task.flagged ? 'Markierung entfernen' : 'Markieren'}
-              >
-                <Flag size={16} fill={task.flagged ? 'currentColor' : 'none'} />
-              </button>
-              {sortable && !compact && (
-                <span className="rem-grip" title="Ziehen zum Verschieben" aria-hidden><GripVertical size={16} /></span>
-              )}
-            </div>
-            {isOpen && subs.length > 0 && (
-              <ul className="rem-subs">
-                {subs.map((s) => (
-                  <li key={s.id} className={s.done ? 'done' : ''}>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={s.done}
-                        onChange={() => update('tasks', task.id, { subtasks: subs.map((x) => (x.id === s.id ? { ...x, done: !x.done } : x)) })}
-                      />
-                      {s.title}
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-    {menu.element}
+            </li>
+          );
+        })}
+      </ul>
+      {menu.element}
     </>
   );
 }
 
-/** Ein Ziel für gezogene Aufgaben in der Seitenleiste: `target` wie in `dropPatch` */
+/** Ein Ziel für gezogene Aufgaben: `target` wie in `dropPatch` */
 export const dropTarget = (target: string) => (dropPatch(target, today()) ? { 'data-drop': target } : {});

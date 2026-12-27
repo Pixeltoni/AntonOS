@@ -27,3 +27,9 @@ export function undo(): void {
   if (native()) void Haptics.notification({ type: NotificationType.Warning }).catch(() => undefined);
   else navigator.vibrate?.([8, 40, 8]);
 }
+
+/** Kaum spürbares Ticken – beim Ziehen über Zeiten, Tage und Regler */
+export function tick(): void {
+  if (native()) void Haptics.selectionChanged().catch(() => undefined);
+  else navigator.vibrate?.(3);
+}

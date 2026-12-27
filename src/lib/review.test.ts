@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Data } from '../types';
 import { demoData } from '../demo';
-import { change, headline, moodInsights, weekReview, type WeekReview } from './review';
+import { change, moodInsights, weekLine, weekReview, type WeekReview } from './review';
 
 const T = '2026-10-28'; // Mittwoch
 
@@ -45,14 +45,14 @@ describe('Wochenrückblick', () => {
     expect(w.moodAvg).toBe(4);
     expect(w.bestDay).toBe('2026-10-27');
   });
-  it('findet die Überschrift', () => {
+  it('findet den Satz über der Woche', () => {
     const w = weekReview(data(), T, T);
     const prev = weekReview(data(), '2026-10-21', '2026-10-25');
     expect(prev.learnMinutes).toBe(600);
     const base = { ...w, ringsClosed: 0, tasksDone: 0, bestStreak: null, workouts: 0 } as WeekReview;
-    expect(headline({ ...base, learnMinutes: 700 }, [prev, { ...prev, learnMinutes: 100 }])).toBe('Stärkste Lernwoche seit 3 Wochen 🚀');
-    expect(headline({ ...base, ringsClosed: 5 }, [prev])).toBe('5 Tage alle Ringe geschlossen ⭕');
-    expect(headline({ ...base, moodAvg: null, learnMinutes: 0 }, [])).toBe('Deine Woche im Überblick');
+    expect(weekLine({ ...base, learnMinutes: 700 }, [prev, { ...prev, learnMinutes: 100 }])).toEqual(['Deine stärkste Lernwoche.', 'Seit 3 Wochen war es nicht so viel.']);
+    expect(weekLine({ ...base, ringsClosed: 5 }, [prev])[0]).toBe('Fünf Tage alle Ringe zu.');
+    expect(weekLine({ ...base, moodAvg: null, learnMinutes: 0 }, [])[0]).toBe('Deine Woche.');
     expect(change(150, 100)).toBe(50);
     expect(change(5, 0)).toBeNull();
   });

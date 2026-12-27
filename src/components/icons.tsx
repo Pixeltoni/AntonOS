@@ -1,14 +1,13 @@
 import {
-  MoonStar,
-  AlarmClock, BookOpen, Cake, Calendar, CalendarRange, CreditCard, Plane, Users, UtensilsCrossed, ChartColumn, ClipboardCheck, Clock, Dumbbell, GraduationCap, House, Images, Layers, LayoutDashboard,
-  LayoutGrid, ListChecks, MessageCircleHeart, Music, NotebookPen, Pencil, Receipt, Repeat, Rocket, Search, Settings, ShoppingCart,
-  Lightbulb, PawPrint, Plus, Smile, Sparkles, Sun, Sunrise, Target, Timer, Tv, Wallet, WandSparkles, Zap,
-  Palette, Smartphone, Lock, Heart, MapPin, Mic, Cloud, CalendarDays, PiggyBank, Star, CircleCheck, Check, Banknote, Brain,
-  Camera, Flame, Euro, FolderOpen, Pin, Folder, Trash2, Briefcase, Bell, Download, Share, Wrench, Hourglass, CircleDashed,
-  Mountain, Puzzle, BicepsFlexed, Sprout, Coins, Ruler, Coffee, Leaf, PartyPopper, TriangleAlert, Moon, Library, Hand,
-  Calculator, SquareCheck, Package, Cigarette, BookHeart, Blocks, UsersRound,
+  Activity, AlarmClock, Apple, Backpack, Banknote, Bath, Beef, Beer, Bell, BedDouble, BicepsFlexed, Bike, Blocks, BookHeart, BookOpen, Brain, Briefcase, Brush, Bus,
+  Cake, Calculator, Calendar, CalendarDays, CalendarRange, Camera, Car, Carrot, Cat, ChartColumn, Check, Cigarette, CigaretteOff, CircleCheck, CircleDashed, ClipboardCheck, Cloud, CloudSun,
+  Coffee, Coins, Cookie, CreditCard, Croissant, Dog, Download, Droplet, Dumbbell, EggFried, Euro, Film, Fish, Flame, Flower2, Folder, FolderOpen, Footprints, Frown, Gamepad2, Gift, GraduationCap, Guitar,
+  Hand, Headphones, Heart, Hourglass, House, Images, Landmark, Languages, Laptop, Laugh, Layers, LayoutDashboard, LayoutGrid, Leaf, Library, Lightbulb, ListChecks, Lock, Mail, MapPin, Medal, Meh,
+  Mic, Microscope, Milk, Moon, MoonStar, Mountain, Music, NotebookPen, Package, Palette, PartyPopper, PawPrint, Pencil, PersonStanding, Phone, PhoneOff, PiggyBank, Pill, Pin, Pizza, Plane, Plus,
+  Puzzle, Rainbow, Receipt, Refrigerator, Repeat, Rocket, Ruler, Salad, Scale, Search, Settings, Share, Shirt, ShoppingBasket, ShoppingCart, ShowerHead, Smartphone, Smile, Snowflake, Sofa, Soup, Sparkles, SprayCan, Sprout, SquareCheck, Star, Sun, Sunrise,
+  Target, Ticket, Timer, TrainFront, Trash2, TreePalm, TriangleAlert, Trophy, Tv, User, Users, UsersRound, UtensilsCrossed, Volleyball, Wallet, WandSparkles, WashingMachine, Waves, Wind, Wine, Wrench, Zap,
   type LucideIcon } from 'lucide-react';
-import type { NavItem, WidgetId } from '../types';
+import type { NavItem } from '../types';
 
 /** Ein Symbol pro Bereich – in Sidebar, Bereichsleiste, Suche und Dashboard gleich */
 export const PAGE_ICONS: Record<string, LucideIcon> = {
@@ -58,36 +57,6 @@ export const PAGE_ICONS: Record<string, LucideIcon> = {
   'dashboard-bearbeiten': LayoutDashboard,
 };
 
-export const WIDGET_ICONS: Partial<Record<WidgetId, LucideIcon>> = {
-  stats: ChartColumn,
-  clock: Clock,
-  quick: Zap,
-  notes: NotebookPen,
-  music: Music,
-  tools: LayoutGrid,
-  tasks: ListChecks,
-  projects: Rocket,
-  transactions: Receipt,
-  watching: Tv,
-  reading: BookOpen,
-  habits: Sparkles,
-  period: Clock,
-  exams: ClipboardCheck,
-  trainings: Dumbbell,
-  calendar: Calendar,
-  courses: GraduationCap,
-  albums: Images,
-  vision: Target,
-  rings: Repeat,
-  focus: Timer,
-  budget: Wallet,
-  shopping: ShoppingCart,
-  review: MessageCircleHeart,
-  birthdays: Cake,
-  meals: UtensilsCrossed,
-  trip: Plane,
-};
-
 export function Icon({ icon: Glyph, size = 18 }: { icon: LucideIcon; size?: number }) {
   return <Glyph size={size} strokeWidth={1.9} aria-hidden="true" className="lucide-icon" />;
 }
@@ -100,8 +69,8 @@ export function NavIcon({ item, size = 19 }: { item: Pick<NavItem, 'path' | 'ico
 }
 
 /**
- * Emojis, die früher als Symbole in der Oberfläche standen, und ihr Linien-Symbol.
- * Eigene Emojis (Gewohnheiten, Routinen, Notizen …) bleiben, wie sie sind.
+ * Emojis aus den Daten (Gewohnheiten, Routinen, Töpfe, Widgets …) und ihr Linien-Symbol.
+ * Was hier fehlt, erscheint als Emoji ohne Farbe.
  */
 export const EMOJI_ICONS: Record<string, LucideIcon> = {
   '🎨': Palette, '📱': Smartphone, '📲': Download, '🔒': Lock, '❤️': Heart, '📍': MapPin, '🎙️': Mic, '☁️': Cloud,
@@ -111,8 +80,15 @@ export const EMOJI_ICONS: Record<string, LucideIcon> = {
   '🛒': ShoppingCart, '🔥': Flame, '🎯': Target, '💶': Euro, '🗂️': FolderOpen, '📌': Pin, '☀️': Sun, '📁': Folder,
   '🗑️': Trash2, '💼': Briefcase, '🔔': Bell, '📤': Share, '🪄': WandSparkles, '📺': Tv, '🍽️': UtensilsCrossed, '🧰': Wrench,
   '✨': Sparkles, '🎂': Cake, '✈️': Plane, '⏳': Hourglass, '⭕': CircleDashed, '🌄': Mountain, '🧩': Puzzle, '💪': BicepsFlexed,
-  '🌱': Sprout, '💰': Coins, '📏': Ruler, '☕': Coffee, '🌿': Leaf, '🎉': PartyPopper, '⚠️': TriangleAlert, '🌙': Moon,
+  '🌱': Sprout, '💰': Coins, '📏': Ruler, '📐': Ruler, '☕': Coffee, '🌿': Leaf, '🎉': PartyPopper, '⚠️': TriangleAlert, '🌙': Moon,
   '⏰': AlarmClock, '⚡': Zap, '👋': Hand, '✏️': Pencil, '€': Euro, '🧮': Calculator, '☑️': SquareCheck, '👥': UsersRound,
+  '🧘': PersonStanding, '🤸': PersonStanding, '💧': Droplet, '🌊': Waves, '🏊': Waves, '🏃': Footprints, '🚶': Footprints, '👟': Footprints, '🚴': Bike, '🚲': Bike, '⚽': Volleyball, '🏐': Volleyball,
+  '🥗': Salad, '🥦': Carrot, '🥕': Carrot, '🍎': Apple, '🍏': Apple, '🥖': Croissant, '🥐': Croissant, '🥩': Beef, '🐟': Fish, '🧀': Milk, '🥛': Milk, '🧊': Snowflake, '❄️': Snowflake, '🥫': Soup, '🍲': Soup, '🍝': Soup,
+  '🍫': Cookie, '🍪': Cookie, '🍕': Pizza, '🍳': EggFried, '🧃': Milk, '🍺': Beer, '🍷': Wine, '😴': BedDouble, '🛏️': BedDouble, '💤': BedDouble, '🎸': Guitar, '🎧': Headphones, '🎬': Film, '🎟️': Ticket, '🎮': Gamepad2,
+  '🧹': Brush, '🪥': Brush, '🚿': ShowerHead, '🛁': Bath, '🧴': SprayCan, '🧺': WashingMachine, '👕': Shirt, '💊': Pill, '🚭': CigaretteOff, '📵': PhoneOff, '📞': Phone, '✉️': Mail, '💻': Laptop, '🖥️': Laptop,
+  '🏠': House, '🛋️': Sofa, '🚗': Car, '🚌': Bus, '🚆': TrainFront, '🚋': TrainFront, '🏖️': TreePalm, '🌴': TreePalm, '🎒': Backpack, '🏦': Landmark, '🎁': Gift, '🏆': Trophy, '🏅': Medal, '🥇': Medal,
+  '👤': User, '🗣️': Languages, '🌅': Sunrise, '🌤️': CloudSun, '🌈': Rainbow, '🌬️': Wind, '🌸': Flower2, '🌻': Flower2, '🐕': Dog, '🐶': Dog, '🐱': Cat, '🐾': PawPrint, '📊': ChartColumn, '⚖️': Scale, '🔬': Microscope,
+  '🧑‍🤝‍🧑': Users, '❤️‍🩹': Heart, '🫀': Activity, '🧺️': ShoppingBasket, '🥶': Refrigerator, '😄': Laugh, '🙂': Smile, '😐': Meh, '🙁': Frown, '😖': Frown, '⚙️': Settings,
 };
 
 /** Führendes Emoji eines Titels, z. B. „🎨“ aus „🎨 Design“ */
@@ -129,8 +105,7 @@ export function Sym({ emoji, size = 17 }: { emoji: string; size?: number }) {
   return <span className="sym-emoji" aria-hidden>{emoji}</span>;
 }
 
-/** Entfernt ein führendes Emoji aus Titeln wie „✅ Aufgaben“ */
-export const stripEmoji = (text: string) => text.replace(/^[\p{Extended_Pictographic}\p{Emoji_Presentation}️‍\s]+/u, '');
+export { stripEmoji } from '../lib/headline';
 
 /** Das neue Logo (A) */
 export function Logo({ size = 26 }: { size?: number }) {

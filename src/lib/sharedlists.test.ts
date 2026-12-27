@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyChange, doneItems, formatCode, groupOpen, initials, inviteLink, itemsFromInput, itemsFromPacking, lastActivity,
-  memberColor, memberName, parseInvite, relativeTime, type SharedItem, type SharedMember,
+  applyChange, doneItems, formatCode, groupOpen, inviteLink, itemsFromInput, itemsFromPacking, lastActivity,
+  memberName, parseInvite, relativeTime, type SharedItem, type SharedMember,
 } from './sharedlists';
 
 const item = (id: string, text: string, extra: Partial<SharedItem> = {}): SharedItem => ({
@@ -62,12 +62,9 @@ describe('Geteilte Listen', () => {
     expect(memberName(members, 'sam', 'me')).toBe('Sam');
     expect(memberName(members, 'me', 'me')).toBe('Du');
     expect(memberName(members, 'weg', 'me')).toBe('Jemand');
-    expect(initials('Anna Lena Berg')).toBe('AB');
-    expect(initials(' sam ')).toBe('S');
-    expect(memberColor('sam')).toBe(memberColor('sam'));
     const now = new Date('2026-11-29T10:30:00Z');
     const items = [item('a', '6 Eier', { done: true, done_by: 'sam', done_at: '2026-11-29T10:29:40Z' }), item('b', 'Milch', { done: true, done_by: 'me', done_at: '2026-11-29T10:30:00Z' })];
-    expect(lastActivity(items, members, 'me', now)).toBe('Sam hat „6 Eier“ abgehakt · gerade eben');
+    expect(lastActivity(items, members, 'me', now)).toBe('Sam hat gerade eben „6 Eier“ abgehakt.');
     expect(relativeTime('2026-11-29T10:10:00Z', now)).toBe('vor 20 Min.');
   });
 });

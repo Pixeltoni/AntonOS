@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardsFromText, dateGroup, extractLinks, extractTags, noteSnippet, noteTitle, parseBlocks, parseInline, toggleCheck, togglePrefix, wrapSelection } from './notes';
+import { cardsFromText, continueList, dateGroup, editedLine, extractLinks, extractTags, lineEnd, noteSnippet, noteTime, noteTitle, parseBlocks, parseInline, toggleCheck, togglePrefix, wrapSelection } from './notes';
 
 const text = '# Folgen\nEine **Folge** konvergiert #klausur\n- [ ] Blatt 4\n- [x] VL 3\n- Beispiel\n\n## Teil 2 [[Übungsblatt 4]]';
 
@@ -106,5 +106,25 @@ describe('Notizen: neue Bausteine', () => {
     expect(dailyContent([{ time: '10:15', label: 'LinA' }])).toContain('- 10:15 LinA');
     expect(dailyContent([])).toContain('keine Termine');
     expect(NOTE_TEMPLATES.find((t) => t.id === 'vorlesung')!.title('2026-11-06')).toBe('Vorlesung 6. November');
+  });
+
+  it('nennt Zeiten wie im Alltag', () => {
+    const now = new Date(2026, 11, 23, 10, 40);
+    const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 9, 5).toISOString();
+    expect([at(2026, 12, 23), at(2026, 12, 22), at(2026, 12, 20), at(2026, 11, 2), at(2025, 11, 2)].map((x) => noteTime(x, now))).toEqual(['09:05', 'Gestern', 'Sonntag', '2. Nov.', '2. Nov. 2025']);
+    expect(editedLine(at(2026, 12, 23), now)).toBe('Heute um 09:05 geändert');
+    expect(editedLine(at(2026, 11, 2), now)).toBe('Am 2. November um 09:05 geändert');
+  });
+
+  it('setzt Listen fort und beendet sie bei leerem Punkt', () => {
+    expect(continueList('- Milch', 7, 7)).toEqual({ content: '- Milch\n- ', at: 10 });
+    expect(continueList('- [x] Milch', 11, 11)).toEqual({ content: '- [x] Milch\n- [ ] ', at: 18 });
+    expect(continueList('- Milch\n- ', 10, 10)).toEqual({ content: '- Milch\n', at: 8 });
+    expect(continueList('Text', 4, 4)).toBeNull();
+  });
+
+  it('findet das Ende einer Zeile', () => {
+    expect(lineEnd('eins\nzwei\ndrei', 1)).toBe(9);
+    expect(lineEnd('eins', 0)).toBe(4);
   });
 });

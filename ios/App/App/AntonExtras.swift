@@ -36,6 +36,7 @@ public class AntonExtrasPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDe
         CAPPluginMethod(name: "syncPlaces", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tuneNotices", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pushToken", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setTheme", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "calendarStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "calendarList", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "calendarEnsure", returnType: CAPPluginReturnPromise),
@@ -422,6 +423,16 @@ public class AntonExtrasPlugin: CAPPlugin, CAPBridgedPlugin, CLLocationManagerDe
             guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
                     || settings.authorizationStatus == .ephemeral else { return call.resolve(["token": NSNull()]) }
             PushToken.request { token in call.resolve(["token": token ?? NSNull()]) }
+        }
+    }
+
+    /// Helles oder dunkles Design auch für Statusleiste, Tastatur und Auswahlfelder; sonst wie das iPhone
+    @objc func setTheme(_ call: CAPPluginCall) {
+        let mode = call.getString("mode") ?? ""
+        let style: UIUserInterfaceStyle = mode == "hell" ? .light : mode == "dunkel" ? .dark : .unspecified
+        DispatchQueue.main.async { [weak self] in
+            self?.bridge?.viewController?.view.window?.overrideUserInterfaceStyle = style
+            call.resolve()
         }
     }
 

@@ -2,9 +2,11 @@ import { useEffect } from 'react';
 import { useStore } from '../store';
 import type { Appearance, ThemeMode } from '../types';
 import { backgroundCss, dimOpacity } from '../lib/appearance';
+import { extras } from '../lib/native';
+import { Choice, Regler } from './ui';
 import { ImageInput } from './widgets';
 
-/** Setzt helles oder dunkles Design, das eigene Hintergrundbild oder die ruhige Grundfläche für die ganze App. */
+/** Setzt helles oder dunkles Design und das eigene Hintergrundbild für die ganze App. */
 export function AppearanceLayer() {
   const { data } = useStore();
   const a = data.settings.appearance;
@@ -16,14 +18,19 @@ export function AppearanceLayer() {
     if (theme === 'hell') root.dataset.theme = 'light';
     else if (theme === 'dunkel') root.dataset.theme = 'dark';
     else delete root.dataset.theme;
+    // Fest gewählt gilt das auch für die Leiste des Browsers bzw. des iPhones
+    document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]').forEach((m) => {
+      const dark = theme === 'system' ? m.media.includes('dark') : theme === 'dunkel';
+      m.content = dark ? '#000000' : '#ffffff';
+    });
+    void extras((p) => p.setTheme({ mode: theme }), undefined);
   }, [theme]);
 
   useEffect(() => {
     document.documentElement.classList.toggle('has-bg', bg !== null);
   }, [bg]);
 
-  // Ohne eigenes Bild: ruhige, helle Fläche (Karten-Look)
-  if (!bg) return <div className="app-mesh" aria-hidden />;
+  if (!bg) return null;
   return (
     <div className="app-bg" aria-hidden>
       <div className="app-bg-image" style={{ background: bg }} />
@@ -33,13 +40,9 @@ export function AppearanceLayer() {
   );
 }
 
-const THEMES: { theme: ThemeMode; label: string }[] = [
-  { theme: 'system', label: 'Wie System' },
-  { theme: 'hell', label: 'Hell' },
-  { theme: 'dunkel', label: 'Dunkel' },
-];
+const THEMES: [ThemeMode, string][] = [['system', 'Automatisch'], ['hell', 'Hell'], ['dunkel', 'Dunkel']];
 
-/** Hell/Dunkel und Hintergrundbild – im Dashboard-Bearbeiten und in den Einstellungen. */
+/** Hell oder dunkel und Hintergrundbild – im Dashboard-Bearbeiten und in den Einstellungen. */
 export function AppearanceEditor() {
   const { data, updateSettings } = useStore();
   const a = data.settings.appearance;
@@ -47,18 +50,16 @@ export function AppearanceEditor() {
   const bg = backgroundCss(a);
 
   return (
-    <div className="col appearance-editor">
-      <label className="row small">
-        Design
-        <select value={a.theme} onChange={(e) => set({ theme: e.target.value as ThemeMode })}>
-          {THEMES.map((t) => <option key={t.theme} value={t.theme}>{t.label}</option>)}
-        </select>
-      </label>
-      <div className="col">
-        <span className="small">Hintergrundbild</span>
+    <>
+      <Choice label="Hell oder dunkel" value={a.theme} options={THEMES} onChange={(theme) => set({ theme })} />
+      <div className="field wrap">
+        <div>
+          <strong>Eigenes Hintergrundbild</strong>
+          <span>liegt leise hinter jeder Seite</span>
+        </div>
         <ImageInput value={a.image} onChange={(image) => set({ image })} label="Hintergrundbild" maxSize={1600} />
       </div>
-      {a.image && !bg && <span className="danger small">Das Bild konnte nicht gelesen werden – bitte einen Link mit https:// oder ein Foto wählen.</span>}
+      {a.image && !bg && <p className="danger small">Das Bild ließ sich nicht lesen. Nimm einen Link mit https:// oder ein Foto.</p>}
       {bg && (
         <>
           <div className="bg-preview" aria-hidden>
@@ -66,14 +67,16 @@ export function AppearanceEditor() {
             <div className="app-bg-dim" style={{ opacity: dimOpacity(a) }} />
             <span>Aa</span>
           </div>
-          <label className="row small">
-            Schleier
-            <input type="range" min={0} max={80} step={5} value={a.dim} onChange={(e) => set({ dim: Number(e.target.value) })} className="grow" aria-label="Schleier über dem Bild" />
-            <span className="muted">{a.dim} %</span>
-          </label>
-          <p className="muted small">Der Schleier hellt das Bild im hellen Design auf und dunkelt es im dunklen ab, damit Schrift gut lesbar bleibt.</p>
+          <div className="field wrap">
+            <div>
+              <strong>Schleier</strong>
+              <span>macht das Bild hinter der Schrift ruhiger</span>
+            </div>
+            <span className="value">{a.dim} %</span>
+            <Regler min={0} max={80} step={5} value={a.dim} onChange={(dim) => set({ dim })} label="Schleier über dem Bild" />
+          </div>
         </>
       )}
-    </div>
+    </>
   );
 }

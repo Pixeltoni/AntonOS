@@ -1,12 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
-import { Archive, Bell, CalendarDays, CalendarRange, Check, Flag, Moon, Play, Repeat, Sofa, Star, StickyNote, Sun, Tag, Timer, Trash2, X } from 'lucide-react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { Archive, CalendarDays, CalendarRange, Moon, Sofa, Star, Sun, X } from 'lucide-react';
 import { newId, useStore } from '../store';
 import type { ID, Priority, Subtask, Task, TaskKind, TaskRepeat, TaskStatus } from '../types';
 import { addDays, formatDate, parseDate, today } from '../lib/dates';
-import { describeTaskRepeat, dropPatch, formatMinutes, laterDate, parseTags, postponePatch, WEEKDAY_SHORT } from '../lib/tasks';
+import { describeTaskRepeat, dropPatch, formatMinutes, laterDate, parseTags, postponePatch, taskHint, WEEKDAY_SHORT } from '../lib/tasks';
 import { liveNotes, noteTitle } from '../lib/notes';
 import { Sheet } from './sheet';
+import { AddRow, CheckCircle, Choice, Field, GrowArea, Toggle } from './ui';
 import { setWhen, whenOf, type When } from '../lib/things';
 import { useFocus } from './focus';
 import { useToast } from './toast';
@@ -182,19 +182,18 @@ export function useTaskActions() {
     },
     startFocus: (task: Task) => {
       if (focus.timer.active) {
-        toast.show('Es läuft schon ein Fokus-Timer');
-      } else {
-        focus.configure({ taskId: task.id, courseId: task.courseId });
-        focus.start();
+        toast.show('Es läuft schon ein Fokus-Timer', { label: 'Ansehen', run: () => focus.setOpen(true) });
+        return;
       }
-      location.hash = '#/fokus';
+      focus.configure({ taskId: task.id, courseId: task.courseId });
+      focus.start();
     },
   };
 }
 
 /* ---------- „Später“-Menü ---------- */
 
-const dayHint = (d: string) => parseDate(d).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' });
+const dayHint = (d: string) => parseDate(d).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, (dot, i: number, all: string) => (/\d/.test(all[i - 1]) ? dot : ''));
 
 /** Wie in Things: Heute, Heute Abend, Morgen, Wochenende, nächste Woche, Irgendwann oder ein Tag */
 function LaterSheet({ ids, onClose }: { ids: ID[]; onClose: () => void }) {
@@ -210,70 +209,55 @@ function LaterSheet({ ids, onClose }: { ids: ID[]; onClose: () => void }) {
   const morgen = laterDate('morgen', t);
   const wochenende = laterDate('wochenende', t);
   const woche = laterDate('naechste-woche', t);
-  const options: { key: string; icon: ReactNode; color: string; label: string; hint?: string; act: () => void }[] = [
-    { key: 'heute', icon: <Star size={16} />, color: '#FFB800', label: 'Heute', act: () => actions.when(ids, 'heute') },
-    { key: 'abends', icon: <Moon size={16} />, color: '#5856D6', label: 'Heute Abend', act: () => actions.when(ids, 'abends') },
-    { key: 'morgen', icon: <Sun size={16} />, color: '#FF9500', label: 'Morgen', hint: dayHint(morgen), act: () => actions.postpone(ids, morgen, 'morgen') },
-    { key: 'wochenende', icon: <Sofa size={16} />, color: '#34C759', label: 'Am Wochenende', hint: dayHint(wochenende), act: () => actions.postpone(ids, wochenende, 'Wochenende') },
-    { key: 'woche', icon: <CalendarRange size={16} />, color: '#007AFF', label: 'Nächste Woche', hint: dayHint(woche), act: () => actions.postpone(ids, woche, 'nächste Woche') },
-    { key: 'irgendwann', icon: <Archive size={16} />, color: '#8E8E93', label: 'Irgendwann', hint: 'ohne Datum', act: () => actions.when(ids, 'irgendwann') },
+  const options: { icon: ReactNode; label: string; hint?: string; act: () => void }[] = [
+    { icon: <Star size={22} />, label: 'Heute', act: () => actions.when(ids, 'heute') },
+    { icon: <Moon size={22} />, label: 'Heute Abend', act: () => actions.when(ids, 'abends') },
+    { icon: <Sun size={22} />, label: 'Morgen', hint: dayHint(morgen), act: () => actions.postpone(ids, morgen, 'morgen') },
+    { icon: <Sofa size={22} />, label: 'Am Wochenende', hint: dayHint(wochenende), act: () => actions.postpone(ids, wochenende, 'Wochenende') },
+    { icon: <CalendarRange size={22} />, label: 'Nächste Woche', hint: dayHint(woche), act: () => actions.postpone(ids, woche, 'nächste Woche') },
+    { icon: <Archive size={22} />, label: 'Irgendwann', hint: 'ohne Datum', act: () => actions.when(ids, 'irgendwann') },
   ];
   return (
-    <Sheet title={tasks.length === 1 ? 'Wann?' : `${tasks.length} Aufgaben – wann?`} onClose={onClose}>
-      {tasks.length === 1 && <p className="later-title">{tasks[0].title}</p>}
-      <div className="later-list" role="menu">
+    <Sheet title={tasks.length === 1 ? 'Wann?' : `${tasks.length} Aufgaben. Wann?`} onClose={onClose}>
+      {tasks.length === 1 && <p className="note">{tasks[0].title}</p>}
+      <ul className="list" style={{ ['--inset']: '38px' } as CSSProperties}>
         {options.map((o) => (
-          <button key={o.key} type="button" role="menuitem" onClick={() => run(o.act)}>
-            <span className="later-ico" style={{ background: o.color }} aria-hidden>{o.icon}</span>
-            <span className="grow">{o.label}</span>
-            {o.hint && <span className="muted small">{o.hint}</span>}
-          </button>
+          <li key={o.label}><button type="button" className="row-button" onClick={() => run(o.act)}><span className="row-icon">{o.icon}</span><span className="grow">{o.label}</span>{o.hint && <span className="value">{o.hint}</span>}</button></li>
         ))}
-        <label className="later-date">
-          <span className="later-ico" style={{ background: '#FF3B30' }} aria-hidden><CalendarDays size={16} /></span>
-          <span className="grow">Anderer Tag …</span>
-          <input type="date" min={addDays(t, 1)} onChange={(e) => e.target.value && run(() => actions.postpone(ids, e.target.value, formatDate(e.target.value)))} aria-label="Tag wählen" />
-        </label>
-      </div>
+        <li>
+          <label className="row-button">
+            <span className="row-icon"><CalendarDays size={22} aria-hidden="true" /></span>
+            <span className="grow">Anderer Tag</span>
+            <input type="date" className="value plain" min={addDays(t, 1)} onChange={(e) => e.target.value && run(() => actions.postpone(ids, e.target.value, formatDate(e.target.value)))} aria-label="Tag wählen" />
+          </label>
+        </li>
+      </ul>
     </Sheet>
   );
 }
 
-/* ---------- Kleine Symbole ---------- */
-
-export function WhenIcon({ when, size = 14 }: { when: When; size?: number }) {
-  if (when === 'heute') return <Star size={size} aria-hidden className="ico-today" />;
-  if (when === 'abends') return <Moon size={size} aria-hidden className="ico-evening" />;
-  if (when === 'irgendwann') return <Archive size={size} aria-hidden />;
-  if (when === 'morgen') return <Sun size={size} aria-hidden />;
-  return <CalendarDays size={size} aria-hidden />;
-}
-
-/* ---------- Detailpanel ---------- */
+/* ---------- Einzelheiten einer Aufgabe ---------- */
 
 const REPEAT_OPTIONS: { id: TaskRepeat['freq'] | ''; label: string }[] = [
   { id: '', label: 'Nie' },
-  { id: 'taeglich', label: 'Täglich / alle n Tage' },
+  { id: 'taeglich', label: 'Alle paar Tage' },
   { id: 'werktags', label: 'Werktags' },
   { id: 'woechentlich', label: 'Wöchentlich' },
-  { id: 'zweiwoechentlich', label: 'Alle 2 Wochen' },
+  { id: 'zweiwoechentlich', label: 'Alle zwei Wochen' },
   { id: 'monatlich', label: 'Monatlich' },
   { id: 'jaehrlich', label: 'Jährlich' },
 ];
 
 const WHEN_OPTIONS: { id: When; label: string }[] = [
-  { id: '', label: 'Ohne' },
+  { id: '', label: 'Offen' },
   { id: 'heute', label: 'Heute' },
   { id: 'abends', label: 'Heute Abend' },
   { id: 'morgen', label: 'Morgen' },
-  { id: 'datum', label: 'An einem Tag …' },
+  { id: 'datum', label: 'An einem Tag' },
   { id: 'irgendwann', label: 'Irgendwann' },
 ];
 
-/**
- * Details einer Aufgabe – am Computer als Panel rechts, am Handy als Blatt von unten.
- * Jede Änderung wird sofort gespeichert.
- */
+/** Blatt mit allem zu einer Aufgabe. Jede Änderung wird sofort gespeichert, einen Knopf dafür gibt es nicht. */
 function TaskInspector({ task, onClose }: { task: Task; onClose: () => void }) {
   const { data, update } = useStore();
   const actions = useTaskActions();
@@ -282,26 +266,15 @@ function TaskInspector({ task, onClose }: { task: Task; onClose: () => void }) {
   const [newSub, setNewSub] = useState('');
   const [newTag, setNewTag] = useState('');
   const set = (patch: Partial<Task>) => update('tasks', task.id, patch);
+  const done = task.status === 'erledigt';
   const subs = task.subtasks ?? [];
   const setSubs = (next: Subtask[]) => set({ subtasks: next });
   const when = whenOf(task, t);
   const project = data.projects.find((p) => p.id === task.projectId);
+  const place = data.courses.find((c) => c.id === task.courseId)?.name ?? data.taskLists.find((l) => l.id === task.listId)?.name ?? project?.title;
   const listValue = task.listId ? `list:${task.listId}` : task.courseId ? `course:${task.courseId}` : 'course:';
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    document.body.classList.add('has-inspector');
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.classList.remove('has-inspector');
-    };
-  }, [onClose]);
+  const places = (data.settings.places ?? []).filter((p) => p.kind === 'ort');
+  const summary = [taskHint(task, place), task.spent ? `${formatMinutes(task.spent)} daran gearbeitet` : ''].filter(Boolean).join(', ');
 
   const addSub = () => {
     if (newSub.trim()) setSubs([...subs, { id: newId(), title: newSub.trim(), done: false }]);
@@ -314,239 +287,142 @@ function TaskInspector({ task, onClose }: { task: Task; onClose: () => void }) {
   };
   const setRepeat = (patch: Partial<TaskRepeat> | null) => set({ repeat: patch === null ? null : { ...(task.repeat ?? { freq: 'woechentlich' }), ...patch } });
 
-  return createPortal(
-    <>
-      <div className="inspector-backdrop" onMouseDown={onClose} aria-hidden />
-      <aside className="inspector" role="dialog" aria-label="Aufgabe bearbeiten">
-        <div className="inspector-head">
-          <button
-            type="button"
-            className={`rem-check ${task.status === 'erledigt' ? 'on' : ''}`}
-            onClick={() => (task.status === 'erledigt' ? actions.reopen([task.id]) : actions.complete([task.id]))}
-            aria-label={task.status === 'erledigt' ? 'Wieder öffnen' : 'Erledigen'}
-            aria-pressed={task.status === 'erledigt'}
-          >
-            {task.status === 'erledigt' && <Check size={13} strokeWidth={3.5} color="#fff" aria-hidden />}
-          </button>
-          <input
-            className="inspector-title"
-            value={title}
-            onChange={(e) => {
-              setTitle(e.target.value);
-              if (e.target.value.trim()) set({ title: e.target.value });
-            }}
-            onBlur={() => !title.trim() && setTitle(task.title)}
-            aria-label="Titel"
-          />
-          <button type="button" className="icon" onClick={onClose} aria-label="Schließen"><X size={18} /></button>
+  return (
+    <Sheet
+      title="Aufgabe"
+      onClose={onClose}
+      onSubmit={onClose}
+      foot={done ? undefined : (
+        <div className="row fill">
+          <button type="button" onClick={() => { onClose(); actions.startFocus(task); }}>Fokus starten</button>
+          <button type="button" className="primary" onClick={() => { onClose(); actions.complete([task.id]); }}>Erledigt</button>
         </div>
-        <textarea className="inspector-note" rows={2} value={task.note ?? ''} onChange={(e) => set({ note: e.target.value })} placeholder="Notiz hinzufügen …" aria-label="Notiz" />
+      )}
+      head={(
+        <GrowArea
+          className="sheet-name"
+          value={title}
+          onChange={(e) => {
+            const next = e.target.value.replace(/\n/g, ' ');
+            setTitle(next);
+            if (next.trim()) set({ title: next });
+          }}
+          onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), e.currentTarget.blur())}
+          onBlur={() => !title.trim() && setTitle(task.title)}
+          aria-label="Titel"
+        />
+      )}
+    >
+      {summary && <p className="note">{summary}</p>}
+      <GrowArea className="sheet-note" value={task.note ?? ''} onChange={(e) => set({ note: e.target.value })} placeholder="Notiz" aria-label="Notiz" />
 
-        <div className="inspector-subs">
-          {subs.map((s) => (
-            <div key={s.id} className="sub-row">
-              <input type="checkbox" checked={s.done} onChange={() => setSubs(subs.map((x) => (x.id === s.id ? { ...x, done: !x.done } : x)))} aria-label={`${s.title} erledigt`} />
-              <input className="grow plain" value={s.title} onChange={(e) => setSubs(subs.map((x) => (x.id === s.id ? { ...x, title: e.target.value } : x)))} aria-label="Unteraufgabe" />
-              <button type="button" className="icon" onClick={() => setSubs(subs.filter((x) => x.id !== s.id))} aria-label="Unteraufgabe entfernen"><X size={14} /></button>
-            </div>
+      <ul className="list" style={{ ['--inset']: '42px' } as CSSProperties}>
+        {subs.map((s) => (
+          <li key={s.id} className={s.done ? 'done' : ''}>
+            <CheckCircle on={s.done} onClick={() => setSubs(subs.map((x) => (x.id === s.id ? { ...x, done: !x.done } : x)))} label={`${s.title} ${s.done ? 'wieder öffnen' : 'erledigen'}`} />
+            <input className="grow plain" value={s.title} onChange={(e) => setSubs(subs.map((x) => (x.id === s.id ? { ...x, title: e.target.value } : x)))} aria-label="Unteraufgabe" />
+            <button type="button" className="icon" onClick={() => setSubs(subs.filter((x) => x.id !== s.id))} aria-label="Unteraufgabe entfernen"><X size={17} /></button>
+          </li>
+        ))}
+      </ul>
+      <AddRow value={newSub} onChange={setNewSub} onAdd={addSub} placeholder="Unteraufgabe" label="Unteraufgabe hinzufügen" />
+
+      <label>Wann
+        <select value={when} onChange={(e) => set(setWhen(e.target.value as When, t, task.plannedFor ?? undefined))}>
+          {WHEN_OPTIONS.map((w) => <option key={w.id || 'ohne'} value={w.id}>{w.label}</option>)}
+        </select>
+      </label>
+      {(when === 'datum' || when === 'morgen') && (
+        <label>Eingeplant für<input type="date" min={addDays(t, 1)} value={task.plannedFor ?? ''} onChange={(e) => e.target.value && set(setWhen('datum', t, e.target.value))} /></label>
+      )}
+      <label>Frist<input type="date" value={task.due ?? ''} onChange={(e) => set({ due: e.target.value || null, ...(e.target.value ? {} : { dueTime: '', remind: false }) })} /></label>
+      {task.due && <label>Uhrzeit<input type="time" value={task.dueTime ?? ''} onChange={(e) => set({ dueTime: e.target.value })} /></label>}
+      {task.due && task.dueTime && <Toggle title="Zur Uhrzeit erinnern" on={!!task.remind} onChange={(remind) => set({ remind })} />}
+      <label>Wiederholen
+        <select value={task.repeat?.freq ?? ''} onChange={(e) => setRepeat(e.target.value ? { freq: e.target.value as TaskRepeat['freq'] } : null)}>
+          {REPEAT_OPTIONS.map((r) => <option key={r.id || 'nie'} value={r.id}>{r.label}</option>)}
+        </select>
+      </label>
+      {task.repeat?.freq === 'taeglich' && (
+        <label>Abstand in Tagen<input type="number" min={1} max={365} value={task.repeat.interval ?? 1} onChange={(e) => setRepeat({ interval: Math.max(1, Number(e.target.value) || 1) })} /></label>
+      )}
+      {task.repeat?.freq === 'woechentlich' && (
+        <div className="days" role="group" aria-label="Wochentage">
+          {WEEKDAY_SHORT.map((d, i) => {
+            const on = task.repeat!.days?.includes(i + 1) ?? false;
+            return (
+              <button
+                key={d} type="button" className={on ? 'selected' : ''} aria-pressed={on}
+                onClick={() => {
+                  const days = task.repeat!.days ?? [];
+                  setRepeat({ days: on ? days.filter((x) => x !== i + 1) : [...days, i + 1].sort() });
+                }}
+              >
+                {d}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {task.repeat && (
+        <Toggle
+          title="Ab dem Abhaken zählen" on={!!task.repeat.afterDone} onChange={(afterDone) => setRepeat({ afterDone })}
+          text={`${describeTaskRepeat(task.repeat, task.due ?? task.plannedFor ?? null)}. Nach dem Abhaken erscheint die nächste.`}
+        />
+      )}
+      <label>Liste
+        <select value={listValue} onChange={(e) => set(dropPatch(e.target.value, t) ?? {})}>
+          <option value="course:">Ohne Liste</option>
+          {data.courses.length > 0 && <optgroup label="Studium">{data.courses.map((c) => <option key={c.id} value={`course:${c.id}`}>{c.name}</option>)}</optgroup>}
+          {data.taskLists.length > 0 && <optgroup label="Meine Listen">{data.taskLists.map((l) => <option key={l.id} value={`list:${l.id}`}>{l.name}</option>)}</optgroup>}
+        </select>
+      </label>
+      {data.projects.length > 0 && (
+        <label>Projekt
+          <select value={task.projectId ?? ''} onChange={(e) => set({ projectId: e.target.value || null, section: undefined })}>
+            <option value="">Keins</option>
+            {data.projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+          </select>
+        </label>
+      )}
+      {(project?.sections?.length ?? 0) > 0 && (
+        <label>Abschnitt
+          <select value={task.section ?? ''} onChange={(e) => set({ section: e.target.value || undefined })}>
+            <option value="">Ohne Abschnitt</option>
+            {project!.sections!.map((s) => <option key={s}>{s}</option>)}
+          </select>
+        </label>
+      )}
+      <Field title="Wichtigkeit" wrap>
+        <div className="grow"><Choice label="Wichtigkeit" value={task.priority} options={PRIORITIES.map((p) => [p.id, p.label] as const)} onChange={(priority) => set({ priority })} /></div>
+      </Field>
+      <Field title="Aufwand" wrap>
+        <div className="chips" role="group" aria-label="Aufwand">
+          {ESTIMATES.map((m) => <button key={m} type="button" className={task.estimate === m ? 'selected' : ''} aria-pressed={task.estimate === m} onClick={() => set({ estimate: task.estimate === m ? undefined : m })}>{formatMinutes(m)}</button>)}
+        </div>
+      </Field>
+      <Toggle title="Markiert" on={!!task.flagged} onChange={(flagged) => set({ flagged })} />
+      <Field title="Tags" wrap>
+        <div className="chips">
+          {(task.tags ?? []).map((tag) => (
+            <button key={tag} type="button" className="with-icon" onClick={() => set({ tags: task.tags!.filter((x) => x !== tag) })} aria-label={`Tag ${tag} entfernen`}>@{tag}<X size={15} aria-hidden="true" /></button>
           ))}
-          <input
-            className="plain"
-            placeholder="+ Unteraufgabe"
-            value={newSub}
-            onChange={(e) => setNewSub(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addSub())}
-            onBlur={addSub}
-            aria-label="Neue Unteraufgabe"
-          />
+          <input className="chip-input" placeholder="Neuer Tag" value={newTag} onChange={(e) => setNewTag(e.target.value)} onKeyDown={(e) => (e.key === 'Enter' || e.key === ',') && (e.preventDefault(), addTags())} onBlur={addTags} aria-label="Neuer Tag" />
         </div>
-
-        <div className="inspector-card">
-          <label className="inspector-row">
-            <span><WhenIcon when={when} /> Wann</span>
-            <select value={when} onChange={(e) => set(setWhen(e.target.value as When, t, task.plannedFor ?? undefined))}>
-              {WHEN_OPTIONS.map((w) => <option key={w.id || 'ohne'} value={w.id}>{w.label}</option>)}
-            </select>
-          </label>
-          {(when === 'datum' || when === 'morgen') && (
-            <label className="inspector-row sub">
-              <span>Eingeplant für</span>
-              <input type="date" min={addDays(t, 1)} value={task.plannedFor ?? ''} onChange={(e) => e.target.value && set(setWhen('datum', t, e.target.value))} />
-            </label>
-          )}
-          <label className="inspector-row">
-            <span><CalendarDays size={14} aria-hidden /> Frist</span>
-            <span className="row">
-              <input type="date" value={task.due ?? ''} onChange={(e) => set({ due: e.target.value || null, ...(e.target.value ? {} : { dueTime: '', remind: false }) })} />
-              {task.due && <input type="time" value={task.dueTime ?? ''} onChange={(e) => set({ dueTime: e.target.value })} aria-label="Uhrzeit" />}
-            </span>
-          </label>
-          <label className="inspector-row">
-            <span><Repeat size={14} aria-hidden /> Wiederholen</span>
-            <select value={task.repeat?.freq ?? ''} onChange={(e) => setRepeat(e.target.value ? { freq: e.target.value as TaskRepeat['freq'] } : null)}>
-              {REPEAT_OPTIONS.map((r) => <option key={r.id || 'nie'} value={r.id}>{r.label}</option>)}
-            </select>
-          </label>
-          {task.repeat && (
-            <div className="inspector-row sub col">
-              {task.repeat.freq === 'taeglich' && (
-                <label className="row">
-                  Alle
-                  <input type="number" className="narrow" min={1} max={365} value={task.repeat.interval ?? 1} onChange={(e) => setRepeat({ interval: Math.max(1, Number(e.target.value) || 1) })} />
-                  Tage
-                </label>
-              )}
-              {task.repeat.freq === 'woechentlich' && (
-                <div className="weekday-picker" role="group" aria-label="Wochentage">
-                  {WEEKDAY_SHORT.map((d, i) => {
-                    const on = task.repeat!.days?.includes(i + 1) ?? false;
-                    return (
-                      <button
-                        key={d}
-                        type="button"
-                        className={on ? 'on' : ''}
-                        aria-pressed={on}
-                        onClick={() => {
-                          const days = task.repeat!.days ?? [];
-                          setRepeat({ days: on ? days.filter((x) => x !== i + 1) : [...days, i + 1].sort() });
-                        }}
-                      >
-                        {d}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-              <label className="check small">
-                <input type="checkbox" checked={!!task.repeat.afterDone} onChange={(e) => setRepeat({ afterDone: e.target.checked })} />
-                Ab Erledigung zählen statt ab Fälligkeit
-              </label>
-              <span className="muted small">{describeTaskRepeat(task.repeat, task.due ?? task.plannedFor ?? null)} – beim Abhaken erscheint die nächste.</span>
-            </div>
-          )}
-          <label className="inspector-row">
-            <span>Liste</span>
-            <select value={listValue} onChange={(e) => set(dropPatch(e.target.value, t) ?? {})}>
-              <option value="course:">Ohne Liste</option>
-              {data.courses.length > 0 && (
-                <optgroup label="Studium">
-                  {data.courses.map((c) => <option key={c.id} value={`course:${c.id}`}>{c.name}</option>)}
-                </optgroup>
-              )}
-              {data.taskLists.length > 0 && (
-                <optgroup label="Meine Listen">
-                  {data.taskLists.map((l) => <option key={l.id} value={`list:${l.id}`}>{l.name}</option>)}
-                </optgroup>
-              )}
-            </select>
-          </label>
-          <label className="inspector-row">
-            <span>Projekt</span>
-            <select value={task.projectId ?? ''} onChange={(e) => set({ projectId: e.target.value || null, section: undefined })}>
-              <option value="">Kein Projekt</option>
-              {data.projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
-            </select>
-          </label>
-          {(project?.sections?.length ?? 0) > 0 && (
-            <label className="inspector-row sub">
-              <span>Abschnitt</span>
-              <select value={task.section ?? ''} onChange={(e) => set({ section: e.target.value || undefined })}>
-                <option value="">Ohne Abschnitt</option>
-                {project!.sections!.map((s) => <option key={s}>{s}</option>)}
-              </select>
-            </label>
-          )}
-          <div className="inspector-row">
-            <span>Priorität</span>
-            <div className="segmented small" role="radiogroup" aria-label="Priorität">
-              {PRIORITIES.map((p) => (
-                <button key={p.id} type="button" role="radio" aria-checked={task.priority === p.id} className={task.priority === p.id ? 'selected' : ''} onClick={() => set({ priority: p.id })}>{p.label}</button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="inspector-card">
-          <div className="inspector-row col">
-            <span><Timer size={14} aria-hidden /> Aufwand{task.spent ? <span className="muted"> · bisher {formatMinutes(task.spent)} gearbeitet</span> : null}</span>
-            <div className="chip-row">
-              {ESTIMATES.map((m) => (
-                <button key={m} type="button" className={`tchip ${task.estimate === m ? 'on' : ''}`} aria-pressed={task.estimate === m} onClick={() => set({ estimate: task.estimate === m ? undefined : m })}>
-                  {formatMinutes(m).replace(' 0 min', '')}
-                </button>
-              ))}
-            </div>
-            {task.status !== 'erledigt' && (
-              <button type="button" className="focus-start" onClick={() => actions.startFocus(task)}><Play size={13} fill="currentColor" aria-hidden /> Fokus starten</button>
-            )}
-          </div>
-        </div>
-
-        <div className="inspector-card">
-          <div className="inspector-row col">
-            <span><Tag size={14} aria-hidden /> Tags</span>
-            <div className="chip-row">
-              {(task.tags ?? []).map((tag) => (
-                <span key={tag} className="tchip on">
-                  @{tag}
-                  <button type="button" className="tchip-x" onClick={() => set({ tags: task.tags!.filter((x) => x !== tag) })} aria-label={`Tag ${tag} entfernen`}><X size={12} /></button>
-                </span>
-              ))}
-              <input
-                className="plain tag-input"
-                placeholder="Tag hinzufügen …"
-                value={newTag}
-                onChange={(e) => setNewTag(e.target.value)}
-                onKeyDown={(e) => (e.key === 'Enter' || e.key === ',') && (e.preventDefault(), addTags())}
-                onBlur={addTags}
-                aria-label="Neuer Tag"
-              />
-            </div>
-          </div>
-        </div>
-
-        <NoteLink task={task} />
-
-        <details className="inspector-card inspector-more">
-          <summary>Mehr: Art, Status, Erinnerung</summary>
-          <label className="inspector-row">
-            <span>Art</span>
-            <select value={task.kind} onChange={(e) => set({ kind: e.target.value as TaskKind })}>
-              {KINDS.map((k) => <option key={k}>{k}</option>)}
-            </select>
-          </label>
-          <label className="inspector-row">
-            <span>Status</span>
-            <select value={task.status} onChange={(e) => set({ status: e.target.value as TaskStatus })}>
-              {STATUSES.map((s) => <option key={s}>{s}</option>)}
-            </select>
-          </label>
-          <label className="inspector-row">
-            <span><Flag size={14} aria-hidden /> Markiert</span>
-            <input type="checkbox" checked={!!task.flagged} onChange={(e) => set({ flagged: e.target.checked })} />
-          </label>
-          <label className="inspector-row">
-            <span><Bell size={14} aria-hidden /> Zur Uhrzeit erinnern</span>
-            <input type="checkbox" checked={!!task.remind} onChange={(e) => set({ remind: e.target.checked })} disabled={!task.due || !task.dueTime} />
-          </label>
-          {(data.settings.places ?? []).some((p) => p.kind === 'ort') && (
-            <label className="inspector-row">
-              <span>📍 Erinnern am Ort</span>
-              <select value={task.placeId ?? ''} onChange={(e) => set({ placeId: e.target.value || null })}>
-                <option value="">kein Ort</option>
-                {(data.settings.places ?? []).filter((p) => p.kind === 'ort').map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            </label>
-          )}
-        </details>
-
-        <div className="inspector-foot">
-          <button type="button" className="danger" onClick={() => actions.remove([task.id])}><Trash2 size={14} aria-hidden /> Löschen</button>
-          <span className="muted small"><Check size={13} aria-hidden /> Automatisch gespeichert</span>
-        </div>
-      </aside>
-    </>,
-    document.body,
+      </Field>
+      <NoteLink task={task} />
+      {places.length > 0 && (
+        <label>Am Ort erinnern
+          <select value={task.placeId ?? ''} onChange={(e) => set({ placeId: e.target.value || null })}>
+            <option value="">Nein</option>
+            {places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+      )}
+      <label>Art<select value={task.kind} onChange={(e) => set({ kind: e.target.value as TaskKind })}>{KINDS.map((k) => <option key={k}>{k}</option>)}</select></label>
+      <label>Stand<select value={task.status} onChange={(e) => set({ status: e.target.value as TaskStatus })}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></label>
+      <button type="button" className="row-button ruled danger" onClick={() => actions.remove([task.id])}>Aufgabe löschen</button>
+    </Sheet>
   );
 }
 
@@ -561,25 +437,23 @@ function NoteLink({ task }: { task: Task }) {
     set(id);
     location.hash = `#/notizen/${id}`;
   };
+  if (note) {
+    return (
+      <Field title="Notiz" text={noteTitle(note)}>
+        <span className="row">
+          <a className="small-pill" href={`#/notizen/${note.id}`}>Öffnen</a>
+          <button type="button" className="icon" onClick={() => set(null)} aria-label="Notiz lösen" title="Notiz lösen"><X size={18} /></button>
+        </span>
+      </Field>
+    );
+  }
   return (
-    <div className="inspector-card">
-      <div className="inspector-row col">
-        <span><StickyNote size={14} aria-hidden /> Verknüpfte Notiz</span>
-        {note ? (
-          <div className="row">
-            <a className="task-note-chip" href={`#/notizen/${note.id}`}><StickyNote size={13} aria-hidden />{noteTitle(note)}</a>
-            <button type="button" className="icon" onClick={() => set(null)} aria-label="Notiz lösen" title="Notiz lösen"><X size={14} /></button>
-          </div>
-        ) : (
-          <div className="row">
-            <select value="" onChange={(e) => e.target.value && set(e.target.value)} aria-label="Notiz verknüpfen">
-              <option value="">Notiz verknüpfen …</option>
-              {notes.slice(0, 60).map((n) => <option key={n.id} value={n.id}>{noteTitle(n)}</option>)}
-            </select>
-            <button type="button" onClick={create}>+ Neue Notiz</button>
-          </div>
-        )}
-      </div>
-    </div>
+    <label>Notiz verknüpfen
+      <select value="" onChange={(e) => (e.target.value === '+' ? create() : e.target.value && set(e.target.value))}>
+        <option value="">Keine</option>
+        <option value="+">Neue Notiz anlegen</option>
+        {notes.slice(0, 60).map((n) => <option key={n.id} value={n.id}>{noteTitle(n)}</option>)}
+      </select>
+    </label>
   );
 }

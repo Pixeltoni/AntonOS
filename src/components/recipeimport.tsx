@@ -47,7 +47,7 @@ export async function loadRecipe(input: string): Promise<LoadedRecipe> {
   return result ? { result } : { result: null, error: 'Auf der Seite steht kein Rezept.' };
 }
 
-/** Eingabefeld „Link einfügen → Importieren“ über dem Rezept-Formular */
+/** Link zu einem Rezept einfügen: Titel, Zutaten, Schritte und Foto kommen von der Seite */
 export function RecipeImport({ onImport }: { onImport: (recipe: RecipeDraft, complete: boolean) => void }) {
   const [link, setLink] = useState('');
   const [busy, setBusy] = useState(false);
@@ -62,20 +62,29 @@ export function RecipeImport({ onImport }: { onImport: (recipe: RecipeDraft, com
     const { recipe, complete } = result;
     const n = recipe.ingredients ? recipe.ingredients.split('\n').length : 0;
     const s = recipe.steps ? recipe.steps.split('\n').length : 0;
-    setNote(complete
-      ? { text: `✓ ${n} ${n === 1 ? 'Zutat' : 'Zutaten'} und ${s} ${s === 1 ? 'Schritt' : 'Schritte'} übernommen. Schau kurz drüber und speichere.` }
-      : { text: 'Keine Rezeptdaten auf der Seite – Titel, Foto und Link sind übernommen, Zutaten bitte selbst eintragen.' });
+    setNote({
+      text: complete
+        ? `${n} ${n === 1 ? 'Zutat' : 'Zutaten'} und ${s} ${s === 1 ? 'Schritt' : 'Schritte'} übernommen. Schau kurz drüber.`
+        : 'Auf der Seite stehen keine Rezeptdaten. Titel, Foto und Link sind übernommen, die Zutaten fehlen noch.',
+    });
     setLink('');
     onImport(recipe, complete);
   };
   return (
-    <div className="recipe-import">
-      <form className="row" onSubmit={(e) => { e.preventDefault(); void run(); }}>
-        <span className="recipe-import-icon" aria-hidden>🔗</span>
-        <input className="grow" type="text" inputMode="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Link von Chefkoch oder einem Food-Blog einfügen" aria-label="Link zum Rezept" disabled={busy} />
-        <button type="submit" className="primary" disabled={!link.trim() || busy}>{busy ? 'Lese …' : 'Importieren'}</button>
-      </form>
-      {note && <p className={`small ${note.bad ? 'danger' : 'muted'}`} role="status">{note.text}</p>}
-    </div>
+    <>
+      <div className="search-field">
+        <input
+          type="text" inputMode="url" value={link} disabled={busy} placeholder="Link von Chefkoch oder einem Blog" aria-label="Link zum Rezept" enterKeyHint="go"
+          onChange={(e) => setLink(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            void run();
+          }}
+        />
+        {link.trim() && <button type="button" className="small-pill" disabled={busy} onClick={() => void run()}>{busy ? 'Liest …' : 'Holen'}</button>}
+      </div>
+      {note && <p className={`note ${note.bad ? 'danger' : ''}`} role="status">{note.text}</p>}
+    </>
   );
 }

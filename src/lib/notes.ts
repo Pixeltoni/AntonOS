@@ -224,6 +224,43 @@ export function dailyContent(events: { time?: string; label: string }[]): string
   return `## Termine\n${termine}\n\n## Wichtig heute\n- [ ] \n\n## Notizen\n\n\n## Dankbar für\n- `;
 }
 
+/** Zeit in der Liste: heute die Uhrzeit, danach der Tag */
+export function noteTime(iso: string, now: Date): string {
+  const d = new Date(iso);
+  const group = dateGroup(iso, now);
+  if (group === 'Heute') return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  if (group === 'Gestern') return 'Gestern';
+  if (group === 'Letzte 7 Tage') return d.toLocaleDateString('de-DE', { weekday: 'long' });
+  return d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+}
+
+/** „Heute um 10:12 geändert“ */
+export function editedLine(iso: string, now: Date): string {
+  const d = new Date(iso);
+  const clock = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const group = dateGroup(iso, now);
+  const day = group === 'Heute' || group === 'Gestern' ? group
+    : `Am ${d.toLocaleDateString('de-DE', { day: 'numeric', month: 'long', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) })}`;
+  return `${day} um ${clock} geändert`;
+}
+
+/** Enter in einer Liste: nächster Punkt, ein leerer Punkt beendet die Liste. `null` = normaler Umbruch */
+export function continueList(content: string, from: number, to: number): { content: string; at: number } | null {
+  const start = content.lastIndexOf('\n', from - 1) + 1;
+  const line = content.slice(start, from);
+  const m = line.match(/^(\s*)(- \[[ xX]\] |- )/);
+  if (!m) return null;
+  if (line.trim() === m[2].trim()) return { content: content.slice(0, start) + content.slice(from), at: start };
+  const next = `\n${m[1]}${m[2].startsWith('- [') ? '- [ ] ' : '- '}`;
+  return { content: content.slice(0, from) + next + content.slice(to), at: from + next.length };
+}
+
+/** Ende einer Zeile im Text, damit der Cursor dort landet, wo getippt wurde */
+export function lineEnd(content: string, line: number): number {
+  const lines = content.split('\n');
+  return lines.slice(0, line + 1).join('\n').length;
+}
+
 export interface NoteTemplate {
   id: string;
   label: string;
@@ -242,7 +279,7 @@ export const NOTE_TEMPLATES: NoteTemplate[] = [
   {
     id: 'vorlesung', label: 'Vorlesungsmitschrift', icon: 'graduation-cap', color: '#007AFF', emoji: '🎓',
     title: (d) => `Vorlesung ${shortDay(d)}`,
-    content: (d) => `${shortDay(d)} · Raum \n\n## Wichtigste Punkte\n- \n\n! Klausurrelevant: \n\n## Begriffe\nBegriff: Erklärung\n\n## Offene Fragen\n- [ ] `,
+    content: () => `Raum: \n\n## Wichtigste Punkte\n- \n\n! Klausurrelevant: \n\n## Begriffe\nBegriff: Erklärung\n\n## Offene Fragen\n- [ ] `,
   },
   {
     id: 'besprechung', label: 'Besprechung', icon: 'users', color: '#30B0C7', emoji: '🗣️',
@@ -252,7 +289,7 @@ export const NOTE_TEMPLATES: NoteTemplate[] = [
   {
     id: 'lernzettel', label: 'Lernzettel', icon: 'layers', color: '#5856D6', emoji: '🧠',
     title: () => 'Lernzettel',
-    content: () => '## Begriffe\nBegriff: Erklärung\n\n## Formeln\n! \n\n## Beispiel\n\n\n---\nZeilen wie „Begriff: Erklärung“ werden mit 🧠 zu Lernkarten.',
+    content: () => '## Begriffe\nBegriff: Erklärung\n\n## Formeln\n! \n\n## Beispiel\n\n\n---\nAus Zeilen wie „Begriff: Erklärung“ macht das Menü der Notiz Lernkarten.',
   },
   {
     id: 'woche', label: 'Wochenrückblick', icon: 'smile', color: '#FF9500', emoji: '🌤️',
@@ -269,5 +306,3 @@ export const NOTE_TEMPLATES: NoteTemplate[] = [
 /** Auswahl an Symbolen für Notizen */
 export const NOTE_EMOJIS = ['📝', '📌', '💡', '🎯', '📚', '🎓', '🧠', '📐', '🧮', '∑', '🔬', '💻', '🗣️', '🤖', '🎁', '🛒', '🍳', '✈️', '🏃', '💰', '❤️', '🌱', '🎵', '⭐'];
 
-/** Farben für Notizen (wie bei Listen) */
-export const NOTE_COLORS = ['#FF9500', '#FF3B30', '#FF2D55', '#AF52DE', '#5856D6', '#007AFF', '#30B0C7', '#34C759', '#A2845E', '#8E8E93'];

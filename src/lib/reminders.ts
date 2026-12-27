@@ -51,7 +51,7 @@ export function dueNotices(data: Pick<Data, 'people' | 'recurring' | 'trips'> & 
     out.push({
       id: `kuend-${r.id}-${s.deadline}`,
       title: `${r.description || r.category}: ${s.daysLeft === 0 ? 'heute letzter Tag zum Kündigen' : `noch ${s.daysLeft} ${s.daysLeft === 1 ? 'Tag' : 'Tage'} kündbar`}`,
-      body: `Kündigen bis ${formatDate(s.deadline)} · ${formatMoney(r.amount)}`,
+      body: `Kündigen bis ${formatDate(s.deadline)}, ${formatMoney(r.amount)}`,
       href: '#/abos',
     });
   }
@@ -62,7 +62,7 @@ export function dueNotices(data: Pick<Data, 'people' | 'recurring' | 'trips'> & 
     const { done, total } = packProgress(trip.packing);
     const first = sortLegs(trip.legs).find((l) => l.date >= t && l.date <= addDays(t, 1));
     const parts = [total > done ? `Noch ${total - done} von ${total} Sachen packen` : total ? 'Alles gepackt' : '', first ? `${first.title}${first.time ? ` um ${first.time}` : ''}` : ''].filter(Boolean);
-    out.push({ id: `reise-${trip.id}-${trip.start}`, title: d === 0 ? `Heute geht's los: ${trip.title}` : `Morgen geht's los: ${trip.title}`, body: parts.join(' · ') || 'Gute Reise!', href: `#/reisen/${trip.id}` });
+    out.push({ id: `reise-${trip.id}-${trip.start}`, title: d === 0 ? `Heute geht's los: ${trip.title}` : `Morgen geht's los: ${trip.title}`, body: parts.join(', ') || 'Gute Reise!', href: `#/reisen/${trip.id}` });
   }
 
   // Verliehenes und Geliehenes: am Rückgabetag (oder bis zu einer Woche danach, falls Daywerk zu war)
@@ -85,7 +85,7 @@ export function dueNotices(data: Pick<Data, 'people' | 'recurring' | 'trips'> & 
     out.push({
       id: `garantie-${w.id}-${w.until}`,
       title: `Garantie für ${w.title} endet ${s.daysLeft === 0 ? 'heute' : `in ${s.daysLeft} ${s.daysLeft === 1 ? 'Tag' : 'Tagen'}`}`,
-      body: `Bis ${formatDate(w.until)}${w.store ? ` · gekauft bei ${w.store}` : ''}. Funktioniert noch alles?`,
+      body: `Sie gilt bis ${formatDate(w.until)}${w.store ? `, gekauft bei ${w.store}` : ''}. Funktioniert noch alles?`,
       href: '#/sachen',
     });
   }

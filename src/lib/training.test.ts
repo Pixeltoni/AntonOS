@@ -34,8 +34,8 @@ describe('Trainingsplan', () => {
 
   it('fasst Sätze zusammen', () => {
     const sets = [{ weight: 60, reps: 10 }, { weight: 60, reps: 8 }, { weight: 0, reps: 0 }];
-    expect(formatSets(sets)).toBe('60 kg × 10 · 8');
-    expect(formatSets([{ weight: 60, reps: 10 }, { weight: 62.5, reps: 6 }])).toBe('60×10 · 62,5×6');
+    expect(formatSets(sets)).toBe('60 kg × 10, 8');
+    expect(formatSets([{ weight: 60, reps: 10 }, { weight: 62.5, reps: 6 }])).toBe('60 kg × 10, 62,5 kg × 6');
     expect(formatSets([{ weight: 0, reps: 12 }])).toBe('12 Wdh.');
     expect(bestSet(sets)).toEqual({ weight: 60, reps: 10 });
     expect(volume(sets)).toBe(1080);
@@ -140,15 +140,15 @@ describe('Nächstes Ziel', () => {
   it('steigert das Gewicht, wenn alle Sätze oben im Bereich waren', () => {
     const t = nextTarget(bench, [s(60, 10, 10, 11)])!;
     expect(t).toEqual({ weight: 62.5, reps: [6, 6, 6], kind: 'steigern', plus: 2.5 });
-    expect(formatTarget(t)).toBe('62,5 kg × 6 · 6 · 6');
-    expect(describeTarget(t)).toBe('↑ +2,5 kg');
+    expect(formatTarget(t)).toBe('62,5 kg × 6, 6, 6');
+    expect(describeTarget(t)).toBe('2,5 kg mehr');
     expect(nextTarget(bench, [s(8, 10, 10, 10)])?.weight).toBe(9);
   });
 
   it('sonst gleiches Gewicht und in jedem Satz eine Wiederholung mehr', () => {
     const t = nextTarget(bench, [s(60, 10, 9, 7)])!;
     expect(t).toEqual({ weight: 60, reps: [10, 10, 8], kind: 'mehr', plus: 2 });
-    expect(describeTarget(t)).toBe('+2 Wdh.');
+    expect(describeTarget(t)).toBe('2 Wdh. mehr');
   });
 
   it('zählt nur Arbeitssätze mit dem höchsten Gewicht', () => {
@@ -161,11 +161,11 @@ describe('Nächstes Ziel', () => {
   it('Körpergewicht und Übungen auf Zeit', () => {
     const pullups = nextTarget({ name: 'Klimmzüge', sets: 2, reps: '6–10' }, [s(0, 10, 10)])!;
     expect(pullups).toEqual({ weight: 0, reps: [11, 11], kind: 'mehr', plus: 2 });
-    expect(formatTarget(pullups)).toBe('11 · 11 Wdh.');
+    expect(formatTarget(pullups)).toBe('11, 11 Wdh.');
     const plank = nextTarget({ name: 'Plank (Sek.)', sets: 3, reps: '30–60' }, [s(0, 40, 40, 35)])!;
     expect(plank.reps).toEqual([45, 45, 40]);
-    expect(formatTarget(plank, true)).toBe('45 · 45 · 40 Sek.');
-    expect(describeTarget(plank, true)).toBe('+15 Sek.');
+    expect(formatTarget(plank, true)).toBe('45, 45, 40 Sek.');
+    expect(describeTarget(plank, true)).toBe('15 Sek. mehr');
     expect(nextTarget(bench, [])).toBeNull();
   });
 
@@ -174,7 +174,7 @@ describe('Nächstes Ziel', () => {
     expect(stalled(flat)).toBe(true);
     const t = nextTarget(bench, flat)!;
     expect(t).toEqual({ weight: 55, reps: [9, 8, 8], kind: 'leichter', plus: 5 });
-    expect(describeTarget(t)).toBe('↓ −5 kg');
+    expect(describeTarget(t)).toBe('5 kg weniger');
     // Fortschritt in einer der drei Einheiten: kein Stillstand
     expect(stalled([s(60, 9, 8, 8), s(60, 9, 8, 7), s(60, 9, 8, 8), s(60, 9, 8, 8)])).toBe(false);
     // Nach der leichteren Einheit nicht gleich wieder
@@ -199,5 +199,23 @@ describe('Nächstes Ziel', () => {
     expect(setText(0, 12)).toBe('12 Wdh.');
     expect(setText(0, 45, true)).toBe('45 Sek.');
     expect(setText(20, 0)).toBe('20 kg');
+  });
+});
+
+import { trainingLine } from './training';
+
+describe('Satz oben auf der Trainingsseite', () => {
+  const plan = [{ id: 'a', name: 'Push', exercises: [] }, { id: 'b', name: 'Pull', exercises: [] }];
+  const w = (id: string, date: string, extra = {}) => ({ id, title: 'Pull', type: 'Krafttraining', date, done: true, notes: '', planDayId: 'b', ...extra });
+  const base = { plan, day: '2026-12-23', weekMinutes: 74, running: null };
+  it('sagt, was dran ist', () => {
+    expect(trainingLine({ ...base, workouts: [w('1', '2026-12-20')] })).toEqual(['Push ist dran.', 'Diese Woche 1:14 Stunden.']);
+    expect(trainingLine({ ...base, workouts: [w('1', '2026-12-20'), w('2', '2026-12-19', { title: 'Push', planDayId: 'a' })] })[1]).toBe('Zuletzt vor 4 Tagen, diese Woche 1:14 Stunden.');
+    expect(trainingLine({ ...base, workouts: [w('1', '2026-12-23')] })[0]).toBe('Pull ist geschafft.');
+    expect(trainingLine({ ...base, workouts: [w('1', '2026-12-23', { title: 'Laufen', done: false })] })[0]).toBe('Laufen ist heute dran.');
+  });
+  it('kennt das laufende Training und den leeren Anfang', () => {
+    expect(trainingLine({ ...base, workouts: [], running: { name: 'Push', sets: 3 } })).toEqual(['Push läuft.', 'Drei Sätze sind geschafft.']);
+    expect(trainingLine({ ...base, plan: [], workouts: [], weekMinutes: 0 })[0]).toBe('Noch kein Training.');
   });
 });

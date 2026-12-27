@@ -40,10 +40,10 @@ export function UpdateBanner() {
     <div className="alert update" role="status">
       <span>
         {outdated
-          ? 'Auf einem anderen Gerät wurde eine neuere Version von Daywerk genutzt. Lade neu, damit hier alles (z. B. neue Kalendertermine) angezeigt und wieder synchronisiert wird.'
-          : 'Eine neue Version von Daywerk ist verfügbar.'}
+          ? 'Auf einem anderen Gerät läuft schon eine neuere Version von Daywerk. Lade neu, damit hier wieder alles ankommt.'
+          : 'Eine neue Version von Daywerk ist da.'}
       </span>
-      <button className="primary" onClick={() => location.reload()}>Jetzt neu laden</button>
+      <button className="primary" onClick={() => location.reload()}>Neu laden</button>
     </div>
   );
 }

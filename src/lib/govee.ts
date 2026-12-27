@@ -6,6 +6,7 @@
  *
  * Schlüssel: in der Govee-Home-App unter Profil › Einstellungen › „API-Schlüssel beantragen“.
  */
+import { inline, word, type Line } from './headline';
 
 export const GOVEE_BASE = 'https://openapi.api.govee.com/router/api/v1';
 
@@ -173,7 +174,7 @@ export function goveeError(status: number, body: unknown): string | null {
   const effective = status >= 400 ? status : Number.isFinite(code) && code !== 200 ? code : 200;
   if (effective === 200) return null;
   if (effective === 401 || effective === 403) return 'Der Govee-Schlüssel stimmt nicht. Prüf ihn in den Licht-Einstellungen.';
-  if (effective === 429) return 'Zu viele Befehle auf einmal – Govee bremst kurz. Gleich noch mal versuchen.';
+  if (effective === 429) return 'Zu viele Befehle auf einmal, Govee bremst kurz. Versuch es gleich noch einmal.';
   if (effective === 404) return 'Govee kennt diese Lampe nicht (mehr). Lade die Liste neu.';
   if (effective >= 500) return 'Govee antwortet gerade nicht. Später noch mal versuchen.';
   const msg = str(obj(body).msg || obj(body).message).trim();
@@ -302,4 +303,15 @@ export function groupTargets(group: GroupLike, devices: LightDevice[], cmd: Ligh
 /** Neue Gruppe; leere Namen werden „Gruppe“ */
 export function makeGroup(name: string, members: string[], id: string): GroupLike {
   return { id, name: name.trim() || 'Gruppe', members: [...new Set(members)] };
+}
+
+/** Oben auf der Licht-Seite: „Zwei Lampen sind an. Drei sind aus.“ */
+export function lightsLine(devices: LightDevice[], states: Record<string, LightState>, loading = false): Line {
+  const lamps = devices.filter((d) => !d.group);
+  if (!lamps.length) return [loading ? 'Lampen werden gesucht.' : 'Noch keine Lampen.', loading ? 'Einen Moment.' : undefined];
+  const on = lamps.filter((d) => states[d.id]?.on).length;
+  const off = lamps.length - on;
+  if (!on) return ['Alles ist aus.', lamps.length === 1 ? undefined : `${word(lamps.length)} Lampen warten.`];
+  if (!off) return [lamps.length === 1 ? 'Das Licht ist an.' : 'Alle Lampen sind an.'];
+  return [on === 1 ? `${inline(lamps.find((d) => states[d.id]?.on)!.name)} ist an.` : `${word(on)} Lampen sind an.`, off === 1 ? 'Eine ist aus.' : `${word(off)} sind aus.`];
 }

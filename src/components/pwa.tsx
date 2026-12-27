@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { BookOpen, ListTodo, NotebookText, Tv, Utensils, Wrench, type LucideIcon } from 'lucide-react';
 import { useStore } from '../store';
 import { today } from '../lib/dates';
 import { listTasks } from '../lib/tasks';
@@ -8,7 +8,9 @@ import { isNativeApp, nativePermission } from '../lib/native';
 import { canPromptInstall, isIOS, isStandalone, onInstallChange, parseShared, promptInstall, setBadge, type SharedContent } from '../lib/pwa';
 import { useToast } from './toast';
 import { loadRecipe } from './recipeimport';
-import { Sym } from './icons';
+import { Sheet } from './sheet';
+import { Field, NameField, PageHeader, Row } from './ui';
+import type { Line } from '../lib/headline';
 
 /** Zahl am App-Symbol: Aufgaben, die heute fällig oder überfällig sind */
 export function useAppBadge() {
@@ -32,7 +34,7 @@ export function OfflineBanner() {
     };
   }, []);
   if (online) return null;
-  return <p className="offline-banner" role="status">✈️ Offline – alles funktioniert weiter. Änderungen werden synchronisiert, sobald du wieder online bist.</p>;
+  return <p className="alert" role="status">Offline. Alles funktioniert weiter und wird abgeglichen, sobald du wieder Netz hast.</p>;
 }
 
 /** Teilen-Menü: Links und Texte aus anderen Apps in Daywerk ablegen */
@@ -71,50 +73,37 @@ export function ShareSheet() {
     }
     const url = shared.url;
     clear();
-    show('🍽️ Rezept wird gelesen …', undefined, 15_000);
+    show('Rezept wird gelesen …', undefined, 15_000);
     const { result } = await loadRecipe(url);
     const recipe = result ? { ...result.recipe, title: title.trim() && title.trim() !== shared.title ? title.trim() : result.recipe.title } : plain;
     const id = add('recipes', recipe);
     const n = recipe.ingredients ? recipe.ingredients.split('\n').length : 0;
-    show(result?.complete ? `🍽️ ${recipe.title} mit ${n} ${n === 1 ? 'Zutat' : 'Zutaten'} gespeichert` : 'In den Rezepten gespeichert – Zutaten bitte selbst eintragen', { label: 'Ansehen', run: () => (location.hash = `#/essen/${id}`) });
+    show(result?.complete ? `${recipe.title} mit ${n} ${n === 1 ? 'Zutat' : 'Zutaten'} gesichert` : 'Rezept gesichert, die Zutaten fehlen noch', { label: 'Ansehen', run: () => (location.hash = `#/essen/${id}`) });
   };
-  const options: { icon: string; label: string; run: () => void }[] = [
-    { icon: '📝', label: 'Als Notiz', run: () => { const id = add('notes', { title: name, courseId: null, content: body, updated: new Date().toISOString() }); done('Notizen', `#/notizen/${id}`); } },
-    { icon: '✅', label: 'Als Aufgabe', run: () => { add('tasks', { title: name, courseId: null, kind: 'Aufgabe', status: 'offen', priority: 'mittel', due: null, note: body }); done('Aufgaben', '#/aufgaben'); } },
-    { icon: '📺', label: 'Zur Watchlist', run: () => { add('media', { kind: 'Serie', title: name, creator: host, cover: '', status: 'geplant', rating: 0, progress: '' }); done('der Watchlist', '#/schauen'); } },
-    { icon: '📖', label: 'Zur Leseliste', run: () => { add('media', { kind: 'Buch', title: name, creator: host, cover: '', status: 'geplant', rating: 0, progress: '' }); done('der Leseliste', '#/lesen'); } },
-    { icon: '🍽️', label: 'Als Rezept', run: () => void saveRecipe() },
-    ...(shared.url ? [{ icon: '🧰', label: 'Zu den Tools', run: () => { add('tools', { name, url: shared.url, category: 'Geteilt' }); done('den Tools', '#/tools'); } }] : []),
+  const media = (kind: 'Serie' | 'Buch') => add('media', { kind, title: name, creator: host, cover: '', status: 'geplant', rating: 0, progress: '' });
+  const options: { icon: LucideIcon; label: string; run: () => void }[] = [
+    { icon: NotebookText, label: 'Als Notiz', run: () => { const id = add('notes', { title: name, courseId: null, content: body, updated: new Date().toISOString() }); done('den Notizen', `#/notizen/${id}`); } },
+    { icon: ListTodo, label: 'Als Aufgabe', run: () => { add('tasks', { title: name, courseId: null, kind: 'Aufgabe', status: 'offen', priority: 'mittel', due: null, note: body }); done('den Aufgaben', '#/aufgaben'); } },
+    { icon: Tv, label: 'Zu Filmen und Serien', run: () => { media('Serie'); done('den Filmen und Serien', '#/schauen'); } },
+    { icon: BookOpen, label: 'Zu den Büchern', run: () => { media('Buch'); done('den Büchern', '#/lesen'); } },
+    { icon: Utensils, label: 'Als Rezept', run: () => void saveRecipe() },
+    ...(shared.url ? [{ icon: Wrench, label: 'Zu den Tools', run: () => { add('tools', { name, url: shared.url, category: 'Geteilt' }); done('den Tools', '#/tools'); } }] : []),
   ];
 
-  return createPortal(
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && clear()}>
-      <div className="modal share-sheet" role="dialog" aria-modal="true" aria-label="Mit Daywerk teilen">
-        <div className="row between">
-          <h2>Mit Daywerk teilen</h2>
-          <button type="button" className="icon" onClick={clear} aria-label="Schließen">×</button>
-        </div>
-        <label>
-          Titel
-          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Titel" autoFocus />
-        </label>
-        {(shared.url || shared.text) && <p className="muted small share-preview">{shared.text && <span>{shared.text}</span>}{shared.url && <span>{shared.url}</span>}</p>}
-        <div className="share-options">
-          {options.map((o) => (
-            <button key={o.label} type="button" onClick={o.run}>
-              <span aria-hidden><Sym emoji={o.icon} size={18} /></span>
-              {o.label}
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>,
-    document.body,
+  return (
+    <Sheet title="In Daywerk ablegen" onClose={clear}>
+      <NameField label="Titel" value={title} onChange={setTitle} placeholder="Titel" />
+      {shared.text && <p className="note clamp">{shared.text}</p>}
+      {shared.url && <p className="note one-line">{shared.url}</p>}
+      <ul className="list" style={{ ['--inset' as string]: '38px' }}>
+        {options.map(({ icon: Glyph, label, run }) => <Row key={label} icon={<Glyph size={22} aria-hidden="true" />} title={label} onClick={run} />)}
+      </ul>
+    </Sheet>
   );
 }
 
 /** Einstellungen: installieren, Mitteilungen, Offline */
-export function AppPanel() {
+export function AppPanel({ title }: { title: string }) {
   const { show } = useToast();
   const [, rerender] = useState(0);
   const [permission, setPermission] = useState<string>(() => (typeof Notification === 'undefined' ? 'unsupported' : Notification.permission));
@@ -130,10 +119,10 @@ export function AppPanel() {
     const result = await askNotifications();
     setPermission(result);
     if (result === 'granted') {
-      const result = await showNotice('Daywerk', 'Mitteilungen sind eingeschaltet 🎉');
+      const result = await showNotice('Daywerk', 'Mitteilungen sind eingeschaltet.');
       if (result !== 'ok') show(`Mitteilungen sind erlaubt, die erste kam aber nicht an. ${notifyProblemText(result)}`, undefined, 8000);
     } else if (result === 'denied') {
-      show('Mitteilungen sind blockiert – du kannst sie in den Einstellungen des Geräts erlauben.', undefined, 7000);
+      show('Mitteilungen sind blockiert. Du kannst sie in den Einstellungen des Geräts erlauben.', undefined, 7000);
     }
   };
 
@@ -145,50 +134,44 @@ export function AppPanel() {
     else if (typeof Notification !== 'undefined') setPermission(Notification.permission);
   };
 
-  return (
-    <div className="col app-panel">
-      {native ? (
-        <p>✅ <strong>Du nutzt die iOS-App von Daywerk.</strong> Alles liegt auf dem Gerät und funktioniert auch offline.</p>
-      ) : standalone ? (
-        <p>✅ <strong>Daywerk läuft als App.</strong> Es funktioniert auch offline und zeigt am Symbol, wie viele Aufgaben heute fällig sind.</p>
-      ) : ios ? (
-        <div className="install-steps">
-          <p><strong>So kommt Daywerk als App auf dein iPhone oder iPad – kostenlos, ohne App Store:</strong></p>
-          <ol>
-            <li>Öffne diese Seite in <strong>Safari</strong>.</li>
-            <li>Tippe unten auf <strong>Teilen</strong> <span className="ios-share" aria-hidden>⬆︎</span>.</li>
-            <li>Wähle <strong>„Zum Home-Bildschirm“</strong> und tippe auf <strong>Hinzufügen</strong>.</li>
-            <li>Starte Daywerk über das neue Symbol und erlaube danach hier die Mitteilungen.</li>
-          </ol>
-        </div>
-      ) : canPromptInstall() ? (
-        <div className="row wrap">
-          <button type="button" className="primary" onClick={() => promptInstall()}>Als App installieren</button>
-          <span className="muted small">Mit eigenem Fenster, Symbol und Offline-Modus.</span>
-        </div>
-      ) : (
-        <p className="muted">Im Browser-Menü findest du „App installieren“ bzw. „Zum Startbildschirm hinzufügen“. Danach läuft Daywerk in einem eigenen Fenster und auch offline.</p>
-      )}
+  const line: Line =
+    permission === 'granted' ? ['Mitteilungen sind an.', 'Für Termine, Vorlesungen, Ringe und den Fokus.']
+      : permission === 'denied' ? ['Mitteilungen sind aus.', native ? 'Erlaub sie in den iPhone-Einstellungen unter Daywerk.' : 'Erlaub sie in den Einstellungen des Geräts.']
+        : permission === 'unsupported' ? ['Hier geht es ohne Mitteilungen.', ios && !standalone ? 'Leg Daywerk zuerst auf den Home-Bildschirm.' : 'Dieser Browser kann sie nicht zeigen.']
+          : ['Mitteilungen sind noch aus.', 'Ein Tipp, und Daywerk meldet sich rechtzeitig.'];
 
-      <div className="row wrap app-row">
-        <span className="grow">
-          <strong>Mitteilungen</strong>
-          <br />
-          <span className="muted small">
-            {permission === 'granted' ? 'Erlaubt – für Termine, Vorlesungen, Ringe und den Fokus-Timer.'
-              : permission === 'denied' ? (native ? 'Blockiert – in den iPhone-Einstellungen unter Daywerk → Mitteilungen erlauben.' : 'Blockiert – in den Geräte-Einstellungen für diese Seite erlauben.')
-              : permission === 'unsupported' ? (ios && !standalone ? 'Auf dem iPhone erst nach dem Installieren möglich (iOS 16.4 oder neuer).' : 'Werden von diesem Browser nicht unterstützt.')
-              : 'Noch nicht erlaubt.'}
-          </span>
-        </span>
-        {permission === 'default' && <button type="button" onClick={allow}>Erlauben</button>}
-        {permission === 'granted' && <button type="button" onClick={test}>Testen</button>}
+  return (
+    <>
+      <PageHeader title={title} headline={line} />
+      <div className="stack">
+        {permission === 'default' && <button type="button" className="primary wide" onClick={allow}>Mitteilungen erlauben</button>}
+        {permission === 'granted' && <div className="fields"><Field title="Kommt etwas an?" text="Schickt gleich eine Mitteilung"><button type="button" className="small-pill" onClick={test}>Testen</button></Field></div>}
+        {permission !== 'denied' && <p className="note">
+          {native
+            ? 'Termine, Aufgaben, Geburtstage, Kündigungsfristen und Reisen der nächsten zwei Wochen liegen schon beim iPhone. Sie kommen auch, wenn Daywerk geschlossen ist.'
+            : 'Mitteilungen kommen, solange Daywerk offen ist oder als App im Hintergrund läuft. Bei geschlossener App braucht es die iPhone-App.'}
+        </p>}
       </div>
-      <p className="muted small">
-        {native
-          ? 'Erinnerungen an Termine, Aufgaben, Geburtstage, Kündigungsfristen und Reisen der nächsten zwei Wochen sind beim iPhone angemeldet und kommen auch, wenn Daywerk ganz geschlossen ist.'
-          : 'Mitteilungen kommen, solange Daywerk geöffnet ist oder als App im Hintergrund läuft. Für Mitteilungen bei ganz geschlossener App gibt es die iOS-App.'}
-      </p>
-    </div>
+      <section className="panel">
+        <div className="panel-head"><h2>Als App</h2></div>
+        {native || standalone ? (
+          <p className="note">Daywerk läuft als App und braucht kein Internet. Die Zahl am Symbol sagt, wie viele Aufgaben heute dran sind.</p>
+        ) : ios ? (
+          <ol className="steps">
+            <li>Öffne diese Seite in Safari.</li>
+            <li>Tipp unten auf das Teilen-Symbol.</li>
+            <li>Wähl „Zum Home-Bildschirm“ und dann „Hinzufügen“.</li>
+            <li>Starte Daywerk über das neue Symbol und erlaub hier die Mitteilungen.</li>
+          </ol>
+        ) : canPromptInstall() ? (
+          <>
+            <button type="button" className="wide" onClick={() => promptInstall()}>Als App installieren</button>
+            <p className="note">Mit eigenem Fenster und Symbol, auch ohne Internet.</p>
+          </>
+        ) : (
+          <p className="note">Im Menü des Browsers steht „App installieren“ oder „Zum Startbildschirm hinzufügen“. Danach läuft Daywerk in einem eigenen Fenster, auch ohne Internet.</p>
+        )}
+      </section>
+    </>
   );
 }

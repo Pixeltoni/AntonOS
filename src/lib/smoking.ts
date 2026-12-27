@@ -1,5 +1,6 @@
 import type { Cigarette, DateStr, SmokingSettings } from '../types';
-import { addDays, daysBetween, parseDate, toDateStr } from './dates';
+import { addDays, daysBetween, parseDate, toDateStr, hhmm } from './dates';
+import { duration, word, type Line } from './headline';
 
 /** Standard: Schachtel mit 20 Stück für 9 € (Deutschland 2026), kein Limit */
 export const DEFAULT_SMOKING: SmokingSettings = { packPrice: 9, perPack: 20, limit: 0, baseline: 0 };
@@ -29,7 +30,7 @@ export const cigaretteTime = (c: Pick<Cigarette, 'date' | 'time'>): Date => {
 /** Neue Zigarette „jetzt“ */
 export const cigaretteAt = (now: Date): Omit<Cigarette, 'id'> => ({
   date: toDateStr(now),
-  time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+  time: hhmm(now),
 });
 
 export const sortCigarettes = (logs: Cigarette[]): Cigarette[] =>
@@ -180,14 +181,14 @@ export function lastCigarette(logs: Cigarette[]): Date | null {
   return best;
 }
 
-/** „2 h 14 min“, „3 Tage 4 h“ */
+/** „2:14 Std.“, „3 Tage 4 Std.“ */
 export function durationLabel(ms: number): string {
   const min = Math.max(0, Math.floor(ms / 60_000));
-  if (min < 60) return `${min} min`;
+  if (min < 60) return `${min} Min.`;
   const h = Math.floor(min / 60);
-  if (h < 24) return min % 60 ? `${h} h ${min % 60} min` : `${h} h`;
+  if (h < 24) return min % 60 ? `${h}:${String(min % 60).padStart(2, '0')} Std.` : `${h} Std.`;
   const d = Math.floor(h / 24);
-  return `${d} ${d === 1 ? 'Tag' : 'Tage'} ${h % 24} h`;
+  return `${d} ${d === 1 ? 'Tag' : 'Tage'}${h % 24 ? ` ${h % 24} Std.` : ''}`;
 }
 
 /** Längste Pause zwischen zwei Zigaretten (in ms) seit `from` – Nächte zählen mit */
@@ -322,6 +323,17 @@ export function smokingHint(logs: Cigarette[], t: DateStr, s: SmokingSettings): 
   return s.limit > 0 ? `${n} von ${s.limit} heute` : `${n} heute`;
 }
 
+/** „Vier heute. Die letzte ist 1:20 Stunden her, noch drei bis zum Limit.“ */
+export function smokingLine(today: number, limit: number, last: Date | null, now: Date): Line {
+  if (!last) return ['Noch keine gezählt.', 'Trag die erste ein, dann siehst du Kosten und Pausen.'];
+  const min = Math.max(0, Math.floor((now.getTime() - last.getTime()) / 60_000));
+  const days = Math.floor(min / 1440);
+  const ago = min < 1 ? 'gerade eben gewesen' : `${days >= 2 ? `${days} Tage` : duration(min)} her`;
+  const left = limit - today;
+  const rest = limit <= 0 ? '' : left > 0 ? `, noch ${left === 1 ? 'eine' : word(left).toLowerCase()} bis zum Limit` : left === 0 ? ', das Limit ist erreicht' : `, ${left === -1 ? 'eine' : word(-left).toLowerCase()} über dem Limit`;
+  return [today === 0 ? 'Heute noch keine.' : `${today === 1 ? 'Eine' : word(today)} heute.`, `Die letzte ist ${ago}${rest}.`];
+}
+
 /* ---------- iPhone-Widget ---------- */
 
 /** Stand für das Widget „Rauchen“ (gleiche Felder wie `WSmoking` in WidgetData.swift) */
@@ -381,9 +393,9 @@ export function resolveCigaretteActions(logs: Cigarette[], actions: { done: bool
 /** Spruch zum Aschenbecher von heute */
 export function ashtrayLine(count: number, limit: number): string {
   if (count === 0) return 'Blitzblank. Der Aschenbecher hat heute frei.';
-  if (limit > 0 && count > limit) return `${count - limit} über dem Limit – der Aschenbecher qualmt schon.`;
+  if (limit > 0 && count > limit) return `${count - limit} über dem Limit, der Aschenbecher qualmt schon.`;
   if (limit > 0 && count === limit) return 'Genau am Limit. Der Aschenbecher sagt: Feierabend.';
-  if (count <= 3) return 'Fast leer. Da geht noch was – nämlich nichts.';
+  if (count <= 3) return 'Fast leer. So darf es bleiben.';
   if (count <= 8) return 'Langsam wird es voll hier drin.';
   if (count <= 15) return 'Zeit zum Ausleeren. Und vielleicht für eine Pause.';
   return 'Der Aschenbecher bittet um Urlaub.';

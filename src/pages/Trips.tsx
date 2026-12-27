@@ -1,57 +1,33 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Bed, Bus, Car, MapPin, Pencil, Plane, Plus, RotateCcw, Save, TrainFront, Trash2, UsersRound } from 'lucide-react';
 import { useStore, newId } from '../store';
-import type { DateStr, ID, PackItem, Trip, TripLegKind } from '../types';
-import { formatDate, parseDate, today } from '../lib/dates';
+import type { DateStr, ID, PackItem, Trip, TripLeg, TripLegKind } from '../types';
+import { dayMonth, longDate, today } from '../lib/dates';
 import { formatMoney } from '../lib/life';
-import { applyTemplate, LEG_KINDS, nextTrip, PACK_TEMPLATES, packProgress, packSections, sortLegs, tripBudget, tripDays, tripPhase } from '../lib/trips';
-import { Empty, PageHeader, Panel, Progress } from '../components/ui';
+import { amountInput, parseAmount } from '../lib/finance';
+import { applyTemplate, LEG_KINDS, nextTrip, PACK_TEMPLATES, packProgress, packSections, phaseLabel, SECTION_ORDER, sortLegs, tripBudget, tripLine, tripRange, tripsLine } from '../lib/trips';
+import { AddRow, CheckCircle, Empty, Field, GrowArea, Meter, NameField, PageHeader, Panel, Row } from '../components/ui';
 import { Cover, ImageInput } from '../components/widgets';
 import { AddButton, Sheet } from '../components/sheet';
+import { MoreButton, usePressMenu } from '../components/pressmenu';
 import { useToast } from '../components/toast';
-import { UsersRound } from 'lucide-react';
 import { useSync } from '../components/sync';
 import { createSharedList, useMyName } from '../components/sharedlists';
 import { itemsFromPacking, sharedError } from '../lib/sharedlists';
 import { useDelete, useUndoable } from '../components/undo';
 import { askText } from '../components/dialog';
+import { tap } from '../lib/haptics';
+import { AmountField } from './Finance';
 
 type Draft = Omit<Trip, 'id'>;
 const blank = (): Draft => ({ title: '', start: today(), end: today(), cover: '', budget: 0, legs: [], packing: [], note: '' });
-const SECTIONS = ['Dokumente', 'Kleidung', 'Hygiene', 'Technik', 'Ausrüstung', 'Sonstiges'];
-
-const short = (d: DateStr) => parseDate(d).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
-const range = (t: Pick<Trip, 'start' | 'end'>) => (t.start === t.end ? formatDate(t.start) : `${short(t.start)} – ${parseDate(t.end).toLocaleDateString('de-DE', { day: 'numeric', month: 'short', year: 'numeric' })}`);
-
-const parseAmount = (raw: string) => {
-  const v = Number(raw.trim().replace(/\s|€/g, '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'));
-  return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
-};
-
-/** „noch 15 Tage“, „Tag 2 von 5“, „vorbei“ */
-function phaseLabel(trip: Trip, on: DateStr): string {
-  const p = tripPhase(trip, on);
-  if (p.phase === 'bald') return p.days === 1 ? 'morgen geht’s los' : `noch ${p.days} Tage`;
-  if (p.phase === 'unterwegs') return `Tag ${p.days} von ${tripDays(trip)}`;
-  return 'vorbei';
-}
-
-/** Kleiner Ring für den Packfortschritt */
-function PackRing({ done, total, size = 44 }: { done: number; total: number; size?: number }) {
-  const r = size / 2 - 4;
-  const c = 2 * Math.PI * r;
-  const share = total ? done / total : 0;
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={`${done} von ${total} gepackt`}>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--ring-track)" strokeWidth="6" />
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#0A84A8" strokeWidth="6" strokeLinecap="round" strokeDasharray={`${share * c} ${c}`} transform={`rotate(-90 ${size / 2} ${size / 2})`} />
-    </svg>
-  );
-}
+const LEG_ICONS: Record<TripLegKind, ReactNode> = { flug: <Plane size={22} />, zug: <TrainFront size={22} />, bus: <Bus size={22} />, auto: <Car size={22} />, unterkunft: <Bed size={22} />, sonstiges: <MapPin size={22} /> };
 
 function TripSheet({ initial, id, onClose }: { initial: Draft; id?: ID; onClose: () => void }) {
   const { add, update } = useStore();
+  const del = useDelete();
   const [d, setD] = useState(initial);
-  const [budget, setBudget] = useState(initial.budget ? String(initial.budget).replace('.', ',') : '');
+  const [budget, setBudget] = useState(amountInput(initial.budget));
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const invalid = !d.title.trim() || !d.start || d.end < d.start;
   return (
@@ -67,30 +43,41 @@ function TripSheet({ initial, id, onClose }: { initial: Draft; id?: ID; onClose:
         onClose();
       }}
     >
-      <div className="form-grid">
-        <label className="full">Wohin?<input value={d.title} onChange={(e) => set('title', e.target.value)} placeholder="z. B. Lissabon" autoFocus={!id} /></label>
-        <label>Von<input type="date" value={d.start} onChange={(e) => { const v = e.target.value; if (v) setD((x) => ({ ...x, start: v, end: x.end < v ? v : x.end })); }} /></label>
-        <label>Bis<input type="date" value={d.end} min={d.start} onChange={(e) => e.target.value && set('end', e.target.value)} /></label>
-        <label>Reisebudget in €<input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="optional" /></label>
-        <label className="full">Titelbild<ImageInput value={d.cover} onChange={(v) => set('cover', v)} /></label>
-      </div>
-      {d.end < d.start && <p className="small abo-warn">Das Ende liegt vor dem Start.</p>}
+      <NameField label="Wohin?" value={d.title} onChange={(v) => set('title', v)} placeholder="Lissabon" autoFocus={!id} />
+      <label>Von<input type="date" value={d.start} onChange={(e) => { const v = e.target.value; if (v) setD((x) => ({ ...x, start: v, end: x.end < v ? v : x.end })); }} /></label>
+      <label>Bis<input type="date" value={d.end} min={d.start} onChange={(e) => e.target.value && set('end', e.target.value)} /></label>
+      <label>Budget in Euro<input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="ohne" /></label>
+      <Field title="Titelbild" wrap><ImageInput value={d.cover} onChange={(v) => set('cover', v)} label="Titelbild" /></Field>
+      {d.end < d.start && <p className="note"><i className="dot" aria-hidden /> Das Ende liegt vor dem Start.</p>}
+      {id && <button type="button" className="row-button ruled danger" onClick={() => { onClose(); del('trips', id, `Reise „${d.title}“`); location.hash = '#/reisen'; }}>Reise löschen</button>}
     </Sheet>
+  );
+}
+
+/** Leere Reiseseite: ein Punkt läuft einmal um die Welt */
+function Globe() {
+  return (
+    <svg className="globe" viewBox="0 0 300 300" aria-hidden="true">
+      <g>
+        <circle cx="150" cy="150" r="128" />
+        <path d="M22 150h256M39 86h222M39 214h222M150 22v256" />
+        <ellipse cx="150" cy="150" rx="92" ry="128" />
+        <ellipse cx="150" cy="150" rx="42" ry="128" />
+      </g>
+      <circle className="globe-dot" r="9" />
+    </svg>
   );
 }
 
 function TripCard({ trip }: { trip: Trip }) {
   const t = today();
   const { done, total } = packProgress(trip.packing);
-  const phase = tripPhase(trip, t).phase;
   return (
-    <a className={`gallery-card ${phase === 'vorbei' ? 'past' : ''}`} href={`#/reisen/${trip.id}`}>
-      <Cover src={trip.cover} seed={trip.id} emoji="✈️" />
-      <div className="gallery-body">
-        <strong>{trip.title}</strong>
-        <div className="meta"><span>{range(trip)}</span><span className="tag">{phaseLabel(trip, t)}</span></div>
-        {total > 0 && phase !== 'vorbei' && <div className="meta"><span>{done} von {total} gepackt</span></div>}
-      </div>
+    <a href={`#/reisen/${trip.id}`} className="trip-card">
+      <Cover src={trip.cover} emoji="✈️" className="banner" />
+      <strong>{trip.title}</strong>
+      <small>{tripRange(trip)}{total > 0 ? `, ${done === total ? 'alles gepackt' : `${done} von ${total} gepackt`}` : ''}</small>
+      <span className="value">{phaseLabel(trip, t)}</span>
     </a>
   );
 }
@@ -103,49 +90,74 @@ export function Trips() {
   const past = data.trips.filter((x) => x.end < t).sort((a, b) => b.start.localeCompare(a.start));
   return (
     <>
-      <PageHeader title="Reisen" subtitle={upcoming[0] ? `${upcoming[0].title}: ${phaseLabel(upcoming[0], t)}` : 'Ablauf, Packliste und Reisebudget'} actions={<AddButton label="Neue Reise" onClick={() => setAdding(true)} />} />
-      {upcoming.length === 0 ? <Empty>Keine Reise geplant. Tipp auf „+“ und leg die nächste an – sie erscheint auch im Kalender.</Empty> : (
-        <div className="gallery">{upcoming.map((x) => <TripCard key={x.id} trip={x} />)}</div>
-      )}
+      <PageHeader title="Reisen" headline={tripsLine(data.trips, t)} actions={<AddButton label="Neue Reise" onClick={() => setAdding(true)} />} />
+      {upcoming.length === 0 ? (
+        <>
+          <Globe />
+          <button type="button" className="primary wide" onClick={() => setAdding(true)}>Reise anlegen</button>
+        </>
+      ) : <div className="trip-cards">{upcoming.map((x) => <TripCard key={x.id} trip={x} />)}</div>}
       {past.length > 0 && (
-        <details className="trips-past">
-          <summary>{past.length} vergangene {past.length === 1 ? 'Reise' : 'Reisen'}</summary>
-          <div className="gallery">{past.map((x) => <TripCard key={x.id} trip={x} />)}</div>
-        </details>
+        <Panel title="Schon dort gewesen">
+          <ul className="list">{past.map((x) => <Row key={x.id} title={x.title} sub={tripRange(x)} href={`#/reisen/${x.id}`} icon={x.cover ? <Cover src={x.cover} emoji="✈️" className="cover-small" /> : undefined} />)}</ul>
+        </Panel>
       )}
       {adding && <TripSheet initial={blank()} onClose={() => setAdding(false)} />}
     </>
   );
 }
 
-function LegForm({ trip }: { trip: Trip }) {
+/** Etappe anlegen oder ändern: Flug, Zug, Unterkunft … */
+function LegSheet({ trip, leg, onClose }: { trip: Trip; leg?: TripLeg; onClose: () => void }) {
   const { update } = useStore();
-  const [kind, setKind] = useState<TripLegKind>('flug');
-  const [title, setTitle] = useState('');
-  const [date, setDate] = useState(trip.start);
-  const [time, setTime] = useState('');
-  const [detail, setDetail] = useState('');
+  const undoable = useUndoable();
+  const [d, setD] = useState<Omit<TripLeg, 'id'>>(leg ?? { kind: 'zug', title: '', date: trip.start, time: '', detail: '' });
+  const set = <K extends keyof typeof d>(k: K, v: (typeof d)[K]) => setD((x) => ({ ...x, [k]: v }));
+  const save = () => {
+    const next = { ...d, title: d.title.trim(), detail: d.detail.trim() };
+    update('trips', trip.id, { legs: leg ? trip.legs.map((l) => (l.id === leg.id ? { ...next, id: leg.id } : l)) : [...trip.legs, { ...next, id: newId() }] });
+    onClose();
+  };
+  const place = d.kind === 'unterkunft' || d.kind === 'sonstiges';
   return (
-    <form
-      className="inline-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!title.trim()) return;
-        update('trips', trip.id, { legs: [...trip.legs, { id: newId(), kind, title: title.trim(), date, time, detail: detail.trim() }] });
-        setTitle('');
-        setTime('');
-        setDetail('');
-      }}
-    >
-      <select value={kind} onChange={(e) => setKind(e.target.value as TripLegKind)} aria-label="Art">
-        {(Object.keys(LEG_KINDS) as TripLegKind[]).map((k) => <option key={k} value={k}>{LEG_KINDS[k].label}</option>)}
-      </select>
-      <input className="grow" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind === 'unterkunft' ? 'z. B. Hostel in Alfama' : 'z. B. Flug MUC → LIS'} aria-label="Titel" />
-      <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Datum" />
-      <input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Uhrzeit" />
-      <input className="grow" value={detail} onChange={(e) => setDetail(e.target.value)} placeholder="Gleis, Platz, Buchungsnr. …" aria-label="Details" />
-      <button type="submit" disabled={!title.trim()}>Hinzufügen</button>
-    </form>
+    <Sheet title={leg ? LEG_KINDS[d.kind] : 'Neue Etappe'} submitLabel={leg ? 'Sichern' : 'Hinzufügen'} submitDisabled={!d.title.trim()} onSubmit={save} onClose={onClose}>
+      <NameField label="Was" value={d.title} onChange={(v) => set('title', v)} placeholder={d.kind === 'unterkunft' ? 'Hostel in Alfama' : d.kind === 'flug' ? 'München nach Lissabon' : place ? 'Stadtführung' : 'Berlin nach Hamburg'} autoFocus={!leg} />
+      <label>Art<select value={d.kind} onChange={(e) => set('kind', e.target.value as TripLegKind)}>{(Object.keys(LEG_KINDS) as TripLegKind[]).map((k) => <option key={k} value={k}>{LEG_KINDS[k]}</option>)}</select></label>
+      <label>Tag<input type="date" value={d.date} onChange={(e) => e.target.value && set('date', e.target.value)} /></label>
+      <label>Uhrzeit<input type="time" value={d.time} onChange={(e) => set('time', e.target.value)} /></label>
+      <label>Details<GrowArea value={d.detail} onChange={(e) => set('detail', e.target.value)} placeholder={place ? 'Adresse, Buchungsnummer' : 'Gleis, Platz, Buchungsnummer'} /></label>
+      {leg && <button type="button" className="row-button ruled danger" onClick={() => { onClose(); undoable(`„${leg.title}“ gelöscht`, (x) => ({ ...x, trips: x.trips.map((y) => (y.id === trip.id ? { ...y, legs: y.legs.filter((l) => l.id !== leg.id) } : y)) })); }}>Etappe löschen</button>}
+    </Sheet>
+  );
+}
+
+function Itinerary({ trip }: { trip: Trip }) {
+  const [open, setOpen] = useState<TripLeg | 'neu' | null>(null);
+  const legs = sortLegs(trip.legs);
+  const days = [...new Set(legs.map((l) => l.date))];
+  return (
+    <Panel title="Ablauf" actions={<AddButton label="Etappe hinzufügen" onClick={() => setOpen('neu')} />}>
+      {legs.length === 0 ? <Empty>Trag Flug, Zug oder Unterkunft ein, mit Uhrzeit, Gleis oder Buchungsnummer.</Empty> : days.map((day) => (
+        <section key={day} className="part">
+          <h3>{longDate(day)}</h3>
+          <ul className="list" style={{ ['--inset' as string]: '38px' }}>
+            {legs.filter((l) => l.date === day).map((l) => <Row key={l.id} icon={LEG_ICONS[l.kind]} title={l.title} sub={l.detail || LEG_KINDS[l.kind]} value={l.time || undefined} onClick={() => setOpen(l)} />)}
+          </ul>
+        </section>
+      ))}
+      {open && <LegSheet trip={trip} leg={open === 'neu' ? undefined : open} onClose={() => setOpen(null)} />}
+    </Panel>
+  );
+}
+
+function PackRow({ item, onToggle, onRemove }: { item: PackItem; onToggle: () => void; onRemove: () => void }) {
+  const menu = usePressMenu();
+  return (
+    <li className={item.done ? 'done' : ''} {...menu.press(() => ({ title: item.title, hint: item.section, entries: [{ label: 'Von der Liste nehmen', icon: <Trash2 size={22} />, danger: true, run: onRemove }] }))}>
+      <CheckCircle on={item.done} onClick={onToggle} label={`${item.title} gepackt`} />
+      <span className="grow">{item.title}</span>
+      {menu.element}
+    </li>
   );
 }
 
@@ -153,13 +165,18 @@ function PackList({ trip }: { trip: Trip }) {
   const { data, update, updateSettings } = useStore();
   const { show } = useToast();
   const undoable = useUndoable();
+  const { user } = useSync();
+  const myName = useMyName();
   const [title, setTitle] = useState('');
   const [section, setSection] = useState('Sonstiges');
   const { done, total } = packProgress(trip.packing);
   const own = data.settings.packTemplates ?? [];
   const setPacking = (packing: PackItem[]) => update('trips', trip.id, { packing });
-  const { user } = useSync();
-  const myName = useMyName();
+  const add = () => {
+    if (!title.trim()) return;
+    setPacking([...trip.packing, { id: newId(), title: title.trim(), section, done: false }]);
+    setTitle('');
+  };
   /** Als geteilte Packliste anlegen (mit allem, was noch nicht gepackt ist) und dorthin wechseln */
   const sharePacking = async () => {
     if (!user) {
@@ -169,183 +186,131 @@ function PackList({ trip }: { trip: Trip }) {
     try {
       const id = await createSharedList(`Packliste ${trip.title}`.slice(0, 80), 'packliste', myName, itemsFromPacking(trip.packing));
       location.hash = `#/geteilt/${id}`;
-      show('Geteilte Packliste angelegt – jetzt Mitreisende einladen');
+      show('Geteilte Packliste angelegt. Lade jetzt deine Mitreisenden ein.');
     } catch (e) {
       show(sharedError(e));
     }
   };
+  const saveTemplate = async () => {
+    const name = await askText({ title: 'Als Vorlage sichern', label: 'Name der Vorlage', value: trip.title });
+    if (!name) return;
+    const items = trip.packing.map((p) => ({ title: p.title, section: p.section }));
+    updateSettings({ packTemplates: [...own.filter((x) => x.name !== name), { name, items }] });
+    show(`Vorlage „${name}“ gesichert`);
+  };
+  const removeTemplate = (name: string) => undoable(`Vorlage „${name}“ gelöscht`, (d) => ({ ...d, settings: { ...d.settings, packTemplates: (d.settings.packTemplates ?? []).filter((x) => x.name !== name) } }));
   return (
     <Panel
       title="Packliste"
-      actions={total > 0 && <span className="row"><PackRing done={done} total={total} size={34} /><span className="muted small">{done}/{total}</span></span>}
+      actions={
+        <MoreButton
+          label="Mehr zur Packliste"
+          entries={[
+            { label: 'Mit Mitreisenden teilen', icon: <UsersRound size={22} />, run: () => void sharePacking() },
+            ...(total > 0 ? [{ label: 'Als Vorlage sichern', icon: <Save size={22} />, run: () => void saveTemplate() }] : []),
+            ...(done > 0 ? [{ label: 'Alle Haken entfernen', icon: <RotateCcw size={22} />, run: () => setPacking(trip.packing.map((p) => ({ ...p, done: false }))) }] : []),
+            ...own.map((o, i) => ({ label: `Vorlage „${o.name}“ löschen`, icon: <Trash2 size={22} />, danger: true, section: i === 0, run: () => removeTemplate(o.name) })),
+          ]}
+        />
+      }
     >
-      <div className="row wrap pack-templates">
-        <span className="muted small">Vorlage:</span>
+      <ul className="meters">{total > 0 && <Meter name="Gepackt" text={`${done} von ${total}`} share={done / total} />}</ul>
+      <div className="chips scroll-x" role="group" aria-label="Vorlage übernehmen">
         {[...PACK_TEMPLATES, ...own].map((tpl) => (
-          <button key={tpl.name} type="button" className="small-pill" onClick={() => { setPacking(applyTemplate(trip.packing, tpl, newId)); show(`Vorlage „${tpl.name}“ übernommen`); }}>{tpl.name}</button>
+          <button key={tpl.name} type="button" onClick={() => { tap(); setPacking(applyTemplate(trip.packing, tpl, newId)); show(`Vorlage „${tpl.name}“ übernommen`); }}><Plus size={16} aria-hidden />{tpl.name}</button>
         ))}
       </div>
-      <form
-        className="inline-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!title.trim()) return;
-          setPacking([...trip.packing, { id: newId(), title: title.trim(), section, done: false }]);
-          setTitle('');
-        }}
-      >
-        <input className="grow" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Gegenstand, z. B. Powerbank" aria-label="Gegenstand" />
-        <select value={section} onChange={(e) => setSection(e.target.value)} aria-label="Abschnitt">
-          {SECTIONS.map((s) => <option key={s}>{s}</option>)}
-        </select>
-        <button type="submit" disabled={!title.trim()}>+ Gegenstand</button>
-      </form>
-      {total === 0 ? <Empty>Noch leer – übernimm eine Vorlage oder trag selbst ein.</Empty> : packSections(trip.packing).map(({ section: name, items }) => (
-        <section key={name} className="pack-section">
+      {packSections(trip.packing).map(({ section: name, items }) => (
+        <section key={name} className="part">
           <h3>{name}</h3>
-          <ul className="list dense">
+          <ul className="list" style={{ ['--inset' as string]: '42px' }}>
             {items.map((p) => (
-              <li key={p.id} className={p.done ? 'done' : ''}>
-                <button type="button" className="pack-check" role="checkbox" aria-checked={p.done} aria-label={`${p.title} gepackt`} onClick={() => setPacking(trip.packing.map((x) => (x.id === p.id ? { ...x, done: !x.done } : x)))} />
-                <span className="grow">{p.title}</span>
-                <button type="button" className="icon" aria-label={`${p.title} entfernen`} onClick={() => setPacking(trip.packing.filter((x) => x.id !== p.id))}>×</button>
-              </li>
+              <PackRow
+                key={p.id} item={p}
+                onToggle={() => setPacking(trip.packing.map((x) => (x.id === p.id ? { ...x, done: !x.done } : x)))}
+                onRemove={() => undoable(`„${p.title}“ entfernt`, (d) => ({ ...d, trips: d.trips.map((x) => (x.id === trip.id ? { ...x, packing: x.packing.filter((y) => y.id !== p.id) } : x)) }))}
+              />
             ))}
           </ul>
         </section>
       ))}
-      <button type="button" className="small pack-share" onClick={() => void sharePacking()}><UsersRound size={15} /> Mit Mitreisenden teilen</button>
-      {total > 0 && (
-        <div className="row wrap">
-          <button
-            type="button"
-            onClick={async () => {
-              const name = await askText({ title: 'Als Vorlage speichern', label: 'Name der Vorlage', value: trip.title });
-              if (!name) return;
-              const items = trip.packing.map((p) => ({ title: p.title, section: p.section }));
-              updateSettings({ packTemplates: [...own.filter((x) => x.name !== name), { name, items }] });
-              show(`Als Vorlage „${name}“ gespeichert`);
-            }}
-          >
-            Als Vorlage speichern
-          </button>
-          {done > 0 && <button type="button" onClick={() => setPacking(trip.packing.map((p) => ({ ...p, done: false })))}>Alle Haken entfernen</button>}
-          {own.length > 0 && (
-            <select value="" onChange={(e) => { const name = e.target.value; if (name) undoable(`Vorlage „${name}“ gelöscht`, (d) => ({ ...d, settings: { ...d.settings, packTemplates: (d.settings.packTemplates ?? []).filter((x) => x.name !== name) } })); }} aria-label="Eigene Vorlage löschen">
-              <option value="">Eigene Vorlage löschen …</option>
-              {own.map((o) => <option key={o.name} value={o.name}>{o.name}</option>)}
-            </select>
-          )}
-        </div>
-      )}
+      <AddRow value={title} onChange={setTitle} onAdd={add} placeholder={total ? 'Noch etwas einpacken' : 'Powerbank'} label="Gegenstand">
+        <select value={section} onChange={(e) => setSection(e.target.value)} aria-label="Abschnitt">{SECTION_ORDER.map((s) => <option key={s}>{s}</option>)}</select>
+      </AddRow>
     </Panel>
   );
 }
 
-function TripSpending({ trip }: { trip: Trip }) {
-  const { data, add } = useStore();
-  const del = useDelete();
+function SpendingSheet({ trip, onClose }: { trip: Trip; onClose: () => void }) {
+  const { add } = useStore();
   const t = today();
   const [desc, setDesc] = useState('');
   const [amount, setAmount] = useState('');
-  const txs = data.transactions.filter((x) => x.tripId === trip.id).sort((a, b) => b.date.localeCompare(a.date));
-  const b = tripBudget(trip, data.transactions, t);
-  const date = t < trip.start ? t : t > trip.end ? trip.end : t;
+  const [date, setDate] = useState<DateStr>(t < trip.start ? t : t > trip.end ? trip.end : t);
+  const value = parseAmount(amount);
   return (
-    <Panel title="Ausgaben">
-      {trip.budget > 0 && <Progress value={(b.spent / trip.budget) * 100} color={b.left < 0 ? 'var(--danger)' : '#0A84A8'} />}
-      <form
-        className="inline-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const v = parseAmount(amount);
-          if (!(v > 0)) return;
-          add('transactions', { type: 'Ausgabe', description: desc.trim() || trip.title, amount: v, category: 'Reisen', account: 'Girokonto', date, tripId: trip.id });
-          setDesc('');
-          setAmount('');
-        }}
-      >
-        <input className="grow" value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="z. B. Flug, Hostel, Essen" aria-label="Wofür?" />
-        <input className="narrow" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="€" aria-label="Betrag in Euro" />
-        <button type="submit">Buchen</button>
-      </form>
-      {txs.length === 0 ? <Empty>Noch keine Ausgaben. Sie landen auch in den Finanzen (Kategorie Reisen).</Empty> : (
-        <ul className="list dense">
-          {txs.map((x) => (
-            <li key={x.id}>
-              <span className="grow">{x.description}</span>
-              <span className="muted small">{short(x.date)}</span>
-              <strong>{formatMoney(x.amount)}</strong>
-              <button type="button" className="icon" aria-label={`${x.description} löschen`} onClick={() => del('transactions', x.id, `„${x.description}“`)}>×</button>
-            </li>
-          ))}
+    <Sheet
+      title="Ausgabe" submitLabel="Eintragen" submitDisabled={!(value > 0)} onClose={onClose}
+      onSubmit={() => {
+        add('transactions', { type: 'Ausgabe', description: desc.trim() || trip.title, amount: value, category: 'Reisen', account: 'Girokonto', date, tripId: trip.id });
+        onClose();
+      }}
+    >
+      <AmountField value={amount} onChange={setAmount} label="Betrag in Euro" autoFocus />
+      <label>Wofür<input value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Hostel" /></label>
+      <label>Tag<input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></label>
+      <p className="note">Steht auch in deinen Finanzen, unter Reisen.</p>
+    </Sheet>
+  );
+}
+
+function SpendingRow({ id, title, date, amount }: { id: ID; title: string; date: DateStr; amount: number }) {
+  const del = useDelete();
+  const menu = usePressMenu();
+  return (
+    <li {...menu.press(() => ({ title, hint: `${formatMoney(amount)}, ${dayMonth(date, today())}`, entries: [{ label: 'Löschen', icon: <Trash2 size={22} />, danger: true, run: () => del('transactions', id, `„${title}“`) }] }))}>
+      <span className="grow"><strong>{title}</strong><small>{dayMonth(date, today())}</small></span>
+      <span className="amount">{formatMoney(amount)}</span>
+      {menu.element}
+    </li>
+  );
+}
+
+function TripSpending({ trip }: { trip: Trip }) {
+  const { data } = useStore();
+  const [adding, setAdding] = useState(false);
+  const txs = data.transactions.filter((x) => x.tripId === trip.id).sort((a, b) => b.date.localeCompare(a.date));
+  const b = tripBudget(trip, data.transactions, today());
+  return (
+    <Panel title="Ausgaben" actions={<AddButton label="Ausgabe eintragen" onClick={() => setAdding(true)} />}>
+      {trip.budget > 0 && (
+        <ul className="meters">
+          <Meter name={b.left < 0 ? `${formatMoney(-b.left)} zu viel` : `Noch ${formatMoney(b.left)}`} text={`von ${formatMoney(trip.budget)}`} share={b.spent / trip.budget} />
         </ul>
       )}
+      {trip.budget > 0 && b.perDay > 0 && <p className="note">Das sind {formatMoney(b.perDay)} für jeden Tag.</p>}
+      {txs.length === 0 ? <Empty>Noch nichts ausgegeben.</Empty> : <ul className="list">{txs.map((x) => <SpendingRow key={x.id} id={x.id} title={x.description} date={x.date} amount={x.amount} />)}</ul>}
+      {adding && <SpendingSheet trip={trip} onClose={() => setAdding(false)} />}
     </Panel>
   );
 }
 
 export function TripDetail({ id }: { id: ID }) {
   const { data, update } = useStore();
-  const del = useDelete();
-  const t = today();
   const trip = data.trips.find((x) => x.id === id);
   const [editing, setEditing] = useState(false);
-  if (!trip) return <Empty>Reise nicht gefunden. <a href="#/reisen">Zurück</a></Empty>;
-
-  const b = tripBudget(trip, data.transactions, t);
-  const legs = sortLegs(trip.legs);
-  const nights = tripDays(trip) - 1;
+  if (!trip) return <PageHeader title="Reise" headline={['Diese Reise gibt es nicht mehr.']} />;
   return (
     <>
-      <div className="trip-hero">
-        <Cover src={trip.cover} seed={trip.id} emoji="✈️" className="banner" />
-        <div className="trip-hero-title">
-          <span>{range(trip)}{nights > 0 ? ` · ${nights} ${nights === 1 ? 'Nacht' : 'Nächte'}` : ''}</span>
-          <h1>{trip.title}</h1>
-        </div>
-      </div>
-      <div className="row wrap trip-actions">
-        <a className="button" href="#/reisen">‹ Reisen</a>
-        <span className="grow" />
-        <button onClick={() => setEditing(true)}>Bearbeiten</button>
-        <button className="danger" onClick={() => { del('trips', id, `Reise „${trip.title}“`); location.hash = '#/reisen'; }}>Löschen</button>
-      </div>
-      <div className="trip-stats">
-        <div className="trip-stat"><strong>{phaseLabel(trip, t)}</strong><span className="muted small">{tripPhase(trip, t).phase === 'bald' ? `bis ${formatDate(trip.start)}` : formatDate(trip.end)}</span></div>
-        {trip.budget > 0 ? (
-          <div className="trip-stat"><strong className={b.left < 0 ? 'negative' : ''}>{formatMoney(b.left)}</strong><span className="muted small">von {formatMoney(trip.budget)} übrig{b.perDay > 0 ? ` · ${formatMoney(b.perDay)} pro Tag` : ''}</span></div>
-        ) : (
-          <div className="trip-stat"><strong>{formatMoney(b.spent)}</strong><span className="muted small">ausgegeben</span></div>
-        )}
-        <div className="trip-stat"><strong>{packProgress(trip.packing).done}/{packProgress(trip.packing).total}</strong><span className="muted small">gepackt</span></div>
-      </div>
+      <PageHeader title={trip.title} headline={tripLine(trip, today())} actions={<button type="button" className="round" aria-label="Reise bearbeiten" onClick={() => setEditing(true)}><Pencil size={20} /></button>} />
+      {trip.cover && <Cover src={trip.cover} emoji="✈️" className="banner" />}
+      <p className="lead">{tripRange(trip)}</p>
       <div className="grid-2">
         <div className="stack">
-          <Panel title="Ablauf">
-            {legs.length === 0 ? <Empty>Trag Flug, Zug oder Unterkunft ein – mit Uhrzeit, Gleis oder Buchungsnummer.</Empty> : (
-              <ol className="trip-timeline">
-                {legs.map((l) => (
-                  <li key={l.id} style={{ ['--c' as string]: LEG_KINDS[l.kind].color }}>
-                    <span className="trip-dot" aria-hidden />
-                    <div className="grow">
-                      <div className="task-title">{l.title}</div>
-                      <div className="meta">
-                        <span>{LEG_KINDS[l.kind].label}</span>
-                        <span>{formatDate(l.date)}{l.time ? ` · ${l.time}` : ''}</span>
-                        {l.detail && <span>{l.detail}</span>}
-                      </div>
-                    </div>
-                    <button type="button" className="icon" aria-label={`${l.title} löschen`} onClick={() => update('trips', id, { legs: trip.legs.filter((x) => x.id !== l.id) })}>×</button>
-                  </li>
-                ))}
-              </ol>
-            )}
-            <LegForm trip={trip} />
-          </Panel>
+          <Itinerary trip={trip} />
           <TripSpending trip={trip} />
           <Panel title="Notiz">
-            <textarea rows={3} value={trip.note} onChange={(e) => update('trips', id, { note: e.target.value })} placeholder="Ideen, Adressen, Restaurants …" aria-label="Notiz zur Reise" />
+            <GrowArea className="plain-area" value={trip.note} onChange={(e) => update('trips', id, { note: e.target.value })} placeholder="Ideen, Adressen, Restaurants" aria-label="Notiz zur Reise" />
           </Panel>
         </div>
         <PackList trip={trip} />
@@ -355,19 +320,16 @@ export function TripDetail({ id }: { id: ID }) {
   );
 }
 
-/** Dashboard-Widget: Countdown bis zur nächsten Reise */
+/** Übersicht: wie lange es bis zur nächsten Reise dauert */
 export function TripWidget() {
   const { data } = useStore();
   const t = today();
   const trip = nextTrip(data.trips, t);
-  if (!trip) return <Empty>Keine Reise geplant. <a href="#/reisen">Reise anlegen</a></Empty>;
+  if (!trip) return <Empty>Keine Reise geplant.</Empty>;
   const { done, total } = packProgress(trip.packing);
   return (
-    <a className="trip-widget" href={`#/reisen/${trip.id}`}>
-      <span className="muted small">{range(trip)}</span>
-      <strong className="trip-widget-title">{trip.title}</strong>
-      <span className="trip-widget-count">{phaseLabel(trip, t)}</span>
-      {total > 0 && <span className="row small"><PackRing done={done} total={total} size={26} /> {done} von {total} gepackt</span>}
-    </a>
+    <ul className="list">
+      <Row title={trip.title} sub={`${tripRange(trip)}${total > 0 ? `, ${done} von ${total} gepackt` : ''}`} value={phaseLabel(trip, t)} href={`#/reisen/${trip.id}`} />
+    </ul>
   );
 }

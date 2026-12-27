@@ -1,4 +1,4 @@
-import type { Admission, ExerciseSheet } from '../types';
+import type { Admission, Course, ExerciseSheet } from '../types';
 
 /** Typische Regel: 12 Blätter à 20 Punkte, Zulassung ab der Hälfte */
 export const defaultAdmission = (): Admission => ({ sheets: 12, maxPerSheet: 20, required: 50, unit: 'prozent' });
@@ -57,7 +57,7 @@ export const nextSheetNumber = (sheets: ExerciseSheet[]) => sheets.reduce((m, s)
 const pts = (n: number) => n.toLocaleString('de-DE', { maximumFractionDigits: 1 });
 const pct = (share: number) => `${Math.round(share * 100)} %`;
 
-/** Ein Satz zum Stand, z. B. „Noch 18 Punkte in 4 Blättern – bisher 68 % pro Blatt, nötig sind 45 %.“ */
+/** Ein Satz zum Stand, z. B. „Noch 18 Punkte in 4 Blättern. Bisher 68 % pro Blatt, nötig sind ab jetzt 45 %.“ */
 export function describeAdmission(s: AdmissionState): string {
   const rest = Math.max(0, s.required - s.earned);
   const sheetsWord = s.open === 1 ? 'Blatt' : 'Blättern';
@@ -73,4 +73,12 @@ export function describeAdmission(s: AdmissionState): string {
     case 'knapp':
       return `Knapp: Ab jetzt brauchst du ${pct(s.needShare ?? 0)} pro Blatt, bisher waren es ${pct(s.share ?? 0)}.`;
   }
+}
+
+/** Kurzer Stand für andere Seiten, z. B. bei den Prüfungen */
+export function admissionShort(course: Course | undefined, sheets: ExerciseSheet[]): string | null {
+  if (!course?.admission) return null;
+  const s = admissionState(course.admission, sheets.filter((x) => x.courseId === course.id));
+  if (s.status === 'geschafft') return 'Zulassung geschafft';
+  return `Zulassung ${s.status === 'unmöglich' ? 'nicht mehr möglich' : s.status}, ${pts(s.earned)} von ${pts(s.required)} Punkten`;
 }

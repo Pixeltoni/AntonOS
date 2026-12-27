@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { doneSets, extendRest, minutesSince, nextOpenSet, parseDraft, restActivityState, restLeft, restProgress, setLabel, startRest } from './rest';
 
 describe('Satzpause', () => {
-  const info = { exercise: 'Bankdrücken', next: 'Bankdrücken · Satz 3 von 4', goal: '62,5 kg × 8' };
+  const info = { exercise: 'Bankdrücken', next: 'Bankdrücken, Satz 3 von 4', goal: '62,5 kg × 8' };
 
   it('läuft herunter und lässt sich verlängern', () => {
     const t = startRest(1000, 90, info);
@@ -21,7 +21,7 @@ describe('Satzpause', () => {
     const s = restActivityState(startRest(0, 90, info), 18_500);
     expect(s.phase).toBe('satzpause');
     expect(s.leftSeconds).toBe(72);
-    expect(s.detail).toBe('Als Nächstes: Bankdrücken · Satz 3 von 4');
+    expect(s.detail).toBe('Als Nächstes: Bankdrücken, Satz 3 von 4');
     expect(s.goal).toBe('Ziel: 62,5 kg × 8');
   });
 
@@ -54,6 +54,6 @@ describe('Laufendes Training', () => {
   it('schlägt die Dauer vor und beschriftet Sätze', () => {
     expect(minutesSince(0, 40 * 60_000)).toBe(45);
     expect(minutesSince(0, 10_000, 0)).toBe(1);
-    expect(setLabel('Bankdrücken', 2, 4)).toBe('Bankdrücken · Satz 3 von 4');
+    expect(setLabel('Bankdrücken', 2, 4)).toBe('Bankdrücken, Satz 3 von 4');
   });
 });

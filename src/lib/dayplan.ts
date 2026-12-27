@@ -25,7 +25,7 @@ export const toHHMM = (min: number): string => {
 export function minutesLabel(min: number): string {
   const m = Math.max(0, Math.round(min));
   if (m < 60) return `${m} Min.`;
-  return `${Math.floor(m / 60)} Std.${m % 60 ? ` ${m % 60} Min.` : ''}`;
+  return `${Math.floor(m / 60)}${m % 60 ? `:${String(m % 60).padStart(2, '0')}` : ''} Std.`;
 }
 
 /** Auf `step` Minuten runden (nach oben bzw. auf das Nächste) */

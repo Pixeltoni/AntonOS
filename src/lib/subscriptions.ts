@@ -1,5 +1,5 @@
 import type { DateStr, Recurring, Transaction } from '../types';
-import { addDays, addMonths, daysBetween } from './dates';
+import { addDays, addMonths, dayMonth, daysBetween } from './dates';
 import { monthKey } from './life';
 
 /** Abstände für Abos und Verträge */
@@ -14,13 +14,6 @@ const every = (r: Pick<Recurring, 'every'>) => Math.max(1, Math.round(r.every ??
 
 /** Kosten auf einen Monat umgerechnet (jährlich 60 € → 5 € im Monat) */
 export const perMonth = (r: Pick<Recurring, 'amount' | 'every'>) => r.amount / every(r);
-
-/** „am 15. jedes Monats“, „jährlich am 3.“ */
-export function everyLabel(r: Pick<Recurring, 'day' | 'every'>): string {
-  const e = every(r);
-  if (e === 1) return `am ${r.day}. jedes Monats`;
-  return `${INTERVALS.find((i) => i.months === e)?.label ?? `alle ${e} Monate`} am ${r.day}.`;
-}
 
 /** Läuft die Zahlung noch (nicht pausiert und nicht schon beendet)? */
 export const isRunning = (r: Pick<Recurring, 'paused' | 'endsOn'>, on: DateStr) => !r.paused && (!r.endsOn || r.endsOn >= on);
@@ -67,6 +60,24 @@ export function contractStatus(r: Recurring, on: DateStr): ContractStatus {
   if (!deadline) return { ...base, state: 'flexibel' };
   if (daysLeft !== null && daysLeft >= 0 && daysLeft <= WARN_DAYS) return { ...base, state: 'frist' };
   return { ...base, state: 'laufzeit' };
+}
+
+/** Wie es um den Vertrag steht, leise unter dem Namen; leer, wenn jederzeit Schluss sein kann */
+export function contractText(s: ContractStatus, on: DateStr): string {
+  switch (s.state) {
+    case 'gekuendigt':
+      return `gekündigt zum ${dayMonth(s.deadline!, on)}`;
+    case 'beendet':
+      return `beendet am ${dayMonth(s.deadline!, on)}`;
+    case 'pausiert':
+      return 'pausiert';
+    case 'frist':
+      return s.daysLeft === 0 ? 'nur noch heute kündbar' : `kündbar bis ${dayMonth(s.deadline!, on)}`;
+    case 'laufzeit':
+      return `läuft bis ${dayMonth(s.termEnd!, on)}`;
+    case 'flexibel':
+      return '';
+  }
 }
 
 export interface SubscriptionTotals {

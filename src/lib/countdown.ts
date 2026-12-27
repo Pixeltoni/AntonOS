@@ -1,4 +1,4 @@
-/** Countdowns für den Karten-Look: Wecker, nächster Termin, Satzpause. */
+/** Countdowns: Wecker, nächster Termin, Satzpause. */
 
 /** Restzeit als Uhr: „8:05:09“ ab einer Stunde, sonst „4:09“. Nie negativ. */
 export function clockCountdown(ms: number): string {

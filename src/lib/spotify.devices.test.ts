@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deviceIcon, findPhone, pickDevice, spotifyAppUri, type Device } from './spotify';
+import { deviceKind, findPhone, pickDevice, spotifyAppUri, type Device } from './spotify';
 
 const dev = (over: Partial<Device>): Device => ({ id: 'x', name: 'Gerät', type: 'Computer', is_active: false, is_restricted: false, ...over });
 
@@ -25,8 +25,8 @@ describe('Gerätewahl', () => {
   });
 
   it('liefert Symbole und App-Adressen', () => {
-    expect(deviceIcon('Smartphone')).toBe('📱');
-    expect(deviceIcon('Unbekannt')).toBe('🎧');
+    expect(deviceKind('Smartphone')).toBe('handy');
+    expect(deviceKind('Unbekannt')).toBe('andere');
     expect(spotifyAppUri('spotify:playlist:37i9dQZF1DXcBWIGoYBM5M')).toBe('spotify:playlist:37i9dQZF1DXcBWIGoYBM5M');
     expect(spotifyAppUri('javascript:alert(1)')).toBe('spotify:');
     expect(spotifyAppUri(null)).toBe('spotify:');

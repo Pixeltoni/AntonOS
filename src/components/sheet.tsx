@@ -1,9 +1,34 @@
-import { useEffect, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { Plus, X } from 'lucide-react';
+import { useLeave } from './leave';
+
+const TOP = '.modal-backdrop:not(.leaving)';
+
+/** Alles, was als Fenster über der Seite liegt: daneben tippen, Escape und Herunterwischen (useSheetSwipe) schließen. */
+export function Backdrop({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const ref = useLeave<HTMLDivElement>(320);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      // Liegen mehrere Fenster übereinander, schließt sich nur das oberste
+      const all = document.querySelectorAll(TOP);
+      if (all[all.length - 1] === ref.current) close.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [ref]);
+  return createPortal(
+    <div ref={ref} className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>{children}</div>,
+    document.body,
+  );
+}
 
 /**
- * Eingabe-Fenster wie in iOS: „Abbrechen“ links, Titel in der Mitte, „Hinzufügen“ rechts.
- * Am Handy kommt es von unten, am PC erscheint es in der Mitte.
+ * Das Blatt für alles, was man anlegt oder ändert: Titel, Inhalt und unten ein schwarzer Knopf.
+ * Am Handy kommt es von unten, am PC erscheint es in der Mitte. `foot` ersetzt den Knopf durch eigene.
  */
 export function Sheet({
   title,
@@ -11,54 +36,51 @@ export function Sheet({
   onSubmit,
   submitLabel = 'Hinzufügen',
   submitDisabled,
+  foot,
+  head,
+  className = '',
   children,
 }: {
   title: string;
+  /** Steht statt des Titels oben, z. B. der Name zum Bearbeiten */
+  head?: ReactNode;
   onClose: () => void;
   onSubmit?: () => void;
   submitLabel?: string;
   submitDisabled?: boolean;
+  foot?: ReactNode;
+  className?: string;
   children: ReactNode;
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    onSubmit?.();
+    // Blatt über einem Blatt: Das Ereignis liefe durch das Portal auch ins untere und würde dort sichern
+    e.stopPropagation();
+    if (!submitDisabled) onSubmit?.();
   };
-
-  return createPortal(
-    <div className="modal-backdrop sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <form className="modal sheet" role="dialog" aria-modal="true" aria-label={title} onSubmit={submit}>
+  return (
+    <Backdrop onClose={onClose}>
+      <form className={`modal sheet ${className}`} role="dialog" aria-modal="true" aria-label={title} onSubmit={submit}>
         <div className="sheet-head">
-          <button type="button" className="sheet-cancel" onClick={onClose}>Abbrechen</button>
-          <strong>{title}</strong>
-          {onSubmit ? <button type="submit" className="sheet-done" disabled={submitDisabled}>{submitLabel}</button> : <button type="button" className="sheet-done" onClick={onClose}>Fertig</button>}
+          {head ?? <h2>{title}</h2>}
+          <button type="button" className="sheet-close" onClick={onClose} aria-label="Schließen"><X size={20} aria-hidden="true" /></button>
         </div>
         <div className="sheet-body">{children}</div>
+        {(foot || onSubmit) && (
+          <div className="sheet-foot">
+            {foot ?? <button type="submit" className="primary" disabled={submitDisabled}>{submitLabel}</button>}
+          </div>
+        )}
       </form>
-    </div>,
-    document.body,
+    </Backdrop>
   );
 }
 
-/** Runder „+“-Knopf oben rechts wie in iOS-Apps */
+/** Plus in der Kopfzeile: der eine Weg, auf einer Seite etwas anzulegen */
 export function AddButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button type="button" className="add-btn" onClick={onClick} aria-label={label} title={label}>
-      <span aria-hidden>+</span>
+    <button type="button" className="round" onClick={onClick} aria-label={label} title={label}>
+      <Plus size={22} aria-hidden="true" />
     </button>
   );
-}
-
-/** Farbe aus einem Text (für Symbole ohne eigene Farbe) */
-const PALETTE = ['#007AFF', '#34C759', '#FF9500', '#AF52DE', '#FF2D55', '#5856D6', '#30B0C7', '#FF3B30', '#A2845E', '#32ADE6'];
-export function colorFor(text: string): string {
-  let h = 0;
-  for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return PALETTE[h % PALETTE.length];
 }

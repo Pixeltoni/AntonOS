@@ -1,53 +1,46 @@
-import { PageHeader, Panel, Progress } from '../components/ui';
+import { Meter, PageHeader } from '../components/ui';
 import { usePet, useSecond } from '../components/pet';
-import { countdown, petAge, petDeathAt, petFrame, petFullness, petMood, PET_MOODS } from '../lib/pet';
+import { petAge, petFrame, petFullness, petLine, petMood, PET_MOODS } from '../lib/pet';
 
-/** Knubbel, das Tamagotchi – derselbe wie im Haustier-Widget */
+const HELP: [string, string][] = [
+  ['Bis 3 Stunden', 'gut gelaunt'],
+  ['Bis 8 Stunden', 'ganz normal'],
+  ['Bis 16 Stunden', 'hungrig, danach traurig'],
+  ['Nach 24 Stunden', 'krank, Füttern hilft'],
+  ['Nach 48 Stunden', 'tot, dann schlüpft ein neues Ei'],
+  ['Von 23 bis 6 Uhr', 'schläft Knubbel'],
+];
+
+/** Knubbel, das Tamagotchi, derselbe wie im Haustier-Widget */
 export function Pet() {
   const { pet, feed, hatch } = usePet();
   const now = useSecond();
   if (!pet) return <PageHeader title="Knubbel" />;
 
   const mood = petMood(pet, now);
-  const info = PET_MOODS[mood];
   const t = now.getTime();
   const dead = mood === 'tot';
-
   return (
     <>
-      <PageHeader title="Knubbel" subtitle="Dein Tamagotchi – auch als Widget auf dem Sperrbildschirm" />
-      <Panel>
-        <div className="pet-stage" style={{ color: info.color }} role="img" aria-label={info.text}>
-          <span style={{ fontFamily: info.font }} aria-hidden="true">{petFrame(now)}</span>
-        </div>
-        <p className="pet-mood" style={{ color: info.color }}>{info.text}</p>
-        {mood === 'krank' ? (
-          <p className="pet-countdown">Stirbt in <strong>{countdown(petDeathAt(pet) - t)}</strong></p>
-        ) : !dead ? (
-          <div className="pet-full">
-            <span>Satt</span>
-            <Progress value={petFullness(pet, t) * 100} color={info.color} />
-          </div>
-        ) : null}
-        <div className="pet-facts">
-          <span>{dead ? `Wurde ${petAge(pet, t)} alt` : `Alter: ${petAge(pet, t)}`}</span>
-          <span>{pet.meals === 1 ? '1 Mahlzeit' : `${pet.meals} Mahlzeiten`}</span>
-        </div>
-        {dead ? (
-          <button type="button" className="primary wide" onClick={hatch}>Neues Ei schlüpfen lassen</button>
-        ) : (
-          <button type="button" className="primary wide" onClick={feed}>Füttern</button>
-        )}
-      </Panel>
-      <Panel title="So geht's">
-        <ul className="pet-help">
-          <li>Nach dem Füttern mampft Knubbel und tanzt kurz.</li>
-          <li>Bis 3 Stunden ist er froh, bis 8 normal, bis 16 hungrig, danach traurig.</li>
-          <li>Nach 24 Stunden ohne Essen wird er krank – Füttern macht ihn gesund.</li>
-          <li>Nach 48 Stunden stirbt er, dann schlüpft ein neues Ei.</li>
-          <li>Von 23 bis 6 Uhr schläft er.</li>
-        </ul>
-      </Panel>
+      <PageHeader title="Knubbel" headline={petLine(pet, now)} />
+      <div className={`pet ${mood}`} role="img" aria-label={PET_MOODS[mood].text}>
+        <span style={{ fontFamily: PET_MOODS[mood].font }} aria-hidden="true">{petFrame(now)}</span>
+      </div>
+      {dead
+        ? <button type="button" className="primary wide" onClick={hatch}>Neues Ei schlüpfen lassen</button>
+        : <button type="button" className="primary wide" onClick={feed}>Füttern</button>}
+      <ul className="meters">
+        {!dead && <Meter name="Satt" text={`${Math.round(petFullness(pet, t) * 100)} %`} share={petFullness(pet, t)} />}
+      </ul>
+      <div className="stats four">
+        <div className="stat"><span className="stat-label">{dead ? 'Wurde' : 'Alter'}</span><span className="stat-value">{petAge(pet, t)}</span></div>
+        <div className="stat"><span className="stat-label">Mahlzeiten</span><span className="stat-value">{pet.meals}</span></div>
+      </div>
+      <details className="panel">
+        <summary>So geht es Knubbel</summary>
+        <ul className="list">{HELP.map(([when, what]) => <li key={when}><span className="grow">{when}</span><span className="value">{what}</span></li>)}</ul>
+        <p className="note">Gezählt wird ab der letzten Mahlzeit. Als Widget lebt Knubbel auch auf dem Sperrbildschirm.</p>
+      </details>
     </>
   );
 }

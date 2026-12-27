@@ -1,38 +1,55 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Bell } from 'lucide-react';
 import { useStore } from '../store';
-import { addDays, today } from '../lib/dates';
+import { addDays, today, hhmm } from '../lib/dates';
 import { listTasks } from '../lib/tasks';
-import { onDay, sortEntries, timeRange } from '../lib/calendar';
+import { onDay, sortEntries } from '../lib/calendar';
 import { isHabitDone } from '../lib/life';
-import { hhmm, skipNext } from '../lib/alarm';
+import { skipNext } from '../lib/alarm';
 import { dayCloseDue, dayTitle, defaultDayClose, openForToday, tomorrowAlarm, toTomorrow } from '../lib/dayclose';
+import { amount, inline, listing, word } from '../lib/headline';
+import { goBack } from '../lib/navigation';
 import { notify } from '../lib/notify';
-import { success } from '../lib/haptics';
+import { success, tap } from '../lib/haptics';
 import { isNativeApp } from '../lib/native';
 import { useCalendarEntries } from '../components/calendar';
+import { Full } from '../components/full';
+import { MoodLine } from '../components/mood';
+import { Sheet } from '../components/sheet';
 import { useToast } from '../components/toast';
-import { MoodCheckIn } from './Review';
-import { PageHeader } from '../components/ui';
+import { CheckCircle, Headline, Row } from '../components/ui';
 import { DayCard } from '../components/journal';
 
-/** Abends ein Blatt: Stimmung, Offenes auf morgen, Gewohnheiten, morgen im Blick, Wecker prüfen. */
+type Step = 'stimmung' | 'offen' | 'satz' | 'fazit';
+
+/** „Tag abschließen“ im Vollbild, ein Gedanke nach dem anderen: Stimmung, Offenes, ein Satz fürs Tagebuch, morgen. */
 export function Evening() {
   const { data, add, update, updateSettings } = useStore();
-  const { show } = useToast();
   const entries = useCalendarEntries();
   const t = today();
   const tomorrow = addDays(t, 1);
   const now = new Date();
   const settings = data.settings.dayClose ?? defaultDayClose();
-  const name = data.settings.name.trim().split(' ')[0];
+  const [reminder, setReminder] = useState(false);
 
-  const doneToday = listTasks(data.tasks).filter((x) => x.status === 'erledigt' && x.completedAt === t).length;
-  const open = openForToday(listTasks(data.tasks), t);
-  const habitsOpen = data.habits.filter((h) => !isHabitDone(data.habitLogs, h, t));
-  const events = sortEntries(entries.filter((e) => onDay(e, tomorrow) && e.kind !== 'task' && !e.done)).slice(0, 6);
-  const wake = tomorrowAlarm(data.alarms, now);
-  const firstTimed = events.find((e) => e.time);
-  const closed = settings.last === t;
+  const mood = data.moods.find((m) => m.date === t);
+  const [picked, setPicked] = useState<number | null>(mood?.mood ?? null);
+  const openTasks = openForToday(listTasks(data.tasks), t);
+  const openHabits = data.habits.filter((h) => !isHabitDone(data.habitLogs, h, t));
+  const open = openTasks.length + openHabits.length;
+
+  // Was am Anfang offen war, bestimmt die Schritte. Sie ändern sich nicht mehr, während man abhakt.
+  const [steps] = useState<Step[]>(() => (open ? ['stimmung', 'offen', 'satz', 'fazit'] : ['stimmung', 'satz', 'fazit']));
+  const [index, setIndex] = useState(0);
+  const step = steps[index];
+  const next = () => {
+    if (step === 'stimmung' && picked !== null) {
+      if (mood) update('moods', mood.id, { mood: picked });
+      else add('moods', { date: t, mood: picked, note: '', sleep: null });
+    }
+    tap();
+    setIndex(index + 1);
+  };
 
   const habitDone = (id: string) => {
     const habit = data.habits.find((h) => h.id === id);
@@ -41,108 +58,95 @@ export function Evening() {
     else add('habitLogs', habit?.target ? { habitId: id, date: t, amount: habit.target } : { habitId: id, date: t });
   };
 
-  const allToTomorrow = () => {
-    open.forEach((x) => update('tasks', x.id, toTomorrow(x, t)));
-    show(`${open.length} ${open.length === 1 ? 'Aufgabe' : 'Aufgaben'} auf morgen geschoben`);
-  };
+  const events = sortEntries(entries.filter((e) => onDay(e, tomorrow) && e.kind !== 'task' && !e.done)).slice(0, 5);
+  const wake = tomorrowAlarm(data.alarms, now);
+  const doneNames = [
+    ...listTasks(data.tasks).filter((x) => x.status === 'erledigt' && x.completedAt === t).map((x) => x.title),
+    ...data.habits.filter((h) => isHabitDone(data.habitLogs, h, t)).map((h) => h.name),
+    ...data.workouts.filter((w) => w.done && w.date === t).map((w) => w.title || w.type),
+  ].map((x) => inline(x, 28));
 
   const finish = () => {
     updateSettings({ dayClose: { ...settings, last: t } });
     success();
-    show('🌙 Tag abgeschlossen – gute Nacht!');
-    location.hash = '#/tagebuch';
+    goBack('#/heute');
   };
 
   return (
-    <div className="evening">
-      <PageHeader title={`Guten Abend${name ? `, ${name}` : ''}`} subtitle={`${dayTitle(t)} · ${doneToday} ${doneToday === 1 ? 'Aufgabe' : 'Aufgaben'} erledigt${open.length ? `, ${open.length} offen` : ''}`} />
-
-      <section className="panel evening-card">
-        <h3>Wie war dein Tag?</h3>
-        <MoodCheckIn compact />
-      </section>
-
-      {/* Die Karte fürs Tagebuch: nur noch einen Satz ergänzen */}
-      <DayCard date={t} editable title="Dein Tag im Tagebuch" />
-
-      {open.length > 0 && (
-        <section className="panel evening-card">
-          <div className="row between">
-            <h3>Noch offen</h3>
-            {open.length > 1 && <button type="button" className="small" onClick={allToTomorrow}>Alle auf morgen</button>}
-          </div>
-          <ul className="evening-list">
-            {open.map((x) => (
-              <li key={x.id}>
-                <button type="button" className="morning-check" aria-label={`${x.title} erledigen`} onClick={() => update('tasks', x.id, { status: 'erledigt' })} />
-                <span className="grow">{x.title}</span>
-                <button type="button" className="link small" onClick={() => update('tasks', x.id, toTomorrow(x, t))}>→ morgen</button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {habitsOpen.length > 0 && (
-        <section className="panel evening-card">
-          <h3>Gewohnheiten von heute</h3>
-          <ul className="evening-list">
-            {habitsOpen.map((h) => (
-              <li key={h.id}>
-                <button type="button" className="morning-check" aria-label={`${h.name} abhaken`} onClick={() => habitDone(h.id)} />
-                <span className="grow">{h.icon} {h.name}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <section className="panel evening-card">
-        <h3>Morgen · {dayTitle(tomorrow)}</h3>
-        {events.length === 0 ? <p className="muted small">Noch nichts geplant.</p> : (
-          <ul className="evening-list">
-            {events.map((e) => (
-              <li key={e.key}>
-                <time className="muted small">{e.time ? timeRange(e) : 'ganztägig'}</time>
-                <span className="morning-dot" style={{ background: e.color ?? 'var(--accent)' }} />
-                <span className="grow">{e.label}{e.location ? <span className="muted"> · {e.location}</span> : null}</span>
-              </li>
-            ))}
-          </ul>
+    <Full
+      label="Tag abschließen" className="evening" onClose={() => goBack('#/heute')}
+      corner={step === 'stimmung' && <button type="button" className="round" onClick={() => setReminder(true)} aria-label="Erinnerung am Abend"><Bell size={20} aria-hidden="true" /></button>}
+    >
+      <div className="full-page" key={step}>
+        {step === 'stimmung' && (
+          <>
+            <Headline as="h2" text={['Wie war dein Tag?']} />
+            <MoodLine mood={picked} onPick={setPicked} shape />
+          </>
         )}
-        <div className="evening-alarm">
-          <span aria-hidden>⏰</span>
-          {wake ? (
-            <>
-              <span className="grow">
-                <strong>Wecker {hhmm(wake.at)}</strong>
-                {firstTimed && <span className="muted small"> · {firstTimed.label} um {firstTimed.time}</span>}
-              </span>
-              <button type="button" className="small" onClick={() => update('alarms', wake.alarm.id, skipNext(wake.alarm, now))}>Morgen auslassen</button>
-            </>
-          ) : (
-            <>
-              <span className="grow muted">Für morgen ist kein Wecker gestellt{firstTimed ? ` – ${firstTimed.label} beginnt um ${firstTimed.time}` : ''}.</span>
-              <a className="small" href="#/wecker">Wecker stellen</a>
-            </>
-          )}
+        {step === 'offen' && (
+          <>
+            <Headline as="h2" text={open ? [`${amount(open, 'Sache', 'Sachen')} noch offen.`, 'Schnell abhaken oder auf morgen schieben.'] : ['Nichts mehr offen.']} />
+            <ul className="list full-scroll" style={{ ['--inset' as string]: '42px' }}>
+              {openTasks.map((x) => (
+                <li key={x.id}>
+                  <CheckCircle on={false} label={`${x.title} erledigen`} onClick={() => { success(); update('tasks', x.id, { status: 'erledigt' }); }} />
+                  <span className="grow task-title">{x.title}</span>
+                  <button type="button" className="small-pill" onClick={() => update('tasks', x.id, toTomorrow(x, t))}>Morgen</button>
+                </li>
+              ))}
+              {openHabits.map((h) => (
+                <li key={h.id}>
+                  <CheckCircle on={false} label={`${h.name} abhaken`} onClick={() => { success(); habitDone(h.id); }} />
+                  <span className="grow task-title">{h.name}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {step === 'satz' && (
+          <>
+            <Headline as="h2" text={['Was bleibt?', 'Ein Satz fürs Tagebuch, wenn du magst.']} />
+            <div className="full-scroll"><DayCard date={t} editable bare /></div>
+          </>
+        )}
+        {step === 'fazit' && (
+          <>
+            <Headline
+              as="h2" className="slow"
+              text={doneNames.length ? [`${doneNames.length === 1 ? 'Eine Sache' : `${word(doneNames.length)} Dinge`} geschafft.`, `${listing(doneNames, 6)}.`] : ['Das war dein Tag.', 'Morgen ist ein neuer.']}
+            />
+            <div className="full-scroll">
+              <h3>{dayTitle(tomorrow).split(',')[0]}</h3>
+              <ul className="list day-list">
+                {events.map((e) => (
+                  <li key={e.key}><div className="grow"><time>{e.time || 'Tag'}</time><span className="grow"><strong>{inline(e.label)}</strong>{e.location && <small>{e.location}</small>}</span></div></li>
+                ))}
+                {!events.length && <li><p className="muted">Noch ist nichts geplant.</p></li>}
+              </ul>
+              <div className="field">
+                {wake ? <div><strong>Wecker um {hhmm(wake.at)}</strong><span>{wake.alarm.label || 'nur morgen auslassen, wenn du ausschläfst'}</span></div> : <div><strong>Kein Wecker</strong><span>für morgen ist keiner gestellt</span></div>}
+                {wake ? <button type="button" onClick={() => update('alarms', wake.alarm.id, skipNext(wake.alarm, now))}>Auslassen</button> : <a className="button" href="#/wecker">Stellen</a>}
+              </div>
+            </div>
+          </>
+        )}
+        <div className="full-foot">
+          {step === 'offen' && openTasks.length > 1 && <button type="button" onClick={() => openTasks.forEach((x) => update('tasks', x.id, toTomorrow(x, t)))}>Alle Aufgaben auf morgen</button>}
+          {step === 'fazit' ? <button type="button" className="primary" onClick={finish}>Gute Nacht</button> : <button type="button" className="primary" onClick={next}>Weiter</button>}
         </div>
-      </section>
-
-      <button type="button" className="primary evening-done" onClick={finish} disabled={closed}>{closed ? 'Heute schon abgeschlossen ✓' : 'Tag abschließen'}</button>
-
-      <details className="panel evening-settings">
-        <summary>Erinnerung</summary>
-        <div className="row wrap">
-          <label className="row">
-            <input type="checkbox" checked={settings.enabled} onChange={(e) => updateSettings({ dayClose: { ...settings, enabled: e.target.checked } })} />
-            Jeden Abend erinnern um
-          </label>
-          <input type="time" value={settings.time} onChange={(e) => e.target.value && updateSettings({ dayClose: { ...settings, time: e.target.value } })} aria-label="Uhrzeit der Erinnerung" />
-        </div>
-        {closed && <button type="button" className="link small" onClick={() => updateSettings({ dayClose: { ...settings, last: undefined } })}>Abschluss von heute zurücknehmen</button>}
-      </details>
-    </div>
+      </div>
+      {reminder && (
+        <Sheet title="Erinnerung" onClose={() => setReminder(false)}>
+          <div className="field">
+            <div><strong>Jeden Abend erinnern</strong><span>damit der Tag einen Schluss bekommt</span></div>
+            <input type="checkbox" className="switch" checked={settings.enabled} onChange={(e) => updateSettings({ dayClose: { ...settings, enabled: e.target.checked } })} aria-label="Jeden Abend erinnern" />
+          </div>
+          {settings.enabled && <label>Uhrzeit<input type="time" value={settings.time} onChange={(e) => e.target.value && updateSettings({ dayClose: { ...settings, time: e.target.value } })} /></label>}
+          {settings.last === t && <ul className="list"><Row title="Abschluss von heute zurücknehmen" onClick={() => { updateSettings({ dayClose: { ...settings, last: undefined } }); setReminder(false); }} /></ul>}
+        </Sheet>
+      )}
+    </Full>
   );
 }
 
@@ -166,9 +170,9 @@ export function useDayCloseReminder() {
       }
       if (location.hash.startsWith('#/abend')) return;
       const go = { label: 'Abschließen', run: () => (location.hash = '#/abend') };
-      if (isNativeApp()) return show('🌙 Zeit, den Tag abzuschließen', go, 10000);
-      notify('🌙 Tag abschließen', 'Wie war dein Tag? Offenes auf morgen schieben und den Wecker prüfen.', `abend-${day}`).then((ok) => {
-        if (!ok) show('🌙 Zeit, den Tag abzuschließen', go, 10000);
+      if (isNativeApp()) return show('Zeit, den Tag abzuschließen', go, 10000);
+      notify('Tag abschließen', 'Wie war dein Tag? Offenes auf morgen schieben und den Wecker prüfen.', `abend-${day}`).then((ok) => {
+        if (!ok) show('Zeit, den Tag abzuschließen', go, 10000);
       });
     };
     check();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Task } from '../types';
-import { collectTags, describeTaskRepeat, doneToday, dropPatch, firstRepeatDate, formatMinutes, freeMinutes, groupUpcoming, listTasks, matchesQuery, moveId, nextRepeatDate, parseTags, repeatTasks, sortTasks, spawnRepeat, upcomingDate } from './tasks';
+import { collectTags, describeTaskRepeat, doneToday, dropPatch, firstRepeatDate, formatMinutes, freeMinutes, groupUpcoming, listTasks, matchesQuery, moveId, nextRepeatDate, parseTags, repeatTasks, sortTasks, spawnRepeat, taskHint, taskWhen, upcomingDate } from './tasks';
 
 // 2026-10-28 ist ein Mittwoch
 const T = '2026-10-28';
@@ -96,9 +96,9 @@ describe('Suche, Tags, Aufwand', () => {
     expect(parseTags('@Zuhause, pc  pc')).toEqual(['zuhause', 'pc']);
   });
   it('formatiert Minuten und rechnet freie Zeit', () => {
-    expect(formatMinutes(45)).toBe('45 min');
-    expect(formatMinutes(90)).toBe('1 h 30 min');
-    expect(formatMinutes(120)).toBe('2 h');
+    expect(formatMinutes(45)).toBe('45 Min.');
+    expect(formatMinutes(90)).toBe('1:30 Std.');
+    expect(formatMinutes(120)).toBe('2 Std.');
     // 8–12 Uhr, Termine 9–10 und 9:30–11 → 2 h frei
     expect(freeMinutes([[540, 600], [570, 660]], 480, 720)).toBe(120);
     expect(freeMinutes([], 600, 500)).toBe(0);
@@ -167,5 +167,22 @@ describe('Später, Aufräumen und Tag planen', () => {
     expect(next.postponed).toBeUndefined();
     expect(next.noteLine).toBeUndefined();
     expect(next.noteId).toBe('n');
+  });
+});
+
+describe('Zeile in der Aufgabenliste', () => {
+  it('sagt leise, was dazugehört', () => {
+    expect(taskHint(task({ estimate: 30 }), 'Haushalt')).toBe('Haushalt, 30 Min.');
+    expect(taskHint(task({ priority: 'hoch', subtasks: [{ id: 'a', title: 'a', done: true }, { id: 'b', title: 'b', done: false }] }))).toBe('Wichtig, 1 von 2');
+    expect(taskHint(task({ repeat: { freq: 'woechentlich' }, due: T }), 'iPhone')).toBe('iPhone, jeden Mittwoch');
+    expect(taskHint(task({}))).toBe('');
+  });
+  it('sagt rechts, wann', () => {
+    expect(taskWhen(task({ due: T, dueTime: '14:00' }), T)).toEqual({ text: '14:00', late: false });
+    expect(taskWhen(task({ due: '2026-10-27' }), T)).toEqual({ text: 'gestern', late: true });
+    expect(taskWhen(task({ due: '2026-10-31', dueTime: '10:00' }), T).text).toBe('Sa, 10:00');
+    expect(taskWhen(task({ due: '2026-11-23' }), T).text).toBe('23. Nov');
+    expect(taskWhen(task({ plannedFor: T, evening: true }), T).text).toBe('abends');
+    expect(taskWhen(task({ plannedFor: T }), T).text).toBe('');
   });
 });

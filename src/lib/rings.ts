@@ -2,7 +2,7 @@ import type { DateStr, FocusSession, Habit, HabitLog, RingGoals, RingSlot, RingS
 import { addDays, parseDate } from './dates';
 import { habitAmount, isHabitDone, streak } from './life';
 
-// Karten-Look: drei Grüntöne statt Apple-Rot/-Gelbgrün/-Cyan, Spuren als dunkle Tönung derselben Farbe
+// Ringfarben der iOS-Widgets: drei Grüntöne statt Apple-Rot/-Gelbgrün/-Cyan, Spuren als dunkle Tönung derselben Farbe
 export const RING_COLORS = { learn: '#3FD674', move: '#C4F24A', habits: '#5EE6C8' } as const;
 export const RING_TRACKS = { learn: '#163A22', move: '#2E3A12', habits: '#163A33' } as const;
 /** Farben nach Position (außen, Mitte, innen) wie bei Apple Fitness */

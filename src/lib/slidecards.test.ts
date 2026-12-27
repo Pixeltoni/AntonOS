@@ -74,7 +74,7 @@ describe('Probeklausur', () => {
     const note = summaryNote({ titel: 'VL 7', zusammenfassung: ['Stetig heißt …'], karten: [] }, exam, 'Folien');
     expect(note.title).toBe('VL 7');
     expect(note.content).toContain('## Zusammenfassung\n- Stetig heißt …');
-    expect(note.content).toContain('## Probeklausur · 60 Min. · 20 Punkte\n1. A (10 P.)');
+    expect(note.content).toContain('## Probeklausur, 60 Min., 20 Punkte\n1. A (10 P.)');
     expect(note.content).toContain('## Musterlösungen\n1. a');
     expect(summaryNote(null, null, 'Folien').title).toBe('Folien');
   });

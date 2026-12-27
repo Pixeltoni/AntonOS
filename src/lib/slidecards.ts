@@ -110,7 +110,7 @@ export function summaryNote(cards: CardsPart | null, exam: ExamPart | null, fall
   const parts: string[] = [];
   if (cards?.zusammenfassung.length) parts.push(`## Zusammenfassung\n${cards.zusammenfassung.map((s) => `- ${s}`).join('\n')}`);
   if (exam?.aufgaben.length) {
-    parts.push(`## Probeklausur · ${exam.minuten} Min. · ${examPoints(exam)} Punkte\n${exam.aufgaben.map((a, i) => `${i + 1}. ${a.aufgabe} (${a.punkte} P.)`).join('\n')}`);
+    parts.push(`## Probeklausur, ${exam.minuten} Min., ${examPoints(exam)} Punkte\n${exam.aufgaben.map((a, i) => `${i + 1}. ${a.aufgabe} (${a.punkte} P.)`).join('\n')}`);
     parts.push(`## Musterlösungen\n${exam.aufgaben.map((a, i) => `${i + 1}. ${a.loesung}`).join('\n')}`);
   }
   return { title, content: parts.join('\n\n') };
@@ -147,7 +147,7 @@ export const formatPoints = (p: number) => (Number.isInteger(p) ? String(p) : p.
 const ERRORS: Record<string, string> = {
   schluessel_fehlt: 'Die KI ist noch nicht eingerichtet: In Supabase fehlt der Schlüssel ANTHROPIC_API_KEY.',
   schluessel_falsch: 'Der KI-Schlüssel in Supabase stimmt nicht.',
-  nicht_angemeldet: 'Melde dich zuerst unter Einstellungen → Synchronisierung an.',
+  nicht_angemeldet: 'Melde dich zuerst in den Einstellungen unter „Synchronisierung“ an.',
   kontingent_aufgebraucht: 'Für heute sind alle KI-Durchgänge aufgebraucht. Morgen geht es weiter.',
   kontingent_unbekannt: 'Das Tageskontingent ließ sich nicht prüfen. Versuch es gleich noch mal.',
   kein_material: 'Im Material war nichts Lesbares.',

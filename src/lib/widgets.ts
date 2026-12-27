@@ -7,7 +7,7 @@
  * Öffnen mit `resolveWidgetActions` übernimmt.
  */
 import type { Alarm, Card, Course, Data, DateStr, ID, Task } from '../types';
-import { addDays, daysBetween, parseDate, toDateStr } from './dates';
+import { addDays, daysBetween, parseDate, toDateStr, hhmm } from './dates';
 import { listTasks } from './tasks';
 import { CHALLENGES, hasTask, nextRings, repeatLabel, alarmTitle } from './alarm';
 import { onDay, sortEntries, startAt, type CalendarEntry } from './calendar';
@@ -275,12 +275,12 @@ export function widgetTraining(data: Pick<Data, 'workouts' | 'trainingPlan'>, da
   const planned = todays.find((w) => !w.done) ?? todays[0];
   if (planned) {
     const plan = data.trainingPlan.find((d) => d.id === planned.planDayId);
-    const detail = plan ? plan.exercises.slice(0, 3).map((x) => x.name).join(' · ') : planned.type;
+    const detail = plan ? plan.exercises.slice(0, 3).map((x) => x.name).join(', ') : planned.type;
     return { title: planned.title || planned.type, detail, fromPlan: false, doneToday: planned.done, weekDone, weekGoal };
   }
   const next = nextTrainingDay(data.trainingPlan, data.workouts);
   if (!next) return weekGoal > 0 ? { title: 'Kein Training heute', detail: '', fromPlan: false, doneToday: false, weekDone, weekGoal } : null;
-  return { title: next.name, detail: next.exercises.slice(0, 3).map((x) => x.name).join(' · '), fromPlan: true, doneToday: false, weekDone, weekGoal };
+  return { title: next.name, detail: next.exercises.slice(0, 3).map((x) => x.name).join(', '), fromPlan: true, doneToday: false, weekDone, weekGoal };
 }
 
 const clip = (text: string, max: number) => {
@@ -314,9 +314,9 @@ export function widgetSnapshot(data: Data, entries: CalendarEntry[], now: Date):
   const ring = ringDay(data, data.settings.rings ?? defaultRingGoals(), day);
   const { tasks, open } = widgetTasks(listTasks(data.tasks), day);
 
-  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const clock = hhmm(now);
   // Heute schon vorbei? Dann zählt die nächste
-  const exam = [...data.exams].filter((e) => e.date > day || (e.date === day && (!e.time || e.time >= hhmm))).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
+  const exam = [...data.exams].filter((e) => e.date > day || (e.date === day && (!e.time || e.time >= clock))).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))[0];
   const trip = [...(data.trips ?? [])].filter((t) => t.start >= day).sort((a, b) => a.start.localeCompare(b.start))[0];
 
   const month = monthKey(day);

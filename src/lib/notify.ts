@@ -63,7 +63,7 @@ export function notifyProblemText(result: NotifyResult): string {
     case 'unsupported':
       return 'Dieser Browser kann keine Mitteilungen anzeigen. Auf dem iPhone geht es nur, wenn Daywerk über „Zum Home-Bildschirm“ installiert ist.';
     case 'not-allowed':
-      return 'Mitteilungen sind nicht erlaubt – bitte in den Einstellungen des Geräts für Daywerk erlauben.';
+      return 'Mitteilungen sind nicht erlaubt. Erlaub sie in den Einstellungen deines Geräts für Daywerk.';
     case 'no-worker':
       return 'Die App-Funktionen sind noch nicht geladen. Lade Daywerk einmal neu (mit Internet) und teste dann noch einmal.';
     case 'error':

@@ -1,32 +1,21 @@
 import { useState } from 'react';
+import { Pencil, Trash2, Undo2 } from 'lucide-react';
 import { useStore } from '../store';
 import type { ID, Loan, LoanDirection, Warranty } from '../types';
-import { formatDate, relativeLabel, today } from '../lib/dates';
+import { dayMonth, relativeLabel, today } from '../lib/dates';
 import { formatMoney, safeImageSrc } from '../lib/life';
-import { leftLabel, loanStatus, loanWho, openLoans, sortWarranties, WARRANTY_OPTIONS, warrantyEnd, warrantyStatus } from '../lib/belongings';
-import { Empty, PageHeader, Panel } from '../components/ui';
+import { amountInput, parseAmount } from '../lib/finance';
+import { belongingsLine, leftLabel, loanStatus, loanWho, openLoans, sortWarranties, WARRANTY_OPTIONS, warrantyEnd, warrantyStatus } from '../lib/belongings';
+import { Choice, Empty, Field, GrowArea, NameField, PageHeader, Panel, Row } from '../components/ui';
 import { AddButton, Sheet } from '../components/sheet';
 import { ImageInput } from '../components/widgets';
 import { useToast } from '../components/toast';
-import { Avatar } from './People';
+import { usePressMenu } from '../components/pressmenu';
 import { useDelete } from '../components/undo';
-
-const parseAmount = (raw: string) => {
-  const v = Number(raw.trim().replace(/\s|€/g, '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.'));
-  return Number.isFinite(v) && v > 0 ? Math.round(v * 100) / 100 : 0;
-};
+import { tap } from '../lib/haptics';
 
 type LoanDraft = Omit<Loan, 'id'>;
 export const blankLoan = (direction: LoanDirection = 'verliehen', personId: ID | null = null): LoanDraft => ({ title: '', direction, personId, who: '', date: today(), due: null, returned: null, note: '' });
-
-function DirectionPicker({ value, onChange }: { value: LoanDirection; onChange: (v: LoanDirection) => void }) {
-  return (
-    <div className="segmented" role="radiogroup" aria-label="Richtung">
-      <button type="button" role="radio" aria-checked={value === 'verliehen'} className={value === 'verliehen' ? 'selected' : ''} onClick={() => onChange('verliehen')}>Verliehen</button>
-      <button type="button" role="radio" aria-checked={value === 'geliehen'} className={value === 'geliehen' ? 'selected' : ''} onClick={() => onChange('geliehen')}>Geliehen</button>
-    </div>
-  );
-}
 
 /** Leihe anlegen oder bearbeiten */
 export function LoanSheet({ initial, id, onClose }: { initial: LoanDraft; id?: ID; onClose: () => void }) {
@@ -38,7 +27,7 @@ export function LoanSheet({ initial, id, onClose }: { initial: LoanDraft; id?: I
   const hasWho = !!d.personId || !!d.who.trim();
   return (
     <Sheet
-      title={id ? 'Bearbeiten' : d.direction === 'verliehen' ? 'Verliehen' : 'Geliehen'}
+      title={id ? 'Bearbeiten' : 'Was fehlt wem?'}
       submitLabel={id ? 'Sichern' : 'Hinzufügen'}
       submitDisabled={!d.title.trim() || !hasWho}
       onClose={onClose}
@@ -49,23 +38,21 @@ export function LoanSheet({ initial, id, onClose }: { initial: LoanDraft; id?: I
         onClose();
       }}
     >
-      <DirectionPicker value={d.direction} onChange={(v) => set('direction', v)} />
-      <div className="form-grid">
-        <label className="full">Was<input value={d.title} onChange={(e) => set('title', e.target.value)} placeholder="z. B. Buch, Bohrmaschine, 20 €" autoFocus={!id} /></label>
-        <label>{d.direction === 'verliehen' ? 'An' : 'Von'}
-          <select value={d.personId ?? ''} onChange={(e) => set('personId', e.target.value || null)}>
-            <option value="">Andere Person …</option>
-            {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-        </label>
-        {!d.personId && <label>Name<input value={d.who} onChange={(e) => set('who', e.target.value)} placeholder="z. B. Jonas" /></label>}
-        <label>Seit<input type="date" value={d.date} onChange={(e) => e.target.value && set('date', e.target.value)} /></label>
-        <label>Zurück bis<input type="date" value={d.due ?? ''} onChange={(e) => set('due', e.target.value || null)} /></label>
-        {id && <label>Zurückbekommen am<input type="date" value={d.returned ?? ''} onChange={(e) => set('returned', e.target.value || null)} /></label>}
-        <label className="full">Notiz<input value={d.note} onChange={(e) => set('note', e.target.value)} placeholder="optional" /></label>
-      </div>
-      <p className="muted small">Mit „Zurück bis“ erinnert dich Daywerk am Tag selbst.</p>
-      {id && <button type="button" className="danger" onClick={() => { del('loans', id, `„${d.title}“`); onClose(); }}>Löschen</button>}
+      <Choice label="Richtung" value={d.direction} onChange={(v) => set('direction', v)} options={[['verliehen', 'Verliehen'], ['geliehen', 'Geliehen']]} />
+      <NameField label="Was" value={d.title} onChange={(v) => set('title', v)} placeholder="Bohrmaschine" autoFocus={!id} />
+      <label>{d.direction === 'verliehen' ? 'An' : 'Von'}
+        <select value={d.personId ?? ''} onChange={(e) => set('personId', e.target.value || null)}>
+          <option value="">Jemand anderes</option>
+          {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </label>
+      {!d.personId && <label>Name<input value={d.who} onChange={(e) => set('who', e.target.value)} placeholder="Jonas" /></label>}
+      <label>Seit<input type="date" value={d.date} onChange={(e) => e.target.value && set('date', e.target.value)} /></label>
+      <label>Zurück bis<input type="date" value={d.due ?? ''} onChange={(e) => set('due', e.target.value || null)} /></label>
+      {id && <label>Zurück am<input type="date" value={d.returned ?? ''} onChange={(e) => set('returned', e.target.value || null)} /></label>}
+      <label>Notiz<GrowArea value={d.note} onChange={(e) => set('note', e.target.value)} placeholder="Mit Koffer und zwei Bohrern" /></label>
+      <p className="note">Steht ein Tag bei „Zurück bis“, erinnert dich Daywerk daran.</p>
+      {id && <button type="button" className="row-button ruled danger" onClick={() => { del('loans', id, `„${d.title}“`); onClose(); }}>Eintrag löschen</button>}
     </Sheet>
   );
 }
@@ -73,33 +60,43 @@ export function LoanSheet({ initial, id, onClose }: { initial: LoanDraft; id?: I
 function LoanRow({ loan, showWho = true, onOpen }: { loan: Loan; showWho?: boolean; onOpen: () => void }) {
   const { data, update } = useStore();
   const { show } = useToast();
+  const del = useDelete();
+  const menu = usePressMenu();
   const t = today();
   const s = loanStatus(loan, t);
-  const person = loan.personId ? data.people.find((p) => p.id === loan.personId) : undefined;
   const who = loanWho(loan, data.people);
   const back = () => {
+    tap();
     update('loans', loan.id, { returned: t });
     show(`${loan.title} ist zurück`, { label: 'Widerrufen', run: () => update('loans', loan.id, { returned: null }) });
   };
+  const late = s.state === 'ueberfaellig' || s.state === 'faellig';
+  const text = [
+    showWho && (loan.direction === 'verliehen' ? `bei ${who}` : `von ${who}`),
+    loan.returned ? `zurück am ${dayMonth(loan.returned, t)}` : s.daysLeft === null ? `seit ${dayMonth(loan.date, t)}` : s.state === 'ueberfaellig' ? `überfällig seit ${dayMonth(loan.due!, t)}` : `zurück ${relativeLabel(loan.due!, t)}`,
+  ].filter(Boolean).join(', ');
   return (
-    <li className={loan.returned ? 'done' : ''}>
-      {showWho && <Avatar person={{ name: who, color: person?.color ?? '' }} size={32} />}
-      <button type="button" className="abo-open grow" onClick={onOpen}>
-        <span className="abo-text">
-          <span className="task-title">{loan.title}</span>
-          <span className="meta">
-            <span>{loan.direction === 'verliehen' ? `bei ${who}` : `von ${who}`}</span>
-            {loan.returned ? <span>zurück am {formatDate(loan.returned)}</span> : <span>seit {formatDate(loan.date)}</span>}
-            {s.daysLeft !== null && <span className={s.state === 'ueberfaellig' || s.state === 'faellig' ? 'abo-warn' : ''}>{s.state === 'ueberfaellig' ? `seit ${formatDate(loan.due!)} überfällig` : `zurück ${relativeLabel(loan.due!, t)}`}</span>}
-          </span>
-        </span>
+    <li
+      className={loan.returned ? 'done' : ''}
+      {...menu.press(() => ({
+        title: loan.title, hint: text, detail: loan.note || undefined,
+        entries: [
+          ...(loan.returned ? [{ label: 'Doch noch offen', icon: <Undo2 size={22} />, run: () => update('loans', loan.id, { returned: null }) }] : [{ label: 'Ist zurück', icon: <Undo2 size={22} />, run: back }]),
+          { label: 'Bearbeiten', icon: <Pencil size={22} />, run: onOpen },
+          { label: 'Löschen', icon: <Trash2 size={22} />, danger: true, section: true, run: () => del('loans', loan.id, `„${loan.title}“`) },
+        ],
+      }))}
+    >
+      <button type="button" className="row-button" onClick={onOpen}>
+        <span className="grow"><strong>{loan.title}{late && <i className="dot" aria-label={s.state === 'ueberfaellig' ? 'überfällig' : 'bald fällig'} />}</strong><small>{text.charAt(0).toUpperCase() + text.slice(1)}</small></span>
       </button>
-      {!loan.returned && <button type="button" className="small-pill" onClick={back}>Zurück</button>}
+      {!loan.returned && <button type="button" className="small-pill" onClick={back} aria-label={`${loan.title} ist zurück`}>Zurück</button>}
+      {menu.element}
     </li>
   );
 }
 
-/** Liste mit offenen Leihen und den letzten zurückgegebenen (eingeklappt) */
+/** Offene Leihen, darunter eingeklappt die letzten zurückgegebenen */
 function LoanList({ loans, showWho, onOpen, emptyText }: { loans: Loan[]; showWho?: boolean; onOpen: (l: Loan) => void; emptyText: string }) {
   const open = openLoans(loans);
   const done = loans.filter((l) => l.returned).sort((a, b) => (b.returned ?? '').localeCompare(a.returned ?? '')).slice(0, 20);
@@ -107,9 +104,9 @@ function LoanList({ loans, showWho, onOpen, emptyText }: { loans: Loan[]; showWh
     <>
       {open.length === 0 ? <Empty>{emptyText}</Empty> : <ul className="list">{open.map((l) => <LoanRow key={l.id} loan={l} showWho={showWho} onOpen={() => onOpen(l)} />)}</ul>}
       {done.length > 0 && (
-        <details className="belong-done">
-          <summary>Zurückgegeben ({done.length})</summary>
-          <ul className="list dense">{done.map((l) => <LoanRow key={l.id} loan={l} showWho={showWho} onOpen={() => onOpen(l)} />)}</ul>
+        <details className="more-below">
+          <summary><span className="grow">Zurückgegeben</span><span className="value">{done.length}</span></summary>
+          <ul className="list">{done.map((l) => <LoanRow key={l.id} loan={l} showWho={showWho} onOpen={() => onOpen(l)} />)}</ul>
         </details>
       )}
     </>
@@ -122,7 +119,7 @@ export function PersonLoans({ personId, name }: { personId: ID; name: string }) 
   const [sheet, setSheet] = useState<{ initial: LoanDraft; id?: ID } | null>(null);
   const loans = data.loans.filter((l) => l.personId === personId);
   return (
-    <Panel title="Verliehen & geliehen" actions={<button type="button" className="small-pill" onClick={() => setSheet({ initial: blankLoan('verliehen', personId) })}>+ Eintragen</button>}>
+    <Panel title="Verliehen und geliehen" actions={<AddButton label="Leihe eintragen" onClick={() => setSheet({ initial: blankLoan('verliehen', personId) })} />}>
       <LoanList loans={loans} showWho={false} onOpen={(l) => setSheet({ initial: l, id: l.id })} emptyText={`Nichts offen zwischen dir und ${name.split(' ')[0]}.`} />
       {sheet && <LoanSheet initial={sheet.initial} id={sheet.id} onClose={() => setSheet(null)} />}
     </Panel>
@@ -141,46 +138,39 @@ export function WarrantySheet({ initial, id, onClose }: { initial: WarrantyDraft
   const { add, update } = useStore();
   const del = useDelete();
   const [d, setD] = useState(initial);
-  const [price, setPrice] = useState(initial.price ? String(initial.price).replace('.', ',') : '');
+  const [price, setPrice] = useState(initial.price ? amountInput(initial.price) : '');
   const set = <K extends keyof WarrantyDraft>(k: K, v: WarrantyDraft[K]) => setD((x) => ({ ...x, [k]: v }));
   // Kaufdatum oder Garantiezeit ändern → Ende neu rechnen
   const setPeriod = (bought: string, months: number) => setD((x) => ({ ...x, bought, months, until: warrantyEnd(bought, months) }));
   const known = WARRANTY_OPTIONS.some((o) => o.months === d.months);
-  const img = safeImageSrc(d.photo);
   return (
     <Sheet
-      title={id ? 'Garantie bearbeiten' : 'Neue Garantie'}
+      title={id ? 'Garantie' : 'Neue Garantie'}
       submitLabel={id ? 'Sichern' : 'Hinzufügen'}
       submitDisabled={!d.title.trim()}
       onClose={onClose}
       onSubmit={() => {
-        const next = { ...d, title: d.title.trim(), store: d.store.trim(), price: parseAmount(price) };
+        const next = { ...d, title: d.title.trim(), store: d.store.trim(), price: Math.max(0, parseAmount(price) ?? 0) };
         if (id) update('warranties', id, next);
         else add('warranties', next);
         onClose();
       }}
     >
-      <div className="form-grid">
-        <label className="full">Was<input value={d.title} onChange={(e) => set('title', e.target.value)} placeholder="z. B. Kopfhörer, Laptop, Waschmaschine" autoFocus={!id} /></label>
-        <label>Gekauft bei<input value={d.store} onChange={(e) => set('store', e.target.value)} placeholder="z. B. MediaMarkt" /></label>
-        <label>Preis in €<input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="optional" /></label>
-        <label>Gekauft am<input type="date" value={d.bought} onChange={(e) => e.target.value && setPeriod(e.target.value, d.months)} /></label>
-        <label>Garantie
-          <select value={known ? d.months : 'eigene'} onChange={(e) => e.target.value !== 'eigene' && setPeriod(d.bought, Number(e.target.value))}>
-            {WARRANTY_OPTIONS.map((o) => <option key={o.months} value={o.months}>{o.label}</option>)}
-            {!known && <option value="eigene">{d.months} Monate</option>}
-          </select>
-        </label>
-        <label>Endet am<input type="date" value={d.until} onChange={(e) => e.target.value && set('until', e.target.value)} /></label>
-        <div className="full">
-          <span className="muted small">Beleg (Foto vom Kassenzettel oder der Rechnung)</span>
-          <ImageInput value={d.photo} onChange={(v) => set('photo', v)} label="Beleg" maxSize={1400} />
-          {img && <img className="belong-receipt" src={img} alt="Beleg" />}
-        </div>
-        <label className="full">Notiz<input value={d.note} onChange={(e) => set('note', e.target.value)} placeholder="z. B. Seriennummer, Bestellnummer" /></label>
-      </div>
-      <p className="muted small">Einen Monat vor dem Ende erinnert dich Daywerk, damit du Mängel noch rechtzeitig meldest.</p>
-      {id && <button type="button" className="danger" onClick={() => { del('warranties', id, `Garantie „${d.title}“`); onClose(); }}>Löschen</button>}
+      <NameField label="Was" value={d.title} onChange={(v) => set('title', v)} placeholder="Kopfhörer" autoFocus={!id} />
+      <label>Gekauft bei<input value={d.store} onChange={(e) => set('store', e.target.value)} placeholder="MediaMarkt" /></label>
+      <label>Gekauft am<input type="date" value={d.bought} onChange={(e) => e.target.value && setPeriod(e.target.value, d.months)} /></label>
+      <label>Garantie
+        <select value={known ? d.months : 'eigene'} onChange={(e) => e.target.value !== 'eigene' && setPeriod(d.bought, Number(e.target.value))}>
+          {WARRANTY_OPTIONS.map((o) => <option key={o.months} value={o.months}>{o.label}</option>)}
+          {!known && <option value="eigene">{d.months} Monate</option>}
+        </select>
+      </label>
+      <label>Endet am<input type="date" value={d.until} onChange={(e) => e.target.value && set('until', e.target.value)} /></label>
+      <label>Preis in Euro<input inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="ohne" /></label>
+      <Field title="Beleg" text="Foto vom Kassenzettel oder der Rechnung" wrap><ImageInput value={d.photo} onChange={(v) => set('photo', v)} label="Beleg" maxSize={1400} /></Field>
+      <label>Notiz<GrowArea value={d.note} onChange={(e) => set('note', e.target.value)} placeholder="Seriennummer, Bestellnummer" /></label>
+      <p className="note">Einen Monat vor dem Ende erinnert dich Daywerk, damit du Mängel noch rechtzeitig meldest.</p>
+      {id && <button type="button" className="row-button ruled danger" onClick={() => { del('warranties', id, `Garantie „${d.title}“`); onClose(); }}>Garantie löschen</button>}
     </Sheet>
   );
 }
@@ -190,23 +180,12 @@ function WarrantyRow({ w, onOpen }: { w: Warranty; onOpen: () => void }) {
   const s = warrantyStatus(w, t);
   const img = safeImageSrc(w.photo);
   return (
-    <li className={s.state === 'abgelaufen' ? 'belong-expired' : ''}>
-      <button type="button" className="abo-open grow" onClick={onOpen}>
-        {img ? <img className="belong-thumb" src={img} alt="" /> : <span className="abo-icon belong-icon" aria-hidden>{w.title.trim().charAt(0).toUpperCase() || '?'}</span>}
-        <span className="grow abo-text">
-          <span className="task-title">{w.title}</span>
-          <span className="meta">
-            {w.store && <span>{w.store}</span>}
-            <span>gekauft {formatDate(w.bought)}</span>
-            {w.price > 0 && <span>{formatMoney(w.price)}</span>}
-          </span>
-        </span>
-        <span className="abo-amount">
-          <strong className={s.state === 'bald' ? 'abo-warn' : s.state === 'abgelaufen' ? 'muted' : ''}>{leftLabel(s.daysLeft)}</strong>
-          <span className="muted small">bis {formatDate(w.until)}</span>
-        </span>
-      </button>
-    </li>
+    <Row
+      icon={img ? <img className="cover-small" src={img} alt="" /> : undefined}
+      title={<>{w.title}{s.state === 'bald' && <i className="dot" aria-label="endet bald" />}</>}
+      sub={[w.store, w.price > 0 && formatMoney(w.price), s.state === 'abgelaufen' ? `bis ${dayMonth(w.until, t)}` : `gekauft am ${dayMonth(w.bought, t)}`].filter(Boolean).join(', ')}
+      value={s.state === 'abgelaufen' ? undefined : leftLabel(s.daysLeft)} onClick={onOpen}
+    />
   );
 }
 
@@ -215,30 +194,28 @@ export function Belongings() {
   const t = today();
   const [loanSheet, setLoanSheet] = useState<{ initial: LoanDraft; id?: ID } | null>(null);
   const [warrantySheet, setWarrantySheet] = useState<{ initial: WarrantyDraft; id?: ID } | null>(null);
-  const out = openLoans(data.loans).filter((l) => l.direction === 'verliehen');
-  const borrowed = openLoans(data.loans).filter((l) => l.direction === 'geliehen');
   const { running, expired } = sortWarranties(data.warranties, t);
-  const subtitle = [out.length ? `${out.length} verliehen` : '', borrowed.length ? `${borrowed.length} geliehen` : '', running.length ? `${running.length} ${running.length === 1 ? 'Garantie läuft' : 'Garantien laufen'}` : ''].filter(Boolean).join(' · ');
+  const openWarranty = (w: Warranty) => setWarrantySheet({ initial: w, id: w.id });
   return (
     <>
-      <PageHeader title="Verliehen & Garantien" subtitle={subtitle || 'Wer was von dir hat und wie lange die Garantie noch läuft'} actions={<AddButton label="Verliehen eintragen" onClick={() => setLoanSheet({ initial: blankLoan() })} />} />
+      <PageHeader title="Verliehen und Garantien" headline={belongingsLine(data.loans, data.warranties, data.people, t)} />
       <div className="grid-2">
         <div className="stack">
-          <Panel title="Verliehen" actions={<button type="button" className="small-pill" onClick={() => setLoanSheet({ initial: blankLoan('verliehen') })}>+ Verliehen</button>}>
+          <Panel title="Verliehen" actions={<AddButton label="Verliehen eintragen" onClick={() => setLoanSheet({ initial: blankLoan('verliehen') })} />}>
             <LoanList loans={data.loans.filter((l) => l.direction === 'verliehen')} onOpen={(l) => setLoanSheet({ initial: l, id: l.id })} emptyText="Gerade hat niemand etwas von dir." />
           </Panel>
-          <Panel title="Geliehen" actions={<button type="button" className="small-pill" onClick={() => setLoanSheet({ initial: blankLoan('geliehen') })}>+ Geliehen</button>}>
+          <Panel title="Geliehen" actions={<AddButton label="Geliehen eintragen" onClick={() => setLoanSheet({ initial: blankLoan('geliehen') })} />}>
             <LoanList loans={data.loans.filter((l) => l.direction === 'geliehen')} onOpen={(l) => setLoanSheet({ initial: l, id: l.id })} emptyText="Du hast gerade nichts ausgeliehen." />
           </Panel>
         </div>
-        <Panel title="Garantien" actions={<button type="button" className="small-pill" onClick={() => setWarrantySheet({ initial: blankWarranty() })}>+ Garantie</button>}>
-          {running.length === 0 ? <Empty>Noch keine Garantie gespeichert. Trag größere Käufe mit Foto vom Beleg ein – oder hak beim Kassenzettel-Scan „Garantie merken“ an.</Empty> : (
-            <ul className="list">{running.map((w) => <WarrantyRow key={w.id} w={w} onOpen={() => setWarrantySheet({ initial: w, id: w.id })} />)}</ul>
+        <Panel title="Garantien" actions={<AddButton label="Garantie eintragen" onClick={() => setWarrantySheet({ initial: blankWarranty() })} />}>
+          {running.length === 0 ? <Empty>Trag größere Käufe mit Foto vom Beleg ein. Beim Kassenzettel geht das mit „Garantie merken“ gleich mit.</Empty> : (
+            <ul className="list">{running.map((w) => <WarrantyRow key={w.id} w={w} onOpen={() => openWarranty(w)} />)}</ul>
           )}
           {expired.length > 0 && (
-            <details className="belong-done">
-              <summary>Abgelaufen ({expired.length})</summary>
-              <ul className="list dense">{expired.map((w) => <WarrantyRow key={w.id} w={w} onOpen={() => setWarrantySheet({ initial: w, id: w.id })} />)}</ul>
+            <details className="more-below">
+              <summary><span className="grow">Abgelaufen</span><span className="value">{expired.length}</span></summary>
+              <ul className="list">{expired.map((w) => <WarrantyRow key={w.id} w={w} onOpen={() => openWarranty(w)} />)}</ul>
             </details>
           )}
         </Panel>

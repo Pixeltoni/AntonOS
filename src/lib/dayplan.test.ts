@@ -13,7 +13,7 @@ describe('Mein Tag als Zeitleiste', () => {
     expect(toMin('07:30')).toBe(450);
     expect(toHHMM(450)).toBe('07:30');
     expect(toHHMM(1470)).toBe('00:30');
-    expect(minutesLabel(90)).toBe('1 Std. 30 Min.');
+    expect(minutesLabel(90)).toBe('1:30 Std.');
     expect(minutesLabel(45)).toBe('45 Min.');
   });
 

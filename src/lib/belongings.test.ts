@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Loan, Warranty } from '../types';
-import { belongingsHint, leftLabel, loanSentence, loanStatus, loanWho, openLoans, sortWarranties, warrantyEnd, warrantyStatus } from './belongings';
+import { belongingsHint, belongingsLine, leftLabel, loanSentence, loanStatus, loanWho, openLoans, sortWarranties, warrantyEnd, warrantyStatus } from './belongings';
 import { dueNotices } from './reminders';
 
 const loan = (patch: Partial<Loan>): Loan => ({ id: 'l1', title: 'Buch', direction: 'verliehen', personId: null, who: 'Lea', date: '2026-11-01', due: null, returned: null, note: '', ...patch });
@@ -56,7 +56,7 @@ describe('Verliehen und geliehen', () => {
   });
   it('fasst alles für die Bereiche-Kachel zusammen', () => {
     expect(belongingsHint([], [], '2026-11-20')).toBe('');
-    expect(belongingsHint([loan({}), loan({ id: 'b', direction: 'geliehen' })], [], '2026-11-20')).toBe('1 verliehen · 1 geliehen');
+    expect(belongingsHint([loan({}), loan({ id: 'b', direction: 'geliehen' })], [], '2026-11-20')).toBe('1 verliehen, 1 geliehen');
     expect(belongingsHint([loan({ due: '2026-11-01' })], [], '2026-11-20')).toBe('1 überfällig zurück');
     expect(belongingsHint([], [warranty({ until: '2026-11-30' })], '2026-11-20')).toBe('Kopfhörer: Garantie noch 10 Tage');
     expect(belongingsHint([], [warranty({})], '2026-11-20')).toBe('1 Garantie');
@@ -82,5 +82,18 @@ describe('Mitteilungen', () => {
     expect(n.id).toBe('garantie-w1-2027-01-15');
     expect(n.title).toBe('Garantie für Kopfhörer endet in 30 Tagen');
     expect(dueNotices({ ...base, warranties }, at('2027-01-16', 9))).toEqual([]);
+  });
+});
+
+describe('Satz oben auf der Seite', () => {
+  const T = '2026-12-01';
+  it('nennt zuerst, was überfällig ist', () => {
+    expect(belongingsLine([loan({ due: '2026-11-28' })], [], [], T)).toEqual(['Buch ist überfällig.', 'Seit 3 Tagen noch bei Lea.']);
+    expect(belongingsLine([loan({ due: '2026-11-30', direction: 'geliehen' })], [], [], T)[1]).toBe('Lea wartet seit einem Tag darauf.');
+  });
+  it('fasst Leihen und Garantien zusammen', () => {
+    expect(belongingsLine([], [], [], T)[0]).toBe('Alles zu Hause.');
+    expect(belongingsLine([loan({}), loan({ id: 'l2', direction: 'geliehen' })], [], [], T)).toEqual(['Eine Sache ist verliehen.', 'Und eine hast du geliehen.']);
+    expect(belongingsLine([], [warranty({ until: '2026-12-11' })], [], T)).toEqual(['Alles zu Hause.', 'Die Garantie für Kopfhörer endet in 10 Tagen.']);
   });
 });

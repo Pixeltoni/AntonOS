@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Pause, Play, SkipForward } from 'lucide-react';
+import { Check, Pause, Play, SkipForward } from 'lucide-react';
 import { newId, useStore } from '../store';
 import type { ID, Routine, RoutineRun, RoutineStep } from '../types';
 import { today } from '../lib/dates';
@@ -12,8 +11,13 @@ import {
   currentStep, extendStep, habitCheck, isFinished, MAX_RUNS, nextStep, pauseRun, resumeRun, routineMinutes, routineStreak, runSummary, startRun, stepDuration, stepEnd,
   stepLeft, stepShare, syncRun, upcoming, type RoutineRunState,
 } from '../lib/routines';
+import { duration } from '../lib/headline';
 import { chime } from './focus';
+import { Float } from './float';
+import { ClockRing, Full, FullDone, Key, Segments } from './full';
+import { Sym } from './icons';
 import { useNow } from './rest';
+import { Ring } from './ui';
 
 const KEY = 'antonos:routine';
 
@@ -143,7 +147,7 @@ export function RoutineProvider({ children }: { children: ReactNode }) {
         } else if (!isNativeApp()) {
           // Browser im Hintergrund: Mitteilung statt Ton (in der iPhone-App sind sie schon beim System geplant)
           const step = currentStep(next, rt);
-          void notify(step ? `Weiter: ${step.icon} ${step.title}` : `✅ ${rt.name} geschafft`, rt.name, 'routine');
+          void notify(step ? `Weiter: ${step.title}` : `${rt.name} geschafft`, rt.name, 'routine');
         }
       }
       if (isFinished(next, rt)) finish(next, rt, Math.min(now, lastEnd));
@@ -168,8 +172,8 @@ export function RoutineProvider({ children }: { children: ReactNode }) {
       upcoming(r, rt, Date.now()).map((x) => {
         const k = x.step ? rt.steps.indexOf(x.step) + 1 : n;
         return x.step
-          ? { at: x.at, title: `Weiter: ${x.step.icon} ${x.step.title}`, body: `${rt.name} · Schritt ${k} von ${n} · ${x.step.minutes > 0 ? `${x.step.minutes} Min.` : 'zum Abhaken'}` }
-          : { at: x.at, title: `✅ ${rt.name} geschafft`, body: 'Alle Schritte erledigt – stark!' };
+          ? { at: x.at, title: `Weiter: ${x.step.title}`, body: `${rt.name}, Schritt ${k} von ${n}, ${x.step.minutes > 0 ? `${x.step.minutes} Min.` : 'zum Abhaken'}` }
+          : { at: x.at, title: `${rt.name} geschafft`, body: 'Alle Schritte sind erledigt.' };
       }),
     );
   }, [planKey]);
@@ -240,21 +244,7 @@ export function RoutineProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Großer Ring: zählt den Schritt herunter */
-function Ring({ share, color, children }: { share: number; color: string; children: ReactNode }) {
-  const r = 118;
-  const c = 2 * Math.PI * r;
-  return (
-    <div className="rt-ring" style={{ ['--c' as string]: color }}>
-      <svg viewBox="0 0 260 260" aria-hidden>
-        <circle cx="130" cy="130" r={r} className="rt-ring-track" />
-        <circle cx="130" cy="130" r={r} className="rt-ring-bar" strokeDasharray={c} strokeDashoffset={c * Math.min(1, Math.max(0, share))} />
-      </svg>
-      <div className="rt-ring-inner">{children}</div>
-    </div>
-  );
-}
-
+/** Läuft die Routine, füllt sie den Bildschirm: der Schritt, die Uhr und drei Tasten */
 function Runner() {
   const ctx = useRoutine();
   const { run, routine } = ctx;
@@ -264,46 +254,26 @@ function Runner() {
   const step = currentStep(run, routine);
   if (!step) return null;
   const timed = stepDuration(run, routine) > 0;
-  const left = stepLeft(run, routine, now);
-  const share = timed ? stepShare(run, routine, now) : 0;
   const next = routine.steps[run.index + 1];
   const habit = step.habitId ? data.habits.find((h) => h.id === step.habitId) : undefined;
   const paused = !!run.pausedAt;
   return (
-    <div className="rt-runner" role="dialog" aria-modal="true" aria-label={routine.name} style={{ ['--c' as string]: routine.color }}>
-      <header className="rt-top">
-        <button type="button" className="rt-min" onClick={() => ctx.setOpen(false)} aria-label="Verkleinern"><ChevronDown size={20} /></button>
-        <strong>{routine.icon} {routine.name}</strong>
-        <button type="button" className="rt-end" onClick={() => ctx.stop()}>Beenden</button>
-      </header>
-      <div className="rt-dots" aria-label={`Schritt ${run.index + 1} von ${routine.steps.length}`}>
-        {routine.steps.map((s, i) => (
-          <span key={s.id} className={i < run.index ? (run.skipped.includes(s.id) ? 'skip' : 'done') : i === run.index ? 'on' : ''}>
-            {i === run.index && <i style={{ width: `${(timed ? share : 0) * 100}%` }} />}
-          </span>
-        ))}
+    <Full
+      label={routine.name} className="timer" onClose={() => ctx.stop()} onShrink={() => ctx.setOpen(false)}
+      corner={<Segments count={routine.steps.length} at={run.index} share={timed ? stepShare(run, routine, now) : 0} />}
+    >
+      <p className="timer-what" key={step.id}><strong>{step.title}</strong><span>{habit ? `hakt ${habit.name} ab` : `${routine.name}, Schritt ${run.index + 1} von ${routine.steps.length}`}</span></p>
+      <ClockRing share={timed ? stepShare(run, routine, now) : 0} paused={paused}>
+        {timed ? <strong role="timer">{mmss(stepLeft(run, routine, now))}</strong> : <Sym emoji={step.icon} size={92} />}
+        {timed && <button type="button" onClick={() => ctx.extend(60)}>eine Minute mehr</button>}
+      </ClockRing>
+      <p className="muted">{next ? `Danach: ${next.title}${next.minutes > 0 ? `, ${next.minutes} ${next.minutes === 1 ? 'Minute' : 'Minuten'}` : ''}` : 'Das ist der letzte Schritt.'}</p>
+      <div className="keys">
+        <Key icon={paused ? <Play size={26} fill="currentColor" /> : <Pause size={26} fill="currentColor" />} onClick={ctx.toggle} disabled={!timed}>{paused ? 'Weiter' : 'Pause'}</Key>
+        <Key main icon={<Check size={30} strokeWidth={2.4} />} onClick={ctx.done}>Erledigt</Key>
+        <Key icon={<SkipForward size={24} />} onClick={ctx.skip}>Auslassen</Key>
       </div>
-      <div className="rt-stage">
-        <Ring share={timed ? share : 0} color={routine.color}>
-          <span className="rt-step-icon" aria-hidden>{step.icon}</span>
-          <strong className="rt-time" aria-live="off">{timed ? mmss(left) : '✓'}</strong>
-          <span className="rt-step-title">{step.title}</span>
-          {paused && <small className="rt-paused">pausiert</small>}
-        </Ring>
-        {habit && <p className="rt-habit">✨ hakt „{habit.name}“ ab</p>}
-        <p className="rt-next">{next ? <>Als Nächstes: <strong>{next.icon} {next.title}</strong>{next.minutes > 0 ? ` · ${next.minutes} Min.` : ''}</> : 'Letzter Schritt 💪'}</p>
-      </div>
-      <div className={`rt-controls ${timed ? '' : 'untimed'}`}>
-        {timed ? <button type="button" className="rt-round" onClick={() => ctx.extend(60)} aria-label="Eine Minute mehr">+1<small>Min.</small></button> : <span />}
-        {timed && (
-          <button type="button" className="rt-main rt-pause" onClick={() => ctx.toggle()} aria-label={paused ? 'Weiter' : 'Pause'}>
-            {paused ? <Play size={30} fill="currentColor" /> : <Pause size={30} fill="currentColor" />}
-          </button>
-        )}
-        <button type="button" className="rt-main rt-done" onClick={() => ctx.done()} aria-label="Schritt erledigt"><Check size={34} strokeWidth={3} /></button>
-        <button type="button" className="rt-round" onClick={() => ctx.skip()} aria-label="Überspringen"><SkipForward size={20} /><small>Überspr.</small></button>
-      </div>
-    </div>
+    </Full>
   );
 }
 
@@ -311,22 +281,16 @@ function FinishedCard() {
   const { finished, closeFinished } = useRoutine();
   if (!finished) return null;
   const { routine, summary, streak } = finished;
+  const total = summary.done + summary.skipped;
   return (
-    <div className="rt-runner rt-finished" role="dialog" aria-modal="true" aria-label={`${routine.name} geschafft`} style={{ ['--c' as string]: routine.color }}>
-      <div className="rt-stage">
-        <span className="rt-badge" aria-hidden>{routine.icon}</span>
-        <h2>{routine.name} geschafft!</h2>
-        <p className="rt-sum">{summary.minutes} Min. · {summary.done} von {summary.done + summary.skipped} Schritten{summary.skipped ? ` · ${summary.skipped} übersprungen` : ''}</p>
-        {streak > 1 && <p className="rt-streak">🔥 {streak} Tage in Folge</p>}
-      </div>
-      <div className="rt-controls single">
-        <button type="button" className="primary rt-close" onClick={closeFinished}>Fertig</button>
-      </div>
-    </div>
+    <FullDone
+      label={`${routine.name} geschafft`} onClose={closeFinished}
+      text={['Geschafft.', `${routine.name} in ${duration(summary.minutes)}, ${summary.skipped ? `${summary.done} von ${total} Schritten` : 'jeder Schritt'}.${streak > 1 ? ` Das ist der ${streak}. Tag in Folge.` : ''}`]}
+    />
   );
 }
 
-/** Kleine Leiste, solange die Routine im Hintergrund läuft */
+/** Kapsel über der Leiste, solange die Routine im Hintergrund läuft */
 function Pill() {
   const { run, routine, open, setOpen } = useRoutine();
   const now = useNow(!!run && !open, 1000);
@@ -335,23 +299,24 @@ function Pill() {
   if (!step) return null;
   const timed = stepDuration(run, routine) > 0;
   return (
-    <button type="button" className="rt-pill" style={{ ['--c' as string]: routine.color }} onClick={() => setOpen(true)} aria-label={`${routine.name} öffnen`}>
-      <span aria-hidden>{step.icon}</span>
-      <span className="rt-pill-title">{step.title}</span>
-      <strong>{run.pausedAt ? '❚❚' : timed ? mmss(stepLeft(run, routine, now)) : 'abhaken'}</strong>
-    </button>
+    <Float label={routine.name}>
+      <button type="button" className="float-main" onClick={() => setOpen(true)} aria-label={`${routine.name} öffnen`}>
+        <Sym emoji={step.icon} size={22} />
+        <span><b>{step.title}</b><small>{routine.name}</small></span>
+        <strong>{run.pausedAt ? 'Pause' : timed ? mmss(stepLeft(run, routine, now)) : ''}</strong>
+      </button>
+    </Float>
   );
 }
 
 function RoutineOverlay() {
   const { open, finished } = useRoutine();
-  return createPortal(
+  return (
     <>
       {open && <Runner />}
       {finished && <FinishedCard />}
       <Pill />
-    </>,
-    document.body,
+    </>
   );
 }
 
@@ -365,24 +330,15 @@ export function RoutineToday({ routine }: { routine: Routine }) {
   const step = here ? currentStep(here, routine) : null;
   const timed = here ? stepDuration(here, routine) > 0 : false;
   const share = here ? (here.index + (timed ? stepShare(here, routine, now) : 0)) / routine.steps.length : 0;
+  const minutes = Math.round(routineMinutes(routine));
+  const text = here && step
+    ? `Schritt ${here.index + 1} von ${routine.steps.length}: ${step.title}`
+    : `${routine.steps.length} Schritte${minutes ? `, ${minutes} Minuten` : ''}${streak > 1 ? `, ${streak} Tage in Folge` : ''}`;
   return (
-    <button type="button" className={`rt-today ${here ? 'running' : ''}`} style={{ ['--c' as string]: routine.color, ['--p' as string]: share }} onClick={() => start(routine.id)}>
-      <span className="rt-today-icon" aria-hidden><span>{routine.icon}</span></span>
-      <span className="grow rt-today-text">
-        {here && step ? (
-          <>
-            <small>{routine.name} · Schritt {here.index + 1} von {routine.steps.length}</small>
-            <strong>{step.icon} {step.title}</strong>
-          </>
-        ) : (
-          <>
-            <strong>{routine.name}</strong>
-            <small>{routine.steps.length} Schritte · {routineMinutes(routine).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Min.{streak > 0 ? ` · 🔥 ${streak}` : ''}</small>
-            <span className="rt-today-steps" aria-hidden>{routine.steps.map((s) => s.icon).join(' ')}</span>
-          </>
-        )}
-      </span>
-      <span className="rt-today-go">{here ? (here.pausedAt ? '❚❚' : timed ? mmss(stepLeft(here, routine, now)) : 'abhaken') : '▶ Los'}</span>
+    <button type="button" className="routine-card" onClick={() => start(routine.id)}>
+      <Ring share={share} icon={<Sym emoji={routine.icon} size={22} />} size={56} />
+      <span className="grow"><strong>{routine.name}</strong><small>{text}</small></span>
+      <b className="small-pill">{here ? (here.pausedAt ? 'Pause' : timed ? mmss(stepLeft(here, routine, now)) : 'Weiter') : 'Los'}</b>
     </button>
   );
 }

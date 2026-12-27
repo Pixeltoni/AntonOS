@@ -117,11 +117,12 @@ export function useNativeWidgets() {
         if (link.action === 'next') routine.done();
         else routine.extend(60);
       } else {
-        location.hash = '#/fokus';
+        // Aus der Live-Aktivität oder dem Widget: die Uhr groß zeigen und dort weitermachen
         const { focus } = latest.current;
-        if (link.action === 'stop') focus.stop(true);
-        else if (link.action === 'pause' && focus.timer.running) focus.pause();
+        if (link.action === 'stop') return focus.stop();
+        if (link.action === 'pause' && focus.timer.running) focus.pause();
         else if (!focus.timer.running) focus.start();
+        focus.setOpen(true);
       }
     };
 

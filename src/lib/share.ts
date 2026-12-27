@@ -10,7 +10,7 @@ export function taskShareText(task: Pick<Task, 'title' | 'due' | 'dueTime' | 'no
     task.title,
     task.due ? `Bis ${day(task.due)}${task.dueTime ? `, ${task.dueTime} Uhr` : ''}` : '',
     task.note?.trim() ?? '',
-    ...(task.subtasks ?? []).map((s) => `${s.done ? '✓' : '–'} ${s.title}`),
+    ...(task.subtasks ?? []).map((s) => `${s.done ? '✓' : '○'} ${s.title}`),
   ].filter(Boolean).join('\n');
 }
 
@@ -19,7 +19,7 @@ export function entryShareText(e: Pick<CalendarEntry, 'label' | 'start' | 'end' 
   const when = e.end > e.start ? `${day(e.start)} bis ${day(e.end)}` : day(on);
   return [
     e.label,
-    `${when}${e.time ? `, ${e.time}${e.endTime ? `–${e.endTime}` : ''} Uhr` : ''}`,
+    `${when}${e.time ? `, ${e.time}${e.endTime ? ` bis ${e.endTime}` : ''} Uhr` : ''}`,
     e.location ? `Ort: ${e.location}` : '',
     e.note?.trim() ?? '',
   ].filter(Boolean).join('\n');

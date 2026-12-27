@@ -1,129 +1,121 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Eye, EyeOff, Lightbulb, LightbulbOff, Pencil, Plus, RefreshCw, Sunrise, Trash2 } from 'lucide-react';
-import { Empty, PageHeader, Panel } from '../components/ui';
-import { useLights } from '../components/lights';
-import { newId, useStore } from '../store';
-import { groupDevice, groupKey, groupMembers, groupState, LIGHT_COLORS, makeGroup, orderLights, validKey, type LightCommand, type LightDevice, type LightScene, type LightState } from '../lib/govee';
+import { ArrowDown, ArrowUp, Eye, EyeOff, KeyRound, Lightbulb, LightbulbOff, Pencil, RefreshCw } from 'lucide-react';
+import { useStore, newId } from '../store';
+import type { LightGroup, LightSettings, SunriseSettings } from '../types';
+import { hhmm } from '../lib/dates';
+import { groupDevice, groupKey, groupMembers, groupState, LIGHT_COLORS, lightsLine, makeGroup, orderLights, validKey, type LightCommand, type LightDevice, type LightScene, type LightState } from '../lib/govee';
 import { defaultSunrise, EVENING_LEAD, nextSunrise, previewSteps, sunriseBrightness, sunriseColor, sunriseLamps, SUNRISE_KELVIN, SUNRISE_MINUTES } from '../lib/sunrise';
-import { useSunriseUpload } from '../components/sunrise';
-import { hhmm } from '../lib/alarm';
 import { moveItem } from '../lib/layout';
 import { isNativeApp } from '../lib/native';
-import type { LightGroup, LightSettings, SunriseSettings } from '../types';
+import { tap } from '../lib/haptics';
+import { useLights } from '../components/lights';
+import { useSunriseUpload } from '../components/sunrise';
+import { CheckCircle, Choice, Empty, Field, NameField, PageHeader, Panel, Regler, Toggle } from '../components/ui';
+import { AddButton, Sheet } from '../components/sheet';
+import { MoreButton, usePressMenu, type MenuEntry } from '../components/pressmenu';
 import { askConfirm } from '../components/dialog';
+
+type Send = (d: LightDevice, cmd: LightCommand) => Promise<void>;
+const noScenes = async () => [] as LightScene[];
 
 /** Govee-Lampen schalten – dieselben wie in der Govee-App, auch als Widget */
 export function Lights() {
   const { data, updateSettings } = useStore();
   const lights = useLights();
   const settings: LightSettings = data.settings.lights ?? { key: '' };
-  const [editing, setEditing] = useState(false);
+  const [group, setGroup] = useState<LightGroup | null>(null);
   const set = (patch: Partial<LightSettings>) => updateSettings({ lights: { ...settings, ...patch } });
 
-  if (!lights.key) return (<><PageHeader title="Licht" subtitle="Deine Govee-Lampen in Daywerk und als Widget" /><KeySetup onSave={(key) => set({ key })} /></>);
+  if (!lights.key) return <KeySetup onSave={(key) => set({ key })} />;
 
   const visible = orderLights(lights.devices, settings.order, settings.hidden);
   const all = orderLights(lights.devices, settings.order, settings.hidden, true);
+  const hidden = all.filter((d) => settings.hidden?.includes(d.id));
   const groups = settings.groups ?? [];
-  const noScenes = async () => [] as LightScene[];
+  const sunrise = settings.sunrise ?? defaultSunrise();
 
   const move = (id: string, dir: -1 | 1) => {
     const ids = all.map((d) => d.id);
-    const from = ids.indexOf(id);
-    set({ order: moveItem(ids, from, dir) });
+    set({ order: moveItem(ids, ids.indexOf(id), dir) });
   };
-  const toggleHidden = (id: string) => {
-    const hidden = new Set(settings.hidden ?? []);
-    if (hidden.has(id)) hidden.delete(id);
-    else hidden.add(id);
-    set({ hidden: [...hidden] });
-  };
+  const hide = (id: string, on: boolean) => set({ hidden: on ? [...(settings.hidden ?? []), id] : (settings.hidden ?? []).filter((x) => x !== id) });
+  const saveGroup = (g: LightGroup) => set({ groups: groups.some((x) => x.id === g.id) ? groups.map((x) => (x.id === g.id ? g : x)) : [...groups, g] });
+  const forget = () => void askConfirm({ title: 'Govee-Schlüssel entfernen?', message: 'Die Lampen verschwinden dann aus Daywerk und dem Widget.', action: 'Entfernen', danger: true }).then((ok) => { if (ok) set({ key: '' }); });
 
   return (
     <>
       <PageHeader
-        title="Licht"
-        subtitle={isNativeApp() ? 'Auch als Widget und im Kontrollzentrum' : 'Deine Govee-Lampen'}
-        actions={
-          <button type="button" onClick={() => void lights.refresh()} disabled={lights.loading} aria-label="Neu laden">
-            <RefreshCw size={16} className={lights.loading ? 'spin' : undefined} /> {lights.loading ? 'Lädt …' : 'Neu laden'}
-          </button>
-        }
+        title="Licht" headline={lightsLine(visible, lights.states, lights.loading)}
+        actions={(
+          <MoreButton
+            label="Mehr"
+            entries={[
+              { label: lights.loading ? 'Lädt gerade' : 'Neu laden', icon: <RefreshCw size={22} />, run: () => void lights.refresh() },
+              { label: 'Govee-Schlüssel entfernen', icon: <KeyRound size={22} />, danger: true, section: true, run: forget },
+            ]}
+          />
+        )}
       />
-      {lights.error && <p className="small danger" role="alert">{lights.error}</p>}
+      {lights.error && <p className="note" role="alert"><i className="dot" aria-hidden /> {lights.error}</p>}
       {visible.length > 0 && (
-        <div className="light-all row">
-          <button type="button" className="primary grow" onClick={() => void lights.sendAll(visible, true)}><Lightbulb size={16} /> Alle an</button>
-          <button type="button" className="grow" onClick={() => void lights.sendAll(visible, false)}><LightbulbOff size={16} /> Alle aus</button>
+        <div className="grid-2 fixed">
+          <button type="button" className="with-icon" onClick={() => { tap(); void lights.sendAll(visible, true); }}><Lightbulb size={19} aria-hidden />Alle an</button>
+          <button type="button" className="with-icon" onClick={() => { tap(); void lights.sendAll(visible, false); }}><LightbulbOff size={19} aria-hidden />Alle aus</button>
         </div>
       )}
       {lights.devices.length === 0 ? (
-        <Panel><Empty>{lights.loading ? 'Lampen werden geladen …' : 'Keine Lampen gefunden. Sind sie in der Govee-App eingerichtet?'}</Empty></Panel>
+        lights.loading ? <div className="loading" role="status" aria-label="Lampen werden geladen"><i /><i /><i /></div> : <Empty>Keine Lampen gefunden. Sind sie in der Govee-App eingerichtet?</Empty>
       ) : (
         <>
-          {groups.length > 0 && (
-            <>
-              <h2 className="light-section">Gruppen</h2>
-              <div className="light-grid">
-                {groups.map((g) => {
+          <Panel title="Gruppen" actions={<AddButton label="Neue Gruppe" onClick={() => setGroup({ id: newId(), name: '', members: [] })} />}>
+            {groups.length === 0 ? <Empty>Fass Lampen zusammen, zum Beispiel zum Wohnzimmer. Dann schaltest, dimmst und färbst du sie gemeinsam, auch im Widget.</Empty> : (
+              <ul className="list" style={{ ['--inset' as string]: '38px' }}>
+                {groups.map((g, i) => {
                   const n = groupMembers(g, lights.devices).length;
                   return (
-                    <LightCard
-                      key={g.id}
-                      device={groupDevice(g, lights.devices)}
-                      state={groupState(g, lights.devices, lights.states)}
-                      send={(_, cmd) => lights.sendGroup(g, cmd)}
-                      loadScenes={noScenes}
-                      note={n === 1 ? '1 Lampe' : `${n} Lampen`}
+                    <LightRow
+                      key={g.id} device={groupDevice(g, lights.devices)} state={groupState(g, lights.devices, lights.states)}
+                      send={(_, cmd) => lights.sendGroup(g, cmd)} loadScenes={noScenes} note={n === 1 ? 'eine Lampe' : `${n} Lampen`}
+                      entries={[
+                        { label: 'Bearbeiten', icon: <Pencil size={22} />, run: () => setGroup(g) },
+                        ...(i > 0 ? [{ label: 'Nach oben', icon: <ArrowUp size={22} />, run: () => set({ groups: moveItem(groups, i, -1) }) }] : []),
+                      ]}
                     />
                   );
                 })}
-              </div>
-              <h2 className="light-section">Einzelne Lampen</h2>
-            </>
-          )}
-          <div className="light-grid">
-            {visible.map((d) => <LightCard key={d.id} device={d} state={lights.states[d.id]} send={lights.send} loadScenes={lights.loadScenes} />)}
-          </div>
+              </ul>
+            )}
+          </Panel>
+          <Panel title="Lampen">
+            <ul className="list" style={{ ['--inset' as string]: '38px' }}>
+              {visible.map((d, i) => (
+                <LightRow
+                  key={d.id} device={d} state={lights.states[d.id]} send={lights.send} loadScenes={lights.loadScenes}
+                  entries={[
+                    ...(i > 0 ? [{ label: 'Nach oben', icon: <ArrowUp size={22} />, run: () => move(d.id, -1) }] : []),
+                    ...(i < visible.length - 1 ? [{ label: 'Nach unten', icon: <ArrowDown size={22} />, run: () => move(d.id, 1) }] : []),
+                    { label: 'Ausblenden', icon: <EyeOff size={22} />, section: true, run: () => hide(d.id, true) },
+                  ]}
+                />
+              ))}
+            </ul>
+            {hidden.length > 0 && (
+              <details className="more-below">
+                <summary><span className="grow">Ausgeblendet</span><span className="value">{hidden.length}</span></summary>
+                <ul className="list">{hidden.map((d) => <li key={d.id}><span className="grow">{d.name}</span><button type="button" className="icon" onClick={() => hide(d.id, false)} aria-label={`${d.name} einblenden`}><Eye size={20} /></button></li>)}</ul>
+              </details>
+            )}
+          </Panel>
+          <SunrisePanel sunrise={sunrise} devices={all.filter((d) => d.power && !d.group)} groups={groups} onChange={(patch) => set({ sunrise: { ...sunrise, ...patch } })} send={lights.send} />
+          {isNativeApp() && <p className="note">Mit dem Widget „Licht“ und im Kontrollzentrum schaltest du sie, ohne Daywerk zu öffnen.</p>}
         </>
       )}
-      {lights.devices.length > 0 && (
-        <SunrisePanel
-          sunrise={settings.sunrise ?? defaultSunrise()}
-          devices={all.filter((d) => d.power && !d.group)}
-          groups={groups}
-          onChange={(patch) => set({ sunrise: { ...(settings.sunrise ?? defaultSunrise()), ...patch } })}
-          send={lights.send}
+      {group && (
+        <GroupSheet
+          group={group} devices={all} isNew={!groups.some((g) => g.id === group.id)}
+          onSave={saveGroup} onDelete={() => set({ groups: groups.filter((x) => x.id !== group.id) })} onClose={() => setGroup(null)}
         />
       )}
-      {lights.devices.length > 0 && <GroupsPanel groups={groups} devices={all} onChange={(next) => set({ groups: next })} />}
-      <Panel title="Einstellungen" actions={<button type="button" onClick={() => setEditing((e) => !e)}>{editing ? 'Fertig' : 'Bearbeiten'}</button>}>
-        {editing ? (
-          <>
-            <p className="small muted">Reihenfolge gilt auch fürs Widget. Ausgeblendete Lampen erscheinen weder hier noch im Widget.</p>
-            <ul className="list">
-              {all.map((d, i) => {
-                const hidden = settings.hidden?.includes(d.id);
-                return (
-                  <li key={d.id} className={hidden ? 'muted' : undefined}>
-                    <span className="grow">{d.name}{d.group ? ' · Gruppe' : ''}</span>
-                    <button type="button" className="icon" onClick={() => move(d.id, -1)} disabled={i === 0} aria-label="Nach oben"><ChevronUp size={18} /></button>
-                    <button type="button" className="icon" onClick={() => move(d.id, 1)} disabled={i === all.length - 1} aria-label="Nach unten"><ChevronDown size={18} /></button>
-                    <button type="button" className="icon" onClick={() => toggleHidden(d.id)} aria-label={hidden ? 'Einblenden' : 'Ausblenden'}>{hidden ? <EyeOff size={18} /> : <Eye size={18} />}</button>
-                  </li>
-                );
-              })}
-            </ul>
-            <button type="button" className="danger" onClick={() => void askConfirm({ title: 'Govee-Schlüssel entfernen?', message: 'Die Lampen verschwinden dann aus Daywerk und dem Widget.', action: 'Entfernen', danger: true }).then((ok) => ok && set({ key: '' }))}>Govee-Schlüssel entfernen</button>
-          </>
-        ) : (
-          <p className="small muted">
-            {lights.devices.length} {lights.devices.length === 1 ? 'Lampe' : 'Lampen'} aus deinem Govee-Konto
-            {settings.hidden?.length ? `, ${settings.hidden.length} ausgeblendet` : ''}.
-            {isNativeApp() ? ' Widget „Licht“ auf dem Homescreen hinzufügen, um ohne App zu schalten.' : ''}
-          </p>
-        )}
-      </Panel>
     </>
   );
 }
@@ -132,18 +124,19 @@ function KeySetup({ onSave }: { onSave: (key: string) => void }) {
   const [key, setKey] = useState('');
   const ok = validKey(key);
   return (
-    <Panel title="Govee verbinden" icon={Lightbulb}>
-      <ol className="light-steps">
-        <li>Öffne die <strong>Govee-Home-App</strong> und tippe unten auf <strong>Profil</strong>.</li>
-        <li>Oben rechts auf das Zahnrad › <strong>API-Schlüssel beantragen</strong> (bzw. „Apply for API Key“).</li>
-        <li>Govee schickt dir den Schlüssel per Mail – hier einfügen.</li>
+    <>
+      <PageHeader title="Licht" headline={['Deine Lampen in Daywerk.', 'Dafür braucht es einmal den Schlüssel von Govee.']} />
+      <ol className="steps">
+        <li>Öffne die Govee-Home-App und tipp unten auf „Profil“.</li>
+        <li>Tipp oben rechts auf das Zahnrad und dann auf „API-Schlüssel beantragen“, auf Englisch „Apply for API Key“.</li>
+        <li>Govee schickt dir den Schlüssel per Mail. Füg ihn hier ein.</li>
       </ol>
-      <form className="row" onSubmit={(e) => { e.preventDefault(); if (ok) onSave(key.trim()); }}>
-        <input className="grow" type="text" autoComplete="off" autoCapitalize="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder="z. B. 1a2b3c4d-…" aria-label="Govee-API-Schlüssel" />
-        <button type="submit" className="primary" disabled={!ok}>Verbinden</button>
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); if (ok) onSave(key.trim()); }}>
+        <input type="text" autoComplete="off" autoCapitalize="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder="1a2b3c4d-…" aria-label="Govee-API-Schlüssel" />
+        <button type="submit" className="primary wide" disabled={!ok}>Verbinden</button>
       </form>
-      <p className="small muted">Der Schlüssel bleibt in deinen Daywerk-Daten (und wird mit deinem Konto synchronisiert, damit es am PC und am iPhone klappt).</p>
-    </Panel>
+      <p className="note">Der Schlüssel bleibt in deinen Daywerk-Daten. Mit deinem Konto kommt er auch auf den PC und aufs iPhone.</p>
+    </>
   );
 }
 
@@ -157,92 +150,84 @@ function useDebounced(send: (v: number) => void, ms = 350) {
   };
 }
 
-function LightCard({ device, state, send, loadScenes, note }: {
+interface LightProps {
   device: LightDevice;
   state?: LightState;
-  send: (d: LightDevice, cmd: LightCommand) => Promise<void>;
+  send: Send;
   loadScenes: (d: LightDevice) => Promise<LightScene[]>;
-  /** Eigene Gruppe: z. B. „3 Lampen“ */
-  note?: string;
-}) {
-  const on = !!state?.on;
+}
+
+/** In welcher Farbe die Lampe gerade leuchtet */
+const glow = (s?: LightState) => s?.color ?? (s?.colorTemp && s.colorTemp > 4500 ? '#eef4ff' : '#ffcf8a');
+
+/** Zeile einer Lampe: Punkt in ihrer Farbe, Schalter, antippen öffnet Helligkeit, Farbe und Szenen */
+function LightRow({ device, state, send, loadScenes, note, entries }: LightProps & { note?: string; entries: MenuEntry[] }) {
+  const menu = usePressMenu();
   const [open, setOpen] = useState(false);
+  const on = !!state?.on;
+  const offline = state?.online === false;
+  const power = offline ? 'nicht erreichbar' : on ? (state?.brightness != null && device.brightness ? `an, ${state.brightness} %` : 'an') : state?.on === false ? 'aus' : '';
+  const text = [note ?? (device.group ? 'Gruppe' : ''), power].filter(Boolean).join(', ');
+  const more = device.brightness || device.color || device.colorTemp || device.scenes;
+  const name = <><span className={`lamp ${on ? 'on' : ''}`} style={{ ['--c' as string]: glow(state) }} aria-hidden /><span className="grow"><strong>{device.name}</strong>{text && <small>{text.charAt(0).toUpperCase() + text.slice(1)}</small>}</span></>;
+  return (
+    <li {...menu.press(() => ({ title: device.name, hint: text, entries }))}>
+      {more ? <button type="button" className="row-button" onClick={() => setOpen(true)}>{name}</button> : <span className="row grow">{name}</span>}
+      {device.power && <input type="checkbox" className="switch" checked={on} onChange={(e) => { tap(); void send(device, { kind: 'power', on: e.target.checked }); }} aria-label={device.name} />}
+      {menu.element}
+      {open && <LightSheet device={device} state={state} send={send} loadScenes={loadScenes} onClose={() => setOpen(false)} />}
+    </li>
+  );
+}
+
+function LightSheet({ device, state, send, loadScenes, onClose }: LightProps & { onClose: () => void }) {
   const [bright, setBright] = useState(state?.brightness ?? 100);
   const [temp, setTemp] = useState(state?.colorTemp ?? 3000);
   const [scenes, setScenes] = useState<LightScene[] | null>(null);
+  const [scene, setScene] = useState('');
   const sendBright = useDebounced((v) => void send(device, { kind: 'brightness', value: v }));
   const sendTemp = useDebounced((v) => void send(device, { kind: 'colorTemp', kelvin: v }));
 
   useEffect(() => { if (state?.brightness != null) setBright(state.brightness); }, [state?.brightness]);
   useEffect(() => { if (state?.colorTemp != null) setTemp(state.colorTemp); }, [state?.colorTemp]);
-  useEffect(() => {
-    if (open && device.scenes && scenes === null) void loadScenes(device).then(setScenes);
-  }, [open, device, scenes, loadScenes]);
-
-  const color = state?.color ?? (state?.colorTemp ? '#ffd9a8' : '#ffcf70');
-  const more = device.color || device.colorTemp || device.scenes;
-  const offline = state?.online === false;
+  useEffect(() => { if (device.scenes) void loadScenes(device).then(setScenes); }, [device, loadScenes]);
 
   return (
-    <div className={`panel light-card${on ? ' on' : ''}`} style={{ ['--light' as string]: color }}>
-      <div className="row">
-        <span className="light-bulb" aria-hidden><Lightbulb size={20} /></span>
-        <div className="grow light-name">
-          <strong>{device.name}</strong>
-          <span className="small muted">{note ? `${note} · ` : ''}{offline ? 'offline' : device.group && !note ? 'Gruppe' : on ? (state?.brightness != null && device.brightness ? `an · ${state.brightness} %` : 'an') : state?.on === false ? 'aus' : '–'}</span>
-        </div>
-        {device.power && (
-          <input type="checkbox" className="switch" checked={on} onChange={(e) => void send(device, { kind: 'power', on: e.target.checked })} aria-label={`${device.name} ${on ? 'ausschalten' : 'einschalten'}`} />
-        )}
-      </div>
+    <Sheet title={device.name} onClose={onClose}>
+      {device.power && <Toggle title={state?.on ? 'An' : 'Aus'} on={!!state?.on} onChange={(on) => { tap(); void send(device, { kind: 'power', on }); }} />}
       {device.brightness && (
-        <input
-          type="range"
-          className="light-range"
-          min={device.brightness.min}
-          max={device.brightness.max}
-          value={bright}
-          onChange={(e) => { const v = Number(e.target.value); setBright(v); sendBright(v); }}
-          aria-label={`Helligkeit ${device.name}`}
-        />
+        <Field title="Helligkeit" wrap>
+          <span className="value">{bright} %</span>
+          <Regler min={device.brightness.min} max={device.brightness.max} value={bright} onChange={(v) => { setBright(v); sendBright(v); }} label="Helligkeit" />
+        </Field>
       )}
-      {more && (
-        <button type="button" className="light-more" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-          {open ? 'Weniger' : device.scenes ? 'Farbe & Szenen' : 'Farbe'} {open ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-        </button>
+      {device.colorTemp && (
+        <Field title="Weiß" wrap>
+          <span className="value">{temp <= 3000 ? 'warm' : temp <= 4500 ? 'neutral' : 'kalt'}</span>
+          <Regler min={device.colorTemp.min} max={device.colorTemp.max} step={100} value={temp} onChange={(v) => { setTemp(v); sendTemp(v); }} label="Weißton" aria-valuetext={`${temp} Kelvin`} />
+        </Field>
       )}
-      {open && (
-        <div className="light-extra">
-          {device.color && (
-            <div className="light-colors">
-              {LIGHT_COLORS.map((c) => (
-                <button key={c.hex} type="button" style={{ background: c.hex }} className={state?.color === c.hex ? 'active' : undefined} onClick={() => void send(device, { kind: 'color', hex: c.hex })} aria-label={c.name} title={c.name} />
-              ))}
-              <label className="light-picker" title="Eigene Farbe">
-                <input type="color" value={state?.color ?? '#ffffff'} onChange={(e) => void send(device, { kind: 'color', hex: e.target.value })} aria-label="Eigene Farbe" />
-              </label>
-            </div>
-          )}
-          {device.colorTemp && (
-            <label className="light-temp">
-              <span className="small muted">Weißton {temp} K</span>
-              <input type="range" className="light-range temp" min={device.colorTemp.min} max={device.colorTemp.max} step={100} value={temp} onChange={(e) => { const v = Number(e.target.value); setTemp(v); sendTemp(v); }} />
-            </label>
-          )}
-          {device.scenes && (
-            <div className="light-scenes">
-              {scenes === null ? <span className="small muted">Szenen laden …</span> : scenes.length === 0 ? <span className="small muted">Keine Szenen</span> : scenes.map((s) => (
-                <button key={s.name} type="button" onClick={() => void send(device, { kind: 'scene', value: s.value })}>{s.name}</button>
-              ))}
-            </div>
-          )}
-        </div>
+      {device.color && (
+        <Field title="Farbe" wrap>
+          <div className="color-dots" role="radiogroup" aria-label="Farbe">
+            {LIGHT_COLORS.map((c) => (
+              <button key={c.hex} type="button" role="radio" aria-checked={state?.color === c.hex} aria-label={c.name} style={{ ['--c' as string]: c.hex }} onClick={() => { tap(); void send(device, { kind: 'color', hex: c.hex }); }}><i /></button>
+            ))}
+            <label className="own-color"><i /><input type="color" value={state?.color ?? '#ffffff'} onChange={(e) => void send(device, { kind: 'color', hex: e.target.value })} aria-label="Eigene Farbe" /></label>
+          </div>
+        </Field>
       )}
-    </div>
+      {device.scenes && scenes !== null && scenes.length > 0 && (
+        <Field title="Szenen" wrap>
+          <div className="chips">{scenes.map((s) => <button key={s.name} type="button" className={scene === s.name ? 'selected' : ''} onClick={() => { tap(); setScene(s.name); void send(device, { kind: 'scene', value: s.value }); }}>{s.name}</button>)}</div>
+        </Field>
+      )}
+    </Sheet>
   );
 }
 
-const DAY_NAMES = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const DAY_NAMES = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+const DAWN = Array.from({ length: 9 }, (_, i) => `color-mix(in srgb, ${sunriseColor(i / 8)} ${Math.round(35 + sunriseBrightness(i / 8) * 0.65)}%, #000)`).join(', ');
 const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
 
 /** Lichtwecker: Sonnenaufgang vor dem Wecker und Abendlicht, geplant in der Cloud */
@@ -251,7 +236,7 @@ function SunrisePanel({ sunrise, devices, groups, onChange, send }: {
   devices: LightDevice[];
   groups: LightGroup[];
   onChange: (patch: Partial<SunriseSettings>) => void;
-  send: (d: LightDevice, cmd: LightCommand) => Promise<void>;
+  send: Send;
 }) {
   const { data } = useStore();
   const upload = useSunriseUpload();
@@ -280,123 +265,54 @@ function SunrisePanel({ sunrise, devices, groups, onChange, send }: {
     }
   };
 
-  const status = !upload.signedIn
-    ? { warn: true, text: 'Damit die Lampen auch bei gesperrtem iPhone hochfahren, plant Daywerk den Sonnenaufgang in der Cloud. Melde dich dafür unter Einstellungen › Synchronisierung an.' }
-    : upload.state.error
-      ? { warn: true, text: upload.state.error }
-      : upload.state.inputs && upload.state.inputs !== 'aus'
-        ? { warn: false, text: 'In der Cloud geplant – läuft auch, wenn das iPhone gesperrt oder Daywerk zu ist.' }
-        : { warn: false, text: 'Wird gleich in der Cloud geplant …' };
+  const problem = !upload.signedIn
+    ? <>Damit die Lampen auch bei gesperrtem iPhone hochfahren, plant Daywerk den Sonnenaufgang in der Cloud. <a href="#/einstellungen/sync">Melde dich dafür an.</a></>
+    : upload.state.error || null;
+  const planned = upload.state.inputs && upload.state.inputs !== 'aus';
 
   return (
-    <Panel
-      title="Lichtwecker"
-      icon={Sunrise}
-      actions={<input type="checkbox" className="switch" checked={sunrise.enabled} onChange={(e) => onChange({ enabled: e.target.checked })} aria-label="Lichtwecker an oder aus" />}
-    >
-      {!sunrise.enabled ? (
-        <p className="small muted">Vor dem Wecker fahren deine Lampen wie ein Sonnenaufgang hoch: von Dunkelrot über Orange bis Warmweiß. So wachst du mit Licht auf statt mit Schreck.</p>
-      ) : (
-        <div className="sunrise">
-          <div className="sunrise-bar" aria-hidden />
-          <div className="sunrise-row">
-            <span className="small muted">Beginnt vor dem Wecker</span>
-            <div className="segmented" role="radiogroup" aria-label="Dauer des Sonnenaufgangs">
-              {SUNRISE_MINUTES.map((m) => (
-                <button key={m} type="button" role="radio" aria-checked={sunrise.minutes === m} className={sunrise.minutes === m ? 'selected' : ''} onClick={() => onChange({ minutes: m })}>{m} Min.</button>
-              ))}
-            </div>
+    <Panel title="Lichtwecker" actions={<input type="checkbox" className="switch" checked={sunrise.enabled} onChange={(e) => onChange({ enabled: e.target.checked })} aria-label="Lichtwecker" />}>
+      {!sunrise.enabled ? <p className="lead muted">Vor dem Wecker fahren deine Lampen wie ein Sonnenaufgang hoch, von dunklem Rot über Orange bis Warmweiß.</p> : (
+        <div className="fields">
+          <div className="dawn">
+            <i style={{ background: `linear-gradient(90deg, ${DAWN})` }} aria-hidden />
+            {lamps.length === 0 ? <span>Wähl unten mindestens eine Lampe.</span> : next ? <><span>{DAY_NAMES[next.ring.getDay()]} {hhmm(next.start)}</span><span>Wecker {hhmm(next.ring)}</span></> : <span>In den nächsten Tagen klingelt kein Wecker.</span>}
           </div>
-          <div className="sunrise-row column">
-            <span className="small muted">Lampen</span>
-            <div className="sunrise-targets">
-              {targets.map((t) => (
-                <button key={t.id} type="button" className={`sunrise-chip${sunrise.targets.includes(t.id) ? ' selected' : ''}`} aria-pressed={sunrise.targets.includes(t.id)} onClick={() => toggle(t.id)}>{t.name}</button>
-              ))}
-            </div>
-          </div>
-          <label className="sunrise-row">
-            <span className="grow">
-              Abendlicht
-              <span className="small muted sunrise-hint">{EVENING_LEAD} Min. vor der Schlafenszeit warm gedimmt (schaltet die Lampen dafür ein). Die Schlafenszeit ergibt sich aus Wecker und Schlafziel.</span>
-            </span>
-            <input type="checkbox" className="switch" checked={!!sunrise.evening} onChange={(e) => onChange({ evening: e.target.checked })} />
-          </label>
-          <p className="small">
-            {lamps.length === 0
-              ? 'Wähle mindestens eine Lampe.'
-              : next
-                ? <>Nächster Sonnenaufgang: <strong>{DAY_NAMES[next.start.getDay()]}, {hhmm(next.start)}–{hhmm(next.ring)}</strong></>
-                : 'In den nächsten Tagen klingelt kein Wecker.'}
+          <Field title="So lange vorher" wrap><Choice label="Dauer des Sonnenaufgangs" value={String(sunrise.minutes)} onChange={(m) => onChange({ minutes: Number(m) })} options={SUNRISE_MINUTES.map((m) => [String(m), `${m} Min.`] as const)} /></Field>
+          <Field title="Lampen" wrap><div className="chips">{targets.map((t) => <button key={t.id} type="button" className={sunrise.targets.includes(t.id) ? 'selected' : ''} aria-pressed={sunrise.targets.includes(t.id)} onClick={() => toggle(t.id)}>{t.name}</button>)}</div></Field>
+          <Toggle title="Abendlicht" text={`${EVENING_LEAD} Minuten vor dem Schlafen gehen die Lampen warm gedimmt an.`} on={!!sunrise.evening} onChange={(evening) => onChange({ evening })} />
+          <p className="note" role={problem ? 'alert' : undefined}>
+            {problem ? <><i className="dot" aria-hidden /> {problem}</> : planned ? 'Geplant. Läuft auch, wenn das iPhone gesperrt ist.' : 'Wird gleich geplant.'} Einzelne Wecker nimmst du im Wecker selbst aus.
           </p>
-          <p className={`small ${status.warn ? 'danger' : 'muted'}`} role={status.warn ? 'alert' : undefined}>{status.text}</p>
-          <div className="row">
-            <button type="button" onClick={() => void preview()} disabled={testing || lamps.length === 0}><Sunrise size={16} /> {testing ? 'Läuft …' : 'Ausprobieren'}</button>
-            {upload.signedIn && upload.state.error && <button type="button" onClick={upload.retry}>Erneut planen</button>}
+          <div className="row wrap">
+            <button type="button" onClick={() => void preview()} disabled={testing || lamps.length === 0}>{testing ? 'Geht gerade auf' : 'Ausprobieren'}</button>
+            {upload.signedIn && upload.state.error && <button type="button" onClick={upload.retry}>Noch einmal planen</button>}
           </div>
-          <p className="small muted">Einzelne Wecker nimmst du im Wecker selbst unter „Lichtwecker“ aus.</p>
         </div>
       )}
     </Panel>
   );
 }
 
-/** Eigene Gruppen anlegen, ändern und löschen */
-function GroupsPanel({ groups, devices, onChange }: { groups: LightGroup[]; devices: LightDevice[]; onChange: (groups: LightGroup[]) => void }) {
-  const [edit, setEdit] = useState<LightGroup | null>(null);
-  const save = (g: LightGroup) => {
-    onChange(groups.some((x) => x.id === g.id) ? groups.map((x) => (x.id === g.id ? g : x)) : [...groups, g]);
-    setEdit(null);
-  };
-  const names = (g: LightGroup) => groupMembers(g, devices).map((d) => d.name).join(', ') || 'keine Lampen';
-  return (
-    <Panel title="Gruppen" actions={!edit && <button type="button" onClick={() => setEdit({ id: newId(), name: '', members: [] })}><Plus size={16} /> Neue Gruppe</button>}>
-      {edit ? (
-        <GroupEditor group={edit} devices={devices} onSave={save} onCancel={() => setEdit(null)} isNew={!groups.some((g) => g.id === edit.id)} />
-      ) : groups.length === 0 ? (
-        <p className="small muted">Fasse Lampen zu Gruppen zusammen, z. B. „Wohnzimmer“ – dann schaltest, dimmst und färbst du sie gemeinsam, auch im Widget.</p>
-      ) : (
-        <ul className="list">
-          {groups.map((g, i) => (
-            <li key={g.id}>
-              <div className="grow light-name">
-                <strong>{g.name}</strong>
-                <span className="small muted">{names(g)}</span>
-              </div>
-              <button type="button" className="icon" onClick={() => onChange(moveItem(groups, i, -1))} disabled={i === 0} aria-label="Nach oben"><ChevronUp size={18} /></button>
-              <button type="button" className="icon" onClick={() => setEdit(g)} aria-label={`${g.name} bearbeiten`}><Pencil size={16} /></button>
-              <button type="button" className="icon" onClick={() => void askConfirm({ title: `Gruppe „${g.name}“ löschen?`, message: 'Die Lampen bleiben.', action: 'Löschen', danger: true }).then((ok) => ok && onChange(groups.filter((x) => x.id !== g.id)))} aria-label={`${g.name} löschen`}><Trash2 size={16} /></button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Panel>
-  );
-}
-
-function GroupEditor({ group, devices, onSave, onCancel, isNew }: { group: LightGroup; devices: LightDevice[]; onSave: (g: LightGroup) => void; onCancel: () => void; isNew: boolean }) {
+/** Eigene Gruppe anlegen, ändern oder löschen */
+function GroupSheet({ group, devices, isNew, onSave, onDelete, onClose }: { group: LightGroup; devices: LightDevice[]; isNew: boolean; onSave: (g: LightGroup) => void; onDelete: () => void; onClose: () => void }) {
   const [name, setName] = useState(group.name);
   const [members, setMembers] = useState<string[]>(group.members);
   const toggle = (id: string) => setMembers((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
   // Govee-eigene Gruppen nicht verschachteln
   const lamps = devices.filter((d) => d.power && !d.group);
+  const remove = () => void askConfirm({ title: `Gruppe „${group.name}“ löschen?`, message: 'Die Lampen bleiben.', action: 'Löschen', danger: true }).then((ok) => {
+    if (!ok) return;
+    onDelete();
+    onClose();
+  });
   return (
-    <form className="light-group-edit" onSubmit={(e) => { e.preventDefault(); if (members.length) onSave({ ...makeGroup(name, members, group.id) }); }}>
-      <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, z. B. Wohnzimmer" aria-label="Name der Gruppe" autoFocus={isNew} />
-      <ul className="list">
-        {lamps.map((d) => (
-          <li key={d.id}>
-            <label className="row grow">
-              <input type="checkbox" checked={members.includes(d.id)} onChange={() => toggle(d.id)} />
-              <span className="grow">{d.name}</span>
-            </label>
-          </li>
-        ))}
+    <Sheet title={isNew ? 'Neue Gruppe' : 'Gruppe'} submitLabel={isNew ? 'Anlegen' : 'Sichern'} submitDisabled={!members.length} onSubmit={() => { onSave(makeGroup(name, members, group.id)); onClose(); }} onClose={onClose}>
+      <NameField label="Name" value={name} onChange={setName} placeholder="Wohnzimmer" autoFocus={isNew} />
+      <ul className="list" style={{ ['--inset' as string]: '42px' }}>
+        {lamps.map((d) => <li key={d.id}><CheckCircle on={members.includes(d.id)} onClick={() => toggle(d.id)} label={d.name} /><span className="grow">{d.name}</span></li>)}
       </ul>
-      <div className="row end">
-        <button type="button" onClick={onCancel}>Abbrechen</button>
-        <button type="submit" className="primary" disabled={!members.length}>{isNew ? 'Gruppe anlegen' : 'Speichern'}</button>
-      </div>
-    </form>
+      {!isNew && <button type="button" className="row-button ruled danger" onClick={remove}>Gruppe löschen</button>}
+    </Sheet>
   );
 }

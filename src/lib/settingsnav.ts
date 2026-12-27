@@ -1,12 +1,10 @@
-/** Einstellungen wie in iOS: gruppierte Liste mit Unterseiten (#/einstellungen/<id>) und Suche. */
+/** Einstellungen: gruppierte Liste mit Unterseiten (#/einstellungen/<id>) und Suche. */
 
 export type SettingsId = 'design' | 'dashboard' | 'app' | 'face-id' | 'health' | 'orte' | 'siri' | 'sync' | 'claude' | 'zeitmaschine' | 'daten' | 'zuruecksetzen';
 
 export interface SettingsSection {
   id: SettingsId;
   title: string;
-  /** Farbe des Symbols */
-  color: string;
   /** Womit man es sonst noch findet */
   words: string;
   /** Nur in der iPhone-App */
@@ -16,24 +14,24 @@ export interface SettingsSection {
 /** Gruppen in der Reihenfolge der Liste */
 export const SETTINGS: SettingsSection[][] = [
   [
-    { id: 'design', title: 'Design', color: '#5856D6', words: 'hell dunkel dark mode farbe hintergrund hintergrundbild wallpaper aussehen' },
-    { id: 'dashboard', title: 'Name und Dashboard', color: '#34C759', words: 'titelbild spotify playlist begrüßung übersicht profil' },
-    { id: 'app', title: 'App und Mitteilungen', color: '#FF3B30', words: 'benachrichtigungen erinnerungen installieren home-bildschirm offline push test' },
+    { id: 'design', title: 'Design', words: 'hell dunkel dark mode farbe hintergrund hintergrundbild wallpaper aussehen' },
+    { id: 'dashboard', title: 'Name und Dashboard', words: 'titelbild spotify playlist begrüßung übersicht profil' },
+    { id: 'app', title: 'App und Mitteilungen', words: 'benachrichtigungen erinnerungen installieren home-bildschirm offline push test' },
   ],
   [
-    { id: 'face-id', title: 'Face ID', color: '#30B050', words: 'sperren code touch id privat schutz tagebuch finanzen', iphone: true },
-    { id: 'health', title: 'Apple Health', color: '#FF2D55', words: 'schritte schlaf workouts gesundheit', iphone: true },
-    { id: 'orte', title: 'Erinnern am Ort', color: '#007AFF', words: 'standort adresse ankommen supermarkt zuhause', iphone: true },
-    { id: 'siri', title: 'Siri und Kurzbefehle', color: '#1C1C1E', words: 'sprache aktionstaste', iphone: true },
+    { id: 'face-id', title: 'Face ID', words: 'sperren code touch id privat schutz tagebuch finanzen', iphone: true },
+    { id: 'health', title: 'Apple Health', words: 'schritte schlaf workouts gesundheit', iphone: true },
+    { id: 'orte', title: 'Erinnern am Ort', words: 'standort adresse ankommen supermarkt zuhause', iphone: true },
+    { id: 'siri', title: 'Siri und Kurzbefehle', words: 'sprache aktionstaste', iphone: true },
   ],
   [
-    { id: 'sync', title: 'Synchronisierung', color: '#32ADE6', words: 'cloud konto anmelden abmelden e-mail geräte supabase abgleich' },
-    { id: 'claude', title: 'Mit Claude verbinden', color: '#D97757', words: 'ki assistent connector mcp' },
-    { id: 'zeitmaschine', title: 'Zeitmaschine', color: '#FF9500', words: 'wiederherstellen früher stand verlauf zurückholen' },
+    { id: 'sync', title: 'Synchronisierung', words: 'cloud konto anmelden abmelden e-mail geräte supabase abgleich' },
+    { id: 'claude', title: 'Mit Claude verbinden', words: 'ki assistent connector mcp' },
+    { id: 'zeitmaschine', title: 'Zeitmaschine', words: 'wiederherstellen früher stand verlauf zurückholen' },
   ],
   [
-    { id: 'daten', title: 'Backup', color: '#8E8E93', words: 'daten export import herunterladen einspielen sichern datei json' },
-    { id: 'zuruecksetzen', title: 'Zurücksetzen', color: '#FF3B30', words: 'löschen beispieldaten alles neu' },
+    { id: 'daten', title: 'Backup', words: 'daten export import herunterladen einspielen sichern datei json' },
+    { id: 'zuruecksetzen', title: 'Zurücksetzen', words: 'löschen beispieldaten alles neu' },
   ],
 ];
 

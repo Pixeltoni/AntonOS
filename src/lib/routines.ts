@@ -1,5 +1,5 @@
 import type { DateStr, Habit, HabitLog, ID, Routine, RoutineRun, RoutineStep } from '../types';
-import { addDays, toDateStr } from './dates';
+import { addDays, toDateStr, hhmm } from './dates';
 import { habitSteps, isHabitDone } from './life';
 import type { FocusActivityState } from './native';
 
@@ -200,7 +200,7 @@ export function upcoming(run: RoutineRunState, routine: Pick<Routine, 'steps'>, 
 
 const clock = (ms: number) => {
   const d = new Date(ms);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return hhmm(d);
 };
 
 /** Live-Aktivität: Countdown des Schritts, darunter die nächsten Schritte mit Uhrzeit – die stimmen auch bei gesperrtem Handy */
@@ -229,7 +229,7 @@ export function routineActivityState(run: RoutineRunState, routine: Routine, now
     round: run.index + 1,
     rounds: routine.steps.length,
     detail: lines.join('\n'),
-    goal: `${step.icon} ${step.title}${untimed ? ' – abhaken' : ''}`,
+    goal: `${step.icon} ${step.title}${untimed ? ', abhaken' : ''}`,
   };
 }
 
@@ -246,4 +246,21 @@ export function habitCheck(habit: Habit, logs: HabitLog[], day: DateStr): { add?
   const portion = habitSteps(habit)[0] ?? habit.target;
   const amount = Math.round(((log?.amount ?? 0) + portion) * 1000) / 1000;
   return log ? { update: { id: log.id, amount } } : { add: { habitId: habit.id, date: day, amount } };
+}
+
+/** „Duschen 10“, „Wasser trinken 1,5 Min.“ → Titel und Minuten; ohne Zahl fünf Minuten */
+export function parseStep(text: string): { title: string; minutes: number } {
+  const m = text.trim().match(/^(.*\S)\s+(\d{1,3}(?:[.,]\d)?)\s*(?:min\.?|minuten?|m)?$/i);
+  if (!m) return { title: text.trim(), minutes: 5 };
+  return { title: m[1], minutes: Math.min(240, Math.round(Number(m[2].replace(',', '.')) * 2) / 2) };
+}
+
+/** Tauscht einen Schritt mit seinem Nachbarn */
+export function moveStep<T extends { id: ID }>(steps: T[], id: ID, by: -1 | 1): T[] {
+  const i = steps.findIndex((s) => s.id === id);
+  const j = i + by;
+  if (i < 0 || j < 0 || j >= steps.length) return steps;
+  const next = [...steps];
+  [next[i], next[j]] = [next[j], next[i]];
+  return next;
 }

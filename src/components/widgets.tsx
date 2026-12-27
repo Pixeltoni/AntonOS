@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
+import { Star, X } from 'lucide-react';
 import type { WidgetVariant } from '../types';
-import { addDays, formatDate, isoWeek, relativeLabel, today } from '../lib/dates';
+import { addDays, isoWeek, longDate, relativeLabel, today } from '../lib/dates';
 import { onDay, sortEntries } from '../lib/calendar';
 import { useCalendarEntries } from './calendar';
 import { periodProgress, safeImageSrc } from '../lib/life';
-import { Progress } from './ui';
+import { Sym } from './icons';
+import { Empty, Meter } from './ui';
 
 /** Liest ein Bild ein und verkleinert es, damit der Browser-Speicher nicht überläuft. */
 export function resizeImage(file: File, maxSize = 900): Promise<string> {
@@ -28,22 +30,16 @@ export function resizeImage(file: File, maxSize = 900): Promise<string> {
   });
 }
 
-/** Bild per URL oder Upload wählen. */
+/** Bild aus der Mediathek oder per Link */
 export function ImageInput({ value, onChange, label = 'Bild', maxSize = 900 }: { value: string; onChange: (v: string) => void; label?: string; maxSize?: number }) {
   const file = useRef<HTMLInputElement>(null);
-  const isUpload = value.startsWith('data:');
+  const safe = safeImageSrc(value);
   return (
-    <div className="row">
-      <input
-        className="grow"
-        placeholder={`${label}: URL einfügen …`}
-        value={isUpload ? '(hochgeladenes Bild)' : value}
-        readOnly={isUpload}
-        onChange={(e) => onChange(e.target.value)}
-        aria-label={`${label}-URL`}
-      />
-      <button type="button" onClick={() => file.current?.click()} title="Bild hochladen">📷</button>
-      {value && <button type="button" className="icon" onClick={() => onChange('')} aria-label="Bild entfernen">×</button>}
+    <div className="image-input">
+      {safe && <img src={safe} alt="" />}
+      <button type="button" onClick={() => file.current?.click()}>{value ? 'Anderes wählen' : `${label} wählen`}</button>
+      {!value.startsWith('data:') && <input inputMode="url" placeholder="oder Link" value={value} onChange={(e) => onChange(e.target.value)} aria-label={`Link zum ${label}`} />}
+      {value && <button type="button" className="icon" onClick={() => onChange('')} aria-label={`${label} entfernen`}><X size={20} aria-hidden="true" /></button>}
       <input
         ref={file}
         type="file"
@@ -59,39 +55,21 @@ export function ImageInput({ value, onChange, label = 'Bild', maxSize = 900 }: {
   );
 }
 
-const GRADIENTS = [
-  ['#f97316', '#7c2d12'],
-  ['#6366f1', '#1e1b4b'],
-  ['#10b981', '#064e3b'],
-  ['#ec4899', '#500724'],
-  ['#0ea5e9', '#0c4a6e'],
-  ['#eab308', '#713f12'],
-];
-
-/** Titelbild oder – ohne Bild – ein farbiger Verlauf mit Emoji. */
-export function Cover({ src, seed, emoji, className = '' }: { src?: string; seed: string; emoji?: string; className?: string }) {
+/** Titelbild; ohne Bild eine ruhige Fläche mit Symbol */
+export function Cover({ src, emoji, className = '' }: { src?: string; emoji?: string; className?: string }) {
   const safe = safeImageSrc(src);
   if (safe) return <img className={`cover ${className}`} src={safe} alt="" loading="lazy" />;
-  const hash = [...seed].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 0);
-  const [a, b] = GRADIENTS[hash % GRADIENTS.length];
-  return (
-    <div className={`cover placeholder ${className}`} style={{ background: `linear-gradient(135deg, ${a}, ${b})` }}>
-      {emoji}
-    </div>
-  );
+  return <div className={`cover placeholder ${className}`} aria-hidden="true">{emoji && <Sym emoji={emoji} size={26} />}</div>;
 }
 
 export function Stars({ value, onChange }: { value: number; onChange?: (v: number) => void }) {
+  const star = (n: number) => <Star size={onChange ? 24 : 15} strokeWidth={1.6} fill={n <= value ? 'currentColor' : 'none'} aria-hidden="true" />;
   return (
-    <span className="stars" aria-label={`${value} von 5 Sternen`}>
+    <span className="stars" role={onChange ? 'group' : 'img'} aria-label={`${value} von 5 Sternen`}>
       {[1, 2, 3, 4, 5].map((n) =>
-        onChange ? (
-          <button key={n} type="button" className={n <= value ? 'on' : ''} onClick={() => onChange(n === value ? 0 : n)} aria-label={`${n} Sterne`}>
-            ★
-          </button>
-        ) : (
-          <span key={n} className={n <= value ? 'on' : ''}>★</span>
-        ),
+        onChange
+          ? <button key={n} type="button" className={n <= value ? 'on' : ''} onClick={() => onChange(n === value ? 0 : n)} aria-label={n === 1 ? 'Ein Stern' : `${n} Sterne`} aria-pressed={n <= value}>{star(n)}</button>
+          : <i key={n} className={n <= value ? 'on' : ''}>{star(n)}</i>,
       )}
     </span>
   );
@@ -106,33 +84,31 @@ function useNow(intervalMs: number): Date {
   return now;
 }
 
+/** Uhr für die Übersicht: Zeit groß, Datum leise; ausführlich mit Zifferblatt aus Strichen */
 export function Clock({ variant = 'standard' }: { variant?: WidgetVariant }) {
   const now = useNow(1000);
-  const s = now.getSeconds();
-  const m = now.getMinutes() + s / 60;
+  const m = now.getMinutes() + now.getSeconds() / 60;
   const h = (now.getHours() % 12) + m / 60;
-  const hand = (deg: number, len: number, width: number, cls = '') => (
-    <line x1="50" y1="50" x2={50 + len * Math.sin((deg * Math.PI) / 180)} y2={50 - len * Math.cos((deg * Math.PI) / 180)} strokeWidth={width} className={cls} />
-  );
+  const at = (deg: number, r: number) => [50 + r * Math.sin((deg * Math.PI) / 180), 50 - r * Math.cos((deg * Math.PI) / 180)];
+  const line = (deg: number, from: number, to: number, key?: number) => {
+    const [x1, y1] = at(deg, from);
+    const [x2, y2] = at(deg, to);
+    return <line key={key} x1={x1} y1={y1} x2={x2} y2={y2} />;
+  };
+  const [dx, dy] = at(now.getSeconds() * 6, 40);
   return (
-    <div className={`clock ${variant}`}>
-      {variant !== 'kompakt' && (
-        <svg viewBox="0 0 100 100" role="img" aria-label={now.toLocaleTimeString('de-DE')}>
-          {Array.from({ length: 12 }, (_, i) => {
-            const a = (i * 30 * Math.PI) / 180;
-            return <line key={i} x1={50 + 40 * Math.sin(a)} y1={50 - 40 * Math.cos(a)} x2={50 + 45 * Math.sin(a)} y2={50 - 45 * Math.cos(a)} strokeWidth={i % 3 === 0 ? 2 : 1} />;
-          })}
-          {hand(h * 30, 24, 3)}
-          {hand(m * 6, 34, 2)}
-          {hand(s * 6, 38, 1, 'second')}
-          <circle cx="50" cy="50" r="2" />
+    <div className="face">
+      {variant === 'detail' && (
+        <svg viewBox="0 0 100 100" className="sketch" aria-hidden="true">
+          <g className="thin">{Array.from({ length: 12 }, (_, i) => line(i * 30, 44, 47, i))}</g>
+          {line(h * 30, 0, 22)}{line(m * 6, 0, 34)}
+          <circle className="dot" cx={dx} cy={dy} r="2.6" />
         </svg>
       )}
-      <div className="clock-text">
-        <strong>{now.toLocaleTimeString('de-DE', variant === 'kompakt' ? { hour: '2-digit', minute: '2-digit' } : undefined)}</strong>
-        <span className="muted">{now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
-        {variant === 'detail' && <span className="muted small">KW {isoWeek(now)} · {now.getFullYear()}</span>}
-      </div>
+      <span className="grow">
+        <strong>{now.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}</strong>
+        <small>{now.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}{variant === 'detail' && `, KW ${isoWeek(now)}`}</small>
+      </span>
     </div>
   );
 }
@@ -153,18 +129,7 @@ export function PeriodBars({ variant = 'standard' }: { variant?: WidgetVariant }
     ['Jahr', p.year, rest(p.year, daysInYear, 'Tage')],
   ];
   const rows = variant === 'kompakt' ? [all[0], all[3]] : all;
-  return (
-    <div className="period">
-      {rows.map(([label, v, left]) => (
-        <div key={label} className="period-row">
-          <Progress value={v} />
-          <span className="muted small">
-            {label}: {Math.floor(v)} %{variant === 'detail' && ` · ${left}`}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
+  return <ul className="meters">{rows.map(([label, v, left]) => <Meter key={label} name={label} text={variant === 'detail' ? left : `${Math.floor(v)} %`} share={v / 100} />)}</ul>;
 }
 
 /** Terminliste für die nächsten Tage – die kompakte Variante des Kalenders. */
@@ -174,28 +139,17 @@ export function Agenda({ days }: { days: number }) {
   const list = Array.from({ length: days }, (_, i) => addDays(t, i))
     .map((d) => ({ d, items: sortEntries(entries.filter((e) => onDay(e, d) && !e.done)) }))
     .filter((x) => x.items.length > 0);
-  if (list.length === 0) return <p className="empty">Keine Termine in den nächsten {days} Tagen.</p>;
+  if (list.length === 0) return <Empty>Keine Termine in den nächsten {days} Tagen.</Empty>;
   return (
-    <ul className="agenda">
+    <>
       {list.map(({ d, items }) => (
-        <li key={d}>
-          <span className="agenda-day">{d === t ? 'Heute' : relativeLabel(d, t) === 'morgen' ? 'Morgen' : formatDate(d).slice(0, 9)}</span>
-          <div className="col">
-            {items.map((e) => (
-              <a
-                key={e.key}
-                href={e.href ?? '#/kalender'}
-                className={`cal-item ${e.kind} ${e.priority ? `prio-${e.priority}` : ''} ${e.kind === 'event' && e.color ? 'colored' : ''}`}
-                style={e.color ? ({ ['--c' as string]: e.color } as React.CSSProperties) : undefined}
-              >
-                {e.priority === 'hoch' && <span className="prio-flag" aria-label="wichtig" />}
-                {e.time && <span className="cal-time">{e.time}</span>}
-                <span className="cal-label">{e.label}</span>
-              </a>
-            ))}
-          </div>
-        </li>
+        <section key={d}>
+          <h3>{d === t ? 'Heute' : relativeLabel(d, t) === 'morgen' ? 'Morgen' : longDate(d)}</h3>
+          <ul className="list day-list">
+            {items.map((e) => <li key={e.key}><a className="grow" href={e.href ?? '#/kalender'}><time>{e.time || 'Tag'}</time><span className="grow"><strong>{e.label}</strong>{e.location && <small>{e.location}</small>}</span></a></li>)}
+          </ul>
+        </section>
       ))}
-    </ul>
+    </>
   );
 }

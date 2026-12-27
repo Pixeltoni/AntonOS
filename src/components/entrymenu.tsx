@@ -3,13 +3,11 @@ import { useStore } from '../store';
 import type { DateStr, Task } from '../types';
 import { deleteEvent, feedIdFor } from '../lib/ioscal';
 import { moveEvent, timeRange, type CalendarEntry } from '../lib/calendar';
-import { parseDate, relativeLabel, today } from '../lib/dates';
+import { longDate, relativeLabel, today } from '../lib/dates';
 import { entryShareText, taskShareText } from '../lib/share';
 import { stripEmoji } from './icons';
 import { askConfirm } from './dialog';
-import type { PressMenu } from './pressmenu';
-import { useShareEntry } from './pressmenu';
-import type { MenuEntry } from './springboard';
+import { useShareEntry, type MenuEntry, type PressMenu } from './pressmenu';
 import { useTaskActions, useTaskUI } from './taskui';
 import { useDelete, useUndoable } from './undo';
 
@@ -18,7 +16,7 @@ const cap = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
 /** Rückfrage, bevor ein Termin auch aus dem iPhone-Kalender verschwindet (lässt sich dort nicht widerrufen) */
 export const askPhoneDelete = (cal?: { name: string; writable?: boolean }) =>
   cal?.writable === false
-    ? askConfirm({ title: 'Termin ausblenden?', message: `„${cal.name}“ ist schreibgeschützt – Daywerk zeigt ihn dann nicht mehr.`, action: 'Ausblenden', danger: true })
+    ? askConfirm({ title: 'Termin ausblenden?', message: `„${cal.name}“ ist schreibgeschützt. Daywerk zeigt den Termin dann nicht mehr.`, action: 'Ausblenden', danger: true })
     : askConfirm({ title: 'Termin löschen?', message: 'Er verschwindet auch aus deinem iPhone-Kalender.', action: 'Löschen', danger: true });
 
 /** Menü einer Aufgabe */
@@ -29,18 +27,18 @@ export function useTaskMenu() {
   return (task: Task): PressMenu => {
     const done = task.status === 'erledigt';
     const entries: MenuEntry[] = done
-      ? [{ label: 'Wieder öffnen', icon: <RotateCcw size={18} />, run: () => actions.reopen([task.id]) }]
+      ? [{ label: 'Wieder öffnen', icon: <RotateCcw size={22} />, run: () => actions.reopen([task.id]) }]
       : [
-          { label: 'Erledigt', icon: <Check size={18} />, run: () => actions.complete([task.id]) },
-          { label: 'Auf morgen', icon: <CalendarArrowDown size={18} />, run: () => actions.tomorrow([task.id]) },
-          { label: 'Verschieben …', icon: <CalendarClock size={18} />, run: () => ui.later([task.id]) },
-          { label: 'Fokus starten', icon: <Play size={18} />, run: () => actions.startFocus(task) },
+          { label: 'Erledigt', icon: <Check size={22} />, quick: true, run: () => actions.complete([task.id]) },
+          { label: 'Auf morgen', icon: <CalendarArrowDown size={22} />, quick: true, run: () => actions.tomorrow([task.id]) },
+          { label: 'Fokus starten', icon: <Play size={22} />, quick: true, run: () => actions.startFocus(task) },
+          { label: 'Verschieben …', icon: <CalendarClock size={22} />, section: true, run: () => ui.later([task.id]) },
         ];
     entries.push(
-      { label: 'Bearbeiten', icon: <Pencil size={18} />, section: true, run: () => ui.open(task.id) },
-      { label: task.flagged ? 'Markierung entfernen' : 'Markieren', icon: <Flag size={18} />, run: () => actions.flag([task.id]) },
+      { label: 'Bearbeiten', icon: <Pencil size={22} />, run: () => ui.open(task.id) },
+      { label: task.flagged ? 'Markierung entfernen' : 'Markieren', icon: <Flag size={22} />, run: () => actions.flag([task.id]) },
       share(taskShareText(task)),
-      { label: 'Löschen', icon: <Trash2 size={18} />, danger: true, section: true, run: () => actions.remove([task.id]) },
+      { label: 'Löschen', icon: <Trash2 size={22} />, danger: true, section: true, run: () => actions.remove([task.id]) },
     );
     return {
       title: task.title,
@@ -66,13 +64,13 @@ export function useEntryMenu(edit?: (e: CalendarEntry, day: DateStr) => void) {
     // Abonnierte Kalender kommen beim nächsten Abgleich ohnehin wieder
     const own = !!ev && (!ev.feedId || !!ev.ext);
     const entries: MenuEntry[] = [];
-    if (ev && edit) entries.push({ label: 'Bearbeiten', icon: <Pencil size={18} />, run: () => edit(e, day) });
-    else entries.push({ label: 'Öffnen', icon: <ExternalLink size={18} />, run: () => (location.hash = e.href ?? `#/kalender/${day}`) });
+    if (ev && edit) entries.push({ label: 'Bearbeiten', icon: <Pencil size={22} />, run: () => edit(e, day) });
+    else entries.push({ label: 'Öffnen', icon: <ExternalLink size={22} />, run: () => (location.hash = e.href ?? `#/kalender/${day}`) });
     if (ev && own && !ev.repeat && cal?.writable !== false) {
       const shift = (days: number) => undoable(`„${ev.title}“ verschoben`, (d) => ({ ...d, events: d.events.map((x) => (x.id === ev.id ? { ...x, ...moveEvent(x, days, 0) } : x)) }));
       entries.push(
-        { label: 'Einen Tag später', icon: <CalendarArrowDown size={18} />, run: () => shift(1) },
-        { label: 'Eine Woche später', icon: <CalendarClock size={18} />, run: () => shift(7) },
+        { label: 'Einen Tag später', icon: <CalendarArrowDown size={22} />, run: () => shift(1) },
+        { label: 'Eine Woche später', icon: <CalendarClock size={22} />, run: () => shift(7) },
       );
     }
     entries.push(share(entryShareText(e, day)));
@@ -80,13 +78,13 @@ export function useEntryMenu(edit?: (e: CalendarEntry, day: DateStr) => void) {
       if (ev.repeat) {
         const repeat = ev.repeat;
         entries.push({
-          label: 'Nur diesen löschen', icon: <CalendarX2 size={18} />, danger: true, section: true,
+          label: 'Nur diesen löschen', icon: <CalendarX2 size={22} />, danger: true, section: true,
           run: () => undoable(`„${ev.title}“ gelöscht`, (d) => ({ ...d, events: d.events.map((x) => (x.id === ev.id ? { ...x, repeat: { ...repeat, except: [...(repeat.except ?? []), day] } } : x)) })),
         });
       }
       entries.push({
         label: ev.repeat ? 'Serie löschen' : cal?.writable === false ? 'Ausblenden' : 'Löschen',
-        icon: <Trash2 size={18} />,
+        icon: <Trash2 size={22} />,
         danger: true,
         section: !ev.repeat,
         run: () => {
@@ -97,8 +95,8 @@ export function useEntryMenu(edit?: (e: CalendarEntry, day: DateStr) => void) {
     }
     return {
       title: stripEmoji(e.label),
-      hint: `${parseDate(day).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'long' })} · ${timeRange(e)}`,
-      detail: [e.location, e.note].filter(Boolean).join(' · ') || undefined,
+      hint: `${longDate(day)}, ${timeRange(e)}`,
+      detail: [e.location, e.note].filter(Boolean).join(', ') || undefined,
       entries,
     };
   };

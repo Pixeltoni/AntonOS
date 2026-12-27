@@ -28,15 +28,12 @@ export function planningWeek(t: DateStr): DateStr {
 
 export const weekNumber = (monday: DateStr): number => isoWeek(parseDate(monday));
 
-const MONTHS_SHORT = ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.'];
-
-/** „16.–22. Nov.“ bzw. über den Monatswechsel „30. Nov. – 6. Dez.“ */
+/** „9. bis 15. November“ bzw. über den Monatswechsel „30. November bis 6. Dezember“ */
 export function weekRange(monday: DateStr): string {
   const a = parseDate(monday);
   const b = parseDate(addDays(monday, 6));
-  const month = (d: Date) => MONTHS_SHORT[d.getMonth()];
-  if (a.getMonth() === b.getMonth()) return `${a.getDate()}.–${b.getDate()}. ${month(b)}`;
-  return `${a.getDate()}. ${month(a)} – ${b.getDate()}. ${month(b)}`;
+  const month = (d: Date) => d.toLocaleDateString('de-DE', { month: 'long' });
+  return `${a.getDate()}.${a.getMonth() === b.getMonth() ? '' : ` ${month(a)}`} bis ${b.getDate()}. ${month(b)}`;
 }
 
 export const planFor = (plans: WeekPlan[] | undefined, monday: DateStr): WeekPlan | undefined => (plans ?? []).find((p) => p.week === monday);
@@ -311,7 +308,7 @@ export interface FocusSuggestion extends Omit<WeekFocus, 'id' | 'done'> {
 
 export type SuggestionSources = FocusSources & Pick<Data, 'exams' | 'courses' | 'tasks' | 'goals' | 'projects' | 'pots' | 'weekPlans'>;
 
-const shortDay = (d: DateStr) => parseDate(d).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
+const dayMonth = (d: DateStr) => parseDate(d).toLocaleDateString('de-DE', { day: 'numeric', month: 'long' });
 const roundTo = (n: number, step: number) => Math.round(n / step) * step;
 
 /** Lernzeit pro Woche bis zu einer Prüfung: Rest des Lernplans gleichmäßig verteilt, sonst nach Nähe */
@@ -357,7 +354,7 @@ export function focusSuggestions(src: SuggestionSources, monday: DateStr): Focus
       icon: '📚',
       text: `${hoursText(minutes)} Std. für ${name} lernen`,
       measure: { kind: 'lernen', refId: exam.courseId, target: minutes },
-      hint: `${exam.title} am ${shortDay(exam.date)}`,
+      hint: `${exam.title} am ${dayMonth(exam.date)}`,
     });
   }
 
@@ -382,11 +379,11 @@ export function focusSuggestions(src: SuggestionSources, monday: DateStr): Focus
   }
 
   for (const t of src.tasks.filter((x) => inTaskList(x) && x.status !== 'erledigt' && !x.someday && x.due !== null && x.due <= end && (x.priority === 'hoch' || x.flagged)).sort(byUrgency).slice(0, 3)) {
-    push({ key: `task-${t.id}`, icon: '✅', text: t.title, hint: t.due! < monday ? 'Überfällig' : `Frist ${shortDay(t.due!)}` });
+    push({ key: `task-${t.id}`, icon: '✅', text: t.title, hint: t.due! < monday ? 'Überfällig' : `Frist am ${dayMonth(t.due!)}` });
   }
 
   for (const p of src.projects.filter((x) => x.status !== 'abgeschlossen' && x.status !== 'pausiert' && x.due && x.due >= monday && x.due <= addDays(monday, 13))) {
-    push({ key: `projekt-${p.id}`, icon: '🚀', text: `„${p.title}“ fertig machen`, hint: `Frist ${shortDay(p.due!)}` });
+    push({ key: `projekt-${p.id}`, icon: '🚀', text: `„${p.title}“ fertig machen`, hint: `Frist am ${dayMonth(p.due!)}` });
   }
   return out.slice(0, 8);
 }

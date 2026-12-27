@@ -1,11 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { App as NativeApp } from '@capacitor/app';
+import { Car, Headphones, Laptop, Music2, Pause, Play, SkipBack, SkipForward, Smartphone, Speaker, Tablet, Tv, Volume2, X } from 'lucide-react';
 import { useStore } from '../store';
 import type { WidgetVariant } from '../types';
-import { App as NativeApp } from '@capacitor/app';
-import { api, completeLogin, deviceIcon, handleRedirect, isNativeCallback, loadToken, login, logout, accessToken, parseCallback, findPhone, pickDevice, redirectUri, spotifyAppUri, SpotifyError, type Device } from '../lib/spotify';
+import { api, completeLogin, deviceKind, handleRedirect, isNativeCallback, loadToken, login, logout, accessToken, parseCallback, findPhone, pickDevice, redirectUri, spotifyAppUri, SpotifyError, type Device, type DeviceKind } from '../lib/spotify';
 import { isNativeApp } from '../lib/native';
 import { safeImageSrc, spotifyEmbedUrl } from '../lib/life';
-import { Empty, Panel } from './ui';
+import type { Line } from '../lib/headline';
+import { inline } from '../lib/headline';
+import { Float } from './float';
+import { CopyLine } from './copyline';
+import { Empty, Panel, Regler, Row } from './ui';
 
 /* ---------- Minimale Typen für Web API und Web Playback SDK ---------- */
 
@@ -379,59 +384,39 @@ export function SpotifyProvider({ children }: { children: ReactNode }) {
 /* ---------- Oberfläche ---------- */
 
 const fmt = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
+const artists = (t: Track) => t.artists.map((a) => a.name).join(', ');
+const DEVICE_ICONS: Record<DeviceKind, ReactNode> = {
+  handy: <Smartphone size={22} />, computer: <Laptop size={22} />, tablet: <Tablet size={22} />, box: <Speaker size={22} />, tv: <Tv size={22} />, auto: <Car size={22} />, andere: <Headphones size={22} />,
+};
+
+
+const DASHBOARD = <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">Spotify Developer Dashboard</a>;
 
 function Setup() {
   const { data, updateSettings } = useStore();
   const [id, setId] = useState(data.settings.spotifyClientId);
-  const uri = redirectUri();
   return (
-    <div className="col spotify-setup">
-      <p>So verbindest du Daywerk einmalig mit deinem Spotify-Konto:</p>
-      <ol className="small">
-        <li>Öffne das <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">Spotify Developer Dashboard</a> und melde dich an.</li>
-        <li>Klicke auf <strong>Create app</strong>. Name und Beschreibung sind egal (z. B. „Daywerk“).</li>
-        <li>
-          Trage als <strong>Redirect URI</strong> genau diese Adresse ein:
-          <div className="row">
-            <code className="grow">{uri}</code>
-            <button type="button" onClick={() => navigator.clipboard?.writeText(uri)}>Kopieren</button>
-          </div>
-        </li>
-        {isNativeApp() && (
-          <li>
-            Nutzt du Daywerk auch im Browser? Dann trage dort zusätzlich die Adresse ein, die Daywerk im Browser hier anzeigt – eine Spotify-App kann mehrere Redirect URIs haben.
-          </li>
-        )}
-        <li>Wähle bei den APIs <strong>Web API</strong> und <strong>Web Playback SDK</strong> aus und speichere.</li>
-        <li>Kopiere die <strong>Client ID</strong> aus den Einstellungen der App hier hinein:</li>
+    <Panel title="Einmal einrichten">
+      <ol className="steps">
+        <li>Öffne das {DASHBOARD} und melde dich an.</li>
+        <li>Tipp auf „Create app“. Name und Beschreibung sind egal, zum Beispiel „Daywerk“.</li>
+        <li>Trag als „Redirect URI“ genau diese Adresse ein:<CopyLine text={redirectUri()} /></li>
+        {isNativeApp() && <li>Nutzt du Daywerk auch im Browser? Dann trag dort zusätzlich die Adresse ein, die Daywerk im Browser hier zeigt. Mehrere sind erlaubt.</li>}
+        <li>Wähl bei den APIs „Web API“ und „Web Playback SDK“ und speichere.</li>
+        <li>Kopier die „Client ID“ aus den Einstellungen der App hierher:</li>
       </ol>
       <form
-        className="row"
+        className="stack"
         onSubmit={(e) => {
           e.preventDefault();
           updateSettings({ spotifyClientId: id.trim() });
         }}
       >
-        <input className="grow" placeholder="Client ID" value={id} onChange={(e) => setId(e.target.value)} aria-label="Spotify Client ID" />
-        <button className="primary" type="submit" disabled={!/^[a-f0-9]{32}$/i.test(id.trim())}>Speichern</button>
+        <input placeholder="Client ID" value={id} onChange={(e) => setId(e.target.value)} aria-label="Spotify Client ID" autoCapitalize="off" autoCorrect="off" />
+        <button className="primary wide" type="submit" disabled={!/^[a-f0-9]{32}$/i.test(id.trim())}>Weiter</button>
       </form>
-      <p className="muted small">Die Client ID ist nicht geheim. Dein Login-Token bleibt nur auf diesem Gerät und wird nicht ins Backup übernommen.</p>
-    </div>
-  );
-}
-
-/** In der App braucht die Spotify-App im Dashboard eine zweite Redirect URI. */
-function NativeRedirectHint() {
-  const uri = redirectUri();
-  return (
-    <div className="muted small">
-      Klappt der Login in der App nicht („Invalid redirect URI“)? Trage im{' '}
-      <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">Spotify Developer Dashboard</a> bei deiner App zusätzlich diese Redirect URI ein:
-      <div className="row">
-        <code className="grow">{uri}</code>
-        <button type="button" onClick={() => navigator.clipboard?.writeText(uri)}>Kopieren</button>
-      </div>
-    </div>
+      <p className="note">Die Client ID ist nicht geheim. Deine Anmeldung bleibt auf diesem Gerät und kommt nicht ins Backup.</p>
+    </Panel>
   );
 }
 
@@ -443,161 +428,65 @@ function Embed() {
   return <iframe title="Spotify-Playlist" src={embed} className="spotify" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" />;
 }
 
-export function NowPlaying({ mini = false }: { mini?: boolean }) {
-  const s = useSpotify();
-  const { state, deviceId, busy, clientId } = s;
-  const track = state?.item;
-  const cover = safeImageSrc(track?.album.images[0]?.url);
-  const playing = state?.is_playing ?? false;
-  const call = (path: string, method = 'POST') => s.command(() => api(clientId, path, { method }));
+interface Queue { currently_playing: Track | null; queue: Track[] }
 
+/** Zurück, Abspielen, Weiter */
+function Controls() {
+  const s = useSpotify();
+  const playing = s.state?.is_playing ?? false;
+  const call = (path: string, method = 'POST') => void s.command(() => api(s.clientId, path, { method }));
   return (
-    <div className={`now-playing ${mini ? 'mini' : ''}`}>
-      {cover ? <img src={cover} alt="" className="np-cover" /> : <div className="np-cover placeholder">🎵</div>}
-      <div className="np-info">
-        <strong className="np-title">{track?.name ?? 'Gerade läuft nichts'}</strong>
-        <span className="muted small">{track ? track.artists.map((a) => a.name).join(', ') : 'Wähle eine Playlist oder starte die Wiedergabe.'}</span>
-        {track && !mini && (
-          <div className="np-progress">
-            <span className="small muted">{fmt(state?.progress_ms ?? 0)}</span>
-            <div className="progress grow"><span style={{ width: `${((state?.progress_ms ?? 0) / track.duration_ms) * 100}%` }} /></div>
-            <span className="small muted">{fmt(track.duration_ms)}</span>
-          </div>
-        )}
-        <div className="np-controls">
-          <button onClick={() => call('/me/player/previous')} disabled={busy || !state} aria-label="Zurück">⏮</button>
-          <button
-            className="primary"
-            onClick={() => (playing ? call('/me/player/pause', 'PUT') : s.resume())}
-            disabled={busy}
-            aria-label={playing ? 'Pause' : 'Abspielen'}
-          >
-            {playing ? '⏸' : '▶'}
-          </button>
-          <button onClick={() => call('/me/player/next')} disabled={busy || !state} aria-label="Weiter">⏭</button>
-          {!mini && state?.device?.volume_percent != null && (
-            <input
-              type="range"
-              min={0}
-              max={100}
-              defaultValue={state.device.volume_percent}
-              key={state.device.id}
-              onChange={(e) => {
-                const v = e.target.value;
-                void s.command(() => api(clientId, `/me/player/volume?volume_percent=${v}`, { method: 'PUT' }));
-              }}
-              aria-label="Lautstärke"
-            />
-          )}
-        </div>
-        {!mini && (
-          <span className="muted small">
-            {state?.device ? `🔊 ${state.device.name}` : 'Kein aktives Gerät'}
-            {deviceId && state?.device?.id !== deviceId && (
-              <> · <button className="link" onClick={() => s.playHere()}>Hier im Browser abspielen</button></>
-            )}
-          </span>
-        )}
-      </div>
+    <div className="song-controls">
+      <button type="button" className="icon" onClick={() => call('/me/player/previous')} disabled={s.busy || !s.state} aria-label="Zurück"><SkipBack size={26} fill="currentColor" /></button>
+      <button type="button" className="primary round" onClick={() => (playing ? call('/me/player/pause', 'PUT') : void s.resume())} disabled={s.busy} aria-label={playing ? 'Pause' : 'Abspielen'}>
+        {playing ? <Pause size={28} fill="currentColor" /> : <Play size={28} fill="currentColor" />}
+      </button>
+      <button type="button" className="icon" onClick={() => call('/me/player/next')} disabled={s.busy || !s.state} aria-label="Weiter"><SkipForward size={26} fill="currentColor" /></button>
     </div>
   );
 }
 
-/* ---------- Spotify-Karte im Stil des Spotify-Players ---------- */
-
-const FALLBACK_COLOR = '#8a3b12';
-
-/** Durchschnittsfarbe eines Covers, abgedunkelt für gut lesbare weiße Schrift. */
-function useCoverColor(url: string | null): string {
-  const [color, setColor] = useState(FALLBACK_COLOR);
-  useEffect(() => {
-    if (!url) {
-      setColor(FALLBACK_COLOR);
-      return;
-    }
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      try {
-        const canvas = document.createElement('canvas');
-        canvas.width = canvas.height = 8;
-        const ctx = canvas.getContext('2d')!;
-        ctx.drawImage(img, 0, 0, 8, 8);
-        const px = ctx.getImageData(0, 0, 8, 8).data;
-        let r = 0, g = 0, b = 0;
-        for (let i = 0; i < px.length; i += 4) {
-          r += px[i];
-          g += px[i + 1];
-          b += px[i + 2];
-        }
-        const n = px.length / 4;
-        [r, g, b] = [r / n, g / n, b / n];
-        const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-        const k = lum > 0.42 ? 0.42 / lum : 1;
-        setColor(`rgb(${Math.round(r * k)}, ${Math.round(g * k)}, ${Math.round(b * k)})`);
-      } catch {
-        setColor(FALLBACK_COLOR);
-      }
-    };
-    img.onerror = () => setColor(FALLBACK_COLOR);
-    img.src = url;
-  }, [url]);
-  return color;
-}
-
-function SpotifyLogo() {
+/** Regler für die Lautstärke; schickt erst, wenn er losgelassen wird */
+function Volume({ level }: { level: number }) {
+  const s = useSpotify();
+  const [value, setValue] = useState(level);
+  const send = () => void s.command(() => api(s.clientId, `/me/player/volume?volume_percent=${value}`, { method: 'PUT' }));
   return (
-    <svg className="sp-logo" viewBox="0 0 24 24" aria-label="Spotify" role="img">
-      <circle cx="12" cy="12" r="12" fill="#fff" />
-      <path
-        fill="#000"
-        d="M17.5 16.6a.75.75 0 0 1-1 .25c-2.8-1.7-6.3-2.1-10.4-1.1a.75.75 0 1 1-.35-1.45c4.5-1 8.4-.6 11.5 1.3.35.2.46.66.25 1Zm1.45-3.25a.94.94 0 0 1-1.3.3c-3.2-2-8.1-2.55-11.9-1.4a.94.94 0 1 1-.55-1.8c4.35-1.3 9.75-.68 13.4 1.6.45.27.6.86.35 1.3Zm.13-3.4C15.2 7.65 8.85 7.45 5.15 8.57a1.12 1.12 0 1 1-.65-2.15c4.25-1.3 11.3-1.05 15.75 1.6a1.12 1.12 0 0 1-1.17 1.93Z"
-      />
-    </svg>
+    <div className="row volume">
+      <Volume2 size={20} aria-hidden />
+      <Regler min={0} max={100} step={5} value={value} onChange={setValue} label="Lautstärke" onPointerUp={send} onKeyUp={send} />
+    </div>
   );
 }
 
-interface Queue { currently_playing: Track | null; queue: Track[] }
-
-/** Name und Link der aktuellen Playlist bzw. des Albums. */
-function useContextInfo(context: PlaybackContext | null, track: Track | null | undefined) {
-  const { clientId } = useSpotify();
-  const [info, setInfo] = useState<{ uri: string; name: string; image: string | null } | null>(null);
-  const uri = context?.uri ?? null;
-  useEffect(() => {
-    if (!uri) {
-      setInfo(null);
-      return;
-    }
-    const [, type, id] = uri.split(':');
-    if (type !== 'playlist' && type !== 'album') {
-      setInfo(null);
-      return;
-    }
-    let cancelled = false;
-    api<{ name: string; images: Image[] | null }>(clientId, `/${type}s/${id}?fields=name,images`)
-      .then((r) => !cancelled && r && setInfo({ uri, name: r.name, image: r.images?.[0]?.url ?? null }))
-      .catch(() => !cancelled && setInfo(null));
-    return () => {
-      cancelled = true;
-    };
-  }, [uri, clientId]);
-  if (info && info.uri === uri) return info;
-  return track ? { uri: track.uri, name: track.album.name, image: track.album.images[0]?.url ?? null } : null;
+/** Cover, Titel, wie weit er ist, und die Knöpfe */
+function Song() {
+  const s = useSpotify();
+  const track = s.state?.item ?? null;
+  const cover = safeImageSrc(track?.album.images[0]?.url);
+  const playing = s.state?.is_playing ?? false;
+  const at = s.state?.progress_ms ?? 0;
+  return (
+    <div className={`song ${playing ? 'playing' : ''}`}>
+      {cover ? <img src={cover} alt="" className="cover" /> : <span className="cover placeholder"><Music2 size={40} aria-hidden /></span>}
+      {track && (
+        <div className="song-time">
+          <div className="progress" key={track.uri}><span style={{ width: `${(at / track.duration_ms) * 100}%` }} /></div>
+          <span>{fmt(at)}</span><span>{fmt(track.duration_ms)}</span>
+        </div>
+      )}
+      <Controls />
+      {s.state?.device?.volume_percent != null && <Volume key={s.state.device.id} level={s.state.device.volume_percent} />}
+    </div>
+  );
 }
 
-/** Spotify-Fenster: Cover, Titel, Steuerung und die nächsten Titel – wie der Spotify-Player. */
-export function SpotifyCard({ rows: maxRows = 5 }: { rows?: number }) {
+/** Was als Nächstes läuft; antippen springt dorthin */
+function UpNext({ rows }: { rows: number }) {
   const s = useSpotify();
-  const { state, clientId, busy, deviceId } = s;
+  const { state, clientId } = s;
   const track = state?.item ?? null;
-  const ctx = useContextInfo(state?.context ?? null, track);
-  const cover = safeImageSrc(ctx?.image ?? track?.album.images[0]?.url);
-  const bg = useCoverColor(cover);
-  const playing = state?.is_playing ?? false;
   const [queue, setQueue] = useState<Track[]>([]);
-  const call = (path: string, method = 'POST') => s.command(() => api(clientId, path, { method }));
-
   // Warteschlange neu laden, sobald ein anderer Titel läuft
   useEffect(() => {
     if (!track) {
@@ -612,85 +501,19 @@ export function SpotifyCard({ rows: maxRows = 5 }: { rows?: number }) {
       cancelled = true;
     };
   }, [track?.uri, clientId]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const playTrack = (t: Track) =>
-    s.command(() =>
+  const list = queue.filter((t) => t.uri !== track?.uri).slice(0, rows);
+  if (!list.length) return null;
+  const play = (t: Track) =>
+    void s.command(() =>
       api(clientId, '/me/player/play', {
         method: 'PUT',
         body: JSON.stringify(state?.context?.uri ? { context_uri: state.context.uri, offset: { uri: t.uri } } : { uris: [t.uri] }),
       }),
     );
-
-  const rows = track ? [track, ...queue.filter((t) => t.uri !== track.uri)].slice(0, maxRows) : [];
-  const link = state?.context?.external_urls?.spotify ?? 'https://open.spotify.com/';
-
   return (
-    <div className="sp-card" style={{ ['--sp-bg' as string]: bg }}>
-      <div className="sp-head">
-        {cover ? <img className="sp-cover" src={cover} alt="" /> : <div className="sp-cover placeholder">🎵</div>}
-        <div className="sp-meta">
-          <strong className="sp-title">{ctx?.name ?? 'Spotify'}</strong>
-          <span className="sp-sub">{track ? track.artists.map((a) => a.name).join(', ') : 'Gerade läuft nichts'}</span>
-          {isNativeApp() ? (
-            <button type="button" className="sp-save" onClick={() => s.openApp(state?.context?.uri ?? track?.uri)}>
-              <span aria-hidden>⊕</span> In Spotify öffnen
-            </button>
-          ) : (
-            <a className="sp-save" href={link} target="_blank" rel="noopener noreferrer">
-              <span aria-hidden>⊕</span> Auf Spotify öffnen
-            </a>
-          )}
-        </div>
-        <SpotifyLogo />
-      </div>
-
-      <div className="sp-bar">
-        <div className="sp-progress" aria-hidden>
-          <span style={{ width: track ? `${((state?.progress_ms ?? 0) / track.duration_ms) * 100}%` : 0 }} />
-        </div>
-        <div className="sp-controls">
-          <button className="sp-btn" onClick={() => call('/me/player/previous')} disabled={busy || !state} aria-label="Zurück">⏮</button>
-          <button className="sp-btn" onClick={() => call('/me/player/next')} disabled={busy || !state} aria-label="Weiter">⏭</button>
-          <button
-            className="sp-play"
-            onClick={() => (playing ? call('/me/player/pause', 'PUT') : s.resume())}
-            disabled={busy}
-            aria-label={playing ? 'Pause' : 'Abspielen'}
-          >
-            {playing ? '❚❚' : '▶'}
-          </button>
-        </div>
-      </div>
-
-      {maxRows === 0 ? null : rows.length > 0 ? (
-        <ol className="sp-list">
-          {rows.map((t, i) => (
-            <li key={`${t.uri}-${i}`} className={i === 0 ? 'current' : ''}>
-              <button onClick={() => (i === 0 ? undefined : playTrack(t))} disabled={busy} title={i === 0 ? 'Läuft gerade' : `${t.name} abspielen`}>
-                <span className="sp-num">{i === 0 && playing ? '♫' : i + 1}</span>
-                <span className="sp-track">
-                  <span className="sp-name">{t.name}</span>
-                  <span className="sp-artist">{t.artists.map((a) => a.name).join(', ')}</span>
-                </span>
-                <span className="sp-dur">{fmt(t.duration_ms)}</span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <p className="sp-empty">Starte unten eine Playlist oder spiele etwas in der Spotify-App ab.</p>
-      )}
-
-      <div className="sp-foot">
-        <span>{state?.device ? `${deviceIcon(state.device.type ?? '')} ${state.device.name}` : 'Kein aktives Gerät'}</span>
-        {deviceId && state?.device?.id !== deviceId && (
-          <button className="link" onClick={() => s.playHere()}>Hier im Browser abspielen</button>
-        )}
-        {isNativeApp() && !state?.device && (
-          <button className="link" onClick={() => s.openApp()}>Spotify öffnen</button>
-        )}
-      </div>
-    </div>
+    <Panel title="Als Nächstes">
+      <ul className="list">{list.map((t, i) => <li key={`${t.uri}-${i}`}><button type="button" className="row-button" disabled={s.busy} onClick={() => play(t)}><span className="grow"><strong>{t.name}</strong><small>{artists(t)}</small></span><span className="value">{fmt(t.duration_ms)}</span></button></li>)}</ul>
+    </Panel>
   );
 }
 
@@ -699,49 +522,30 @@ function Devices() {
   const s = useSpotify();
   const activeId = s.state?.device?.id ?? null;
   const list = s.devices.filter((d) => d.id);
-  // iOS meldet das iPhone bei Spotify nur, solange die Spotify-App aktiv ist – deshalb ein fester Knopf
-  const phoneListed = list.some((d) => d.type.toLowerCase() === 'smartphone');
-  const phoneButton = isNativeApp() && !phoneListed && (
-    <button disabled={s.busy} onClick={() => void s.playOnPhone()} title="Öffnet kurz Spotify, danach spielt die Musik auf diesem iPhone">
-      📱 Dieses iPhone
-    </button>
-  );
+  // iOS meldet das iPhone bei Spotify nur, solange die Spotify-App aktiv ist – deshalb eine feste Zeile
+  const addPhone = isNativeApp() && !list.some((d) => d.type.toLowerCase() === 'smartphone');
+  const addBrowser = s.deviceId && !list.some((d) => d.id === s.deviceId);
   return (
-    <div className="col">
-      <div className="row between">
-        <h3>Geräte</h3>
-        <button className="link small" onClick={() => void s.loadDevices()} disabled={s.busy}>Aktualisieren</button>
-      </div>
-      {list.length === 0 && !phoneButton ? (
-        <p className="muted small">
-          Gerade ist kein Gerät online. Öffne Spotify auf deinem Handy, Laptop oder Lautsprecher{isNativeApp() ? '' : ' oder spiele hier im Browser ab'}.
-          {isNativeApp() && (
-            <>
-              {' '}
-              <button className="link" onClick={() => s.openApp()}>Spotify öffnen</button>
-            </>
-          )}
-        </p>
-      ) : (
-        <div className="row wrap">
-          {phoneButton}
+    <Panel title="Wo es spielt" actions={<button type="button" className="link" onClick={() => void s.loadDevices()} disabled={s.busy}>Neu suchen</button>}>
+      {list.length === 0 && !addPhone && !addBrowser ? <Empty>Gerade ist kein Gerät online. Öffne Spotify auf dem Handy, am Laptop oder auf einem Lautsprecher.</Empty> : (
+        <ul className="list" style={{ ['--inset' as string]: '38px' }}>
+          {addPhone && <Row icon={DEVICE_ICONS.handy} title="Dieses iPhone" sub="öffnet kurz Spotify" onClick={() => void s.playOnPhone()} />}
+          {addBrowser && <Row icon={DEVICE_ICONS.computer} title="Dieser Browser" onClick={() => void s.playHere()} />}
           {list.map((d) => {
             const active = d.id === activeId || (!activeId && d.is_active);
             return (
-              <button
-                key={d.id}
-                className={active ? 'primary' : ''}
-                disabled={s.busy || d.is_restricted || active}
-                onClick={() => void s.transfer(d.id!)}
-                title={active ? 'Spielt hier' : `Wiedergabe auf ${d.name} übertragen`}
-              >
-                {deviceIcon(d.type)} {d.name}
-              </button>
+              <li key={d.id}>
+                <button type="button" className="row-button" disabled={s.busy || (d.is_restricted && !active)} aria-pressed={active} onClick={() => { if (!active) void s.transfer(d.id!); }}>
+                  <span className="row-icon">{DEVICE_ICONS[deviceKind(d.type)]}</span>
+                  <span className="grow"><strong>{d.name}{active && <i className="dot" aria-hidden />}</strong></span>
+                  {active && <span className="value">spielt hier</span>}
+                </button>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
-    </div>
+    </Panel>
   );
 }
 
@@ -753,94 +557,110 @@ function Playlists() {
       .then((r) => setLists(r?.items.filter(Boolean) ?? []))
       .catch(() => setLists([]));
   }, [s.clientId]);
-  if (lists === null) return <div className="skeleton" role="status" aria-label="Lade Playlists"><i /><i /><i /></div>;
-  if (lists.length === 0) return <Empty>Keine Playlists gefunden.</Empty>;
   return (
-    <div className="playlists">
-      {lists.map((p) => {
-        const img = safeImageSrc(p.images?.[0]?.url);
-        return (
-          <button key={p.id} className="playlist" onClick={() => s.playContext(p.uri)} title={`${p.name} abspielen`}>
-            {img ? <img src={img} alt="" loading="lazy" /> : <span className="np-cover placeholder">🎵</span>}
-            <span className="small">{p.name}</span>
-          </button>
-        );
-      })}
-    </div>
+    <Panel title="Deine Playlists">
+      {lists === null ? <div className="loading" role="status" aria-label="Playlists werden geladen"><i /><i /><i /></div> : lists.length === 0 ? <Empty>Keine Playlists gefunden.</Empty> : (
+        <div className="gallery playlists">
+          {lists.map((p) => {
+            const img = safeImageSrc(p.images?.[0]?.url);
+            return (
+              <button key={p.id} type="button" onClick={() => void s.playContext(p.uri)} aria-label={`${p.name} abspielen`}>
+                {img ? <img className="cover" src={img} alt="" loading="lazy" /> : <span className="cover placeholder"><Music2 size={26} aria-hidden /></span>}
+                <strong>{p.name}</strong>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </Panel>
   );
 }
 
-/** Das Spotify-Fenster: Einrichtung, Login, Player und Playlists. */
-export function SpotifyPlayer({ compact = false, variant = 'standard' }: { compact?: boolean; variant?: WidgetVariant }) {
+/** Oben auf der Musik-Seite: was läuft, von wem und wo */
+export function useMusicLine(): Line {
   const s = useSpotify();
-  // Auf dem Dashboard steht die Spotify-Karte ohne eigenen Rahmen, alles andere im Panel
-  const frame = (body: ReactNode) => (compact ? <Panel title="🎵 Musik" actions={<a href="#/musik">Öffnen →</a>}>{body}</Panel> : body);
+  const track = s.state?.item;
+  if (!s.clientId) return ['Deine Musik in Daywerk.', 'Verbinde einmal dein Spotify-Konto.'];
+  if (!s.connected) return ['Fast fertig.', 'Melde dich noch bei Spotify an.'];
+  if (!track) return ['Gerade ist es still.', 'Such dir eine Playlist aus.'];
+  const where = s.state?.device?.name;
+  return [`${inline(track.name)}.`, `Von ${artists(track)}${s.state?.is_playing ? where ? `, auf ${where}` : '' : ', pausiert'}.`];
+}
 
-  if (!s.clientId) {
-    return frame(
-      compact ? (
-        <div className="col">
-          <Embed />
-          <p className="small">
-            <a href="#/musik">Mit deinem Spotify-Konto verbinden →</a>
-          </p>
-        </div>
-      ) : (
-        <Setup />
-      ),
-    );
-  }
-
+/** Die Musik-Seite: Einrichtung, Anmeldung, Player, Geräte und Playlists */
+export function SpotifyPage() {
+  const s = useSpotify();
+  if (!s.clientId) return <><Embed /><Setup /></>;
+  const error = s.error && <p className="note" role="alert"><i className="dot" aria-hidden /> {s.error}</p>;
   if (!s.connected) {
-    return frame(
-      <div className="col">
-        <button className="spotify-btn" onClick={s.connect}>Mit Spotify verbinden</button>
-        {s.error && <p className="danger small">{s.error}</p>}
-        {isNativeApp() && <NativeRedirectHint />}
+    return (
+      <>
+        <button type="button" className="primary wide" onClick={s.connect}>Mit Spotify anmelden</button>
+        {error}
+        {isNativeApp() && <Panel><p className="note">Meldet Spotify „Invalid redirect URI“? Dann trag im {DASHBOARD} bei deiner App zusätzlich diese Adresse ein:</p><CopyLine text={redirectUri()} /></Panel>}
         <Embed />
-      </div>,
+      </>
     );
   }
-
   const premium = s.profile?.product === 'premium';
   return (
-    <div className="col">
-      <SpotifyCard rows={compact ? (variant === 'kompakt' ? 0 : variant === 'detail' ? 10 : 5) : 10} />
-      {s.error && <p className="danger small">{s.error}</p>}
-      {s.profile && !premium && (
-        <p className="muted small">Ohne Spotify Premium erlaubt Spotify keine Steuerung von außen. {isNativeApp() ? 'Spiel deine Musik direkt in der Spotify-App ab.' : 'Du kannst aber die eingebettete Playlist nutzen.'}</p>
-      )}
-      {!compact && (
-        <>
+    <>
+      <div className="grid-2">
+        <div className="stack">
+          <Song />
+          {error}
+          {s.profile && !premium && <p className="note">Ohne Spotify Premium lässt sich die Wiedergabe nicht von außen steuern. {isNativeApp() ? 'Spiel deine Musik in der Spotify-App ab.' : 'Die eingebettete Playlist geht trotzdem.'}</p>}
+          {!premium && <Embed />}
+          {!premium && isNativeApp() && <button type="button" className="wide" onClick={() => s.openApp()}>Spotify öffnen</button>}
+        </div>
+        <div className="stack">
+          <UpNext rows={6} />
           <Devices />
-          <h3>Deine Playlists</h3>
-          <Playlists />
-          <div className="row between">
-            <span className="muted small">Angemeldet als {s.profile?.display_name ?? '…'}</span>
-            <button onClick={s.disconnect}>Verbindung trennen</button>
-          </div>
-        </>
-      )}
-      {!premium && <Embed />}
-      {!premium && isNativeApp() && (
-        <button onClick={() => s.openApp()}>Spotify-App öffnen</button>
-      )}
-    </div>
+        </div>
+      </div>
+      <Playlists />
+    </>
   );
 }
 
-/** Kleines schwebendes Fenster, damit die Musik auf allen Seiten steuerbar bleibt. */
+/** Musik in der Übersicht: eine Zeile mit Knöpfen, ausführlich auch die nächsten Titel */
+export function MusicWidget({ variant = 'standard' }: { variant?: WidgetVariant }) {
+  const s = useSpotify();
+  const [first, rest] = useMusicLine();
+  const track = s.state?.item ?? null;
+  const cover = safeImageSrc(track?.album.images[0]?.url);
+  if (!s.connected) return <><Embed /><ul className="list"><Row title={first} sub={rest} href="#/musik" /></ul></>;
+  return (
+    <>
+      <a className="row" href="#/musik">
+        {cover ? <img src={cover} alt="" className="cover-small" /> : <span className="cover-small cover placeholder"><Music2 size={20} aria-hidden /></span>}
+        <span className="grow"><strong className="one-line">{track?.name ?? 'Gerade ist es still'}</strong><small className="one-line muted">{track ? artists(track) : 'Such dir eine Playlist aus'}</small></span>
+      </a>
+      <Controls />
+      {variant === 'detail' && <UpNext rows={5} />}
+    </>
+  );
+}
+
+/** Kapsel über der Leiste, damit die Musik auf allen Seiten steuerbar bleibt. Pausiert lässt sie sich ausblenden. */
 export function MiniPlayer({ hidden }: { hidden: boolean }) {
   const s = useSpotify();
-  const [closed, setClosed] = useState(false);
-  if (hidden || closed || !s.connected || !s.state?.item) return null;
+  const [closed, setClosed] = useState<string | null>(null);
+  const track = s.state?.item;
+  if (hidden || !s.connected || !track || !s.state || closed === track.uri) return null;
+  const { is_playing: playing } = s.state;
+  const cover = safeImageSrc(track.album.images[0]?.url);
+  const call = (path: string, method = 'POST') => void s.command(() => api(s.clientId, path, { method }));
   return (
-    <aside className="mini-player" aria-label="Musik">
-      <NowPlaying mini />
-      <div className="col">
-        <a href="#/musik" className="small" title="Musik öffnen">⤢</a>
-        <button className="icon" onClick={() => setClosed(true)} aria-label="Mini-Player schließen">×</button>
-      </div>
-    </aside>
+    <Float label="Musik">
+      <a href="#/musik" className="float-main">
+        {cover ? <img src={cover} alt="" className="cover-small" /> : <Music2 size={22} aria-hidden />}
+        <span><b>{track.name}</b><small>{artists(track)}</small></span>
+      </a>
+      <button type="button" className="icon" onClick={() => (playing ? call('/me/player/pause', 'PUT') : void s.resume())} disabled={s.busy} aria-label={playing ? 'Pause' : 'Abspielen'}>{playing ? <Pause size={22} fill="currentColor" /> : <Play size={22} fill="currentColor" />}</button>
+      {playing
+        ? <button type="button" className="icon" onClick={() => call('/me/player/next')} disabled={s.busy} aria-label="Weiter"><SkipForward size={22} fill="currentColor" /></button>
+        : <button type="button" className="icon" onClick={() => setClosed(track.uri)} aria-label="Musik ausblenden"><X size={20} /></button>}
+    </Float>
   );
 }

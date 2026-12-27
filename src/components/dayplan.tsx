@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import { useStore } from '../store';
 import { today } from '../lib/dates';
-import { tap } from '../lib/haptics';
-import { AlarmClock, Dumbbell, Moon, Sun, Timer } from 'lucide-react';
-import { habitAmount, habitSteps, isHabitDone } from '../lib/life';
+import { tap, tick } from '../lib/haptics';
+import { AlarmClock, ChevronRight, Dumbbell, Moon, Sun, Timer } from 'lucide-react';
 import { onDay } from '../lib/calendar';
-import { useAddAmount, useToggleHabit } from '../pages/Habits';
-import { Icon, stripEmoji } from './icons';
+import { arcPath } from '../lib/arc';
+import { stripEmoji } from '../lib/headline';
+import { Icon } from './icons';
+import { Arc } from './line';
 import { CheckCircle } from './ui';
 import {
   buildDayPlan, findSlot, minutesLabel, planStatus, snapTo, suggestFocus, toHHMM, type DayPlan, type Gap, type PlanBlock, type PlanItem,
@@ -36,6 +37,114 @@ function useMinuteOfDay(): number {
   return now;
 }
 
+/** Der Tag von heute als Zeitleiste, dazu die Minute, auf der er gerade steht */
+export function useDayPlan() {
+  const { data } = useStore();
+  const entries = useCalendarEntries();
+  const day = today();
+  const now = useMinuteOfDay();
+  const plan = useMemo(() => buildDayPlan(data, entries, day), [data, entries, day]);
+  return { plan, entries, day, now };
+}
+
+/** Aufgaben und Termine: Gedrückthalten öffnet dasselbe Menü wie in den Listen */
+function useBlockMenu(entries: ReturnType<typeof useCalendarEntries>, day: string) {
+  const { data } = useStore();
+  const menu = usePressMenu();
+  const taskMenu = useTaskMenu();
+  const entryMenu = useEntryMenu();
+  const press = (b: PlanBlock) => {
+    const task = b.taskId ? data.tasks.find((x) => x.id === b.taskId) : undefined;
+    if (task) return menu.press(() => taskMenu(task));
+    const entry = entries.find((e) => e.key === b.key);
+    return entry ? menu.press(() => entryMenu(entry, day)) : {};
+  };
+  return { press, element: menu.element };
+}
+
+const HOME_MS = 420;
+
+/**
+ * Der Tag als Bogen vom Wecker bis zur Schlafenszeit: grau, was war, schwarz, was kommt, und der Punkt ist jetzt.
+ * Ziehen zeigt jede andere Stunde (`at`), `home` lässt den Punkt zurücklaufen.
+ */
+export function useDayArc(now: number) {
+  const [at, setAt] = useState<number | null>(null);
+  const frame = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  const move = useCallback((min: number) => {
+    cancelAnimationFrame(frame.current);
+    setAt((old) => {
+      if (old !== min) tick();
+      return min;
+    });
+  }, []);
+  const home = () => {
+    if (at === null || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return setAt(null);
+    const t0 = performance.now();
+    const step = (t: number) => {
+      const p = Math.min(1, (t - t0) / HOME_MS);
+      setAt(p < 1 ? Math.round(at + (now - at) * (1 - (1 - p) ** 3)) : null);
+      if (p < 1) frame.current = requestAnimationFrame(step);
+    };
+    frame.current = requestAnimationFrame(step);
+  };
+  return { at, move, home };
+}
+
+export function DayArc({ plan, now, at, onMove, note }: { plan: DayPlan; now: number; at: number | null; onMove: (min: number) => void; note?: string }) {
+  const min = Math.max(plan.wake, Math.min(plan.sleep, at ?? now));
+  const share = (m: number) => Math.max(0, Math.min(1, (m - plan.wake) / (plan.sleep - plan.wake)));
+  const was = plan.blocks.filter((b) => b.done || b.start < min).map((b) => arcPath(share(b.start), share(b.done ? b.end : Math.min(min, b.end)))).join('');
+  const will = plan.blocks.filter((b) => !b.done && b.end > min).map((b) => arcPath(share(Math.max(min, b.start)), share(b.end))).join('');
+  const clock = (m: number) => `${Math.floor(m / 60) % 24}${m % 60 ? `:${String(m % 60).padStart(2, '0')}` : ''} Uhr`;
+  const set = (m: number) => onMove(Math.max(plan.wake, Math.min(plan.sleep, Math.round(m / 5) * 5)));
+  return (
+    <Arc
+      className="day" share={share(min)} bubble={toHHMM(min)} label="Durch den Tag ziehen" min={plan.wake} max={plan.sleep} value={min} valueText={toHHMM(min)} step={15}
+      onShare={(f) => set(plan.wake + f * (plan.sleep - plan.wake))} onStep={(d) => set(min + d)}
+      paths={<><path className="arc-was" d={was} /><path className="arc-will" d={will} /></>}
+    >
+      <span className="arc-ends"><b>{clock(plan.wake)}</b>{note && <span>{note}</span>}<b>{clock(plan.sleep)}</b></span>
+    </Arc>
+  );
+}
+
+/** Was ab `at` noch kommt. Was im Satz schon steht, fehlt hier. */
+export function DayList({ plan, entries, day, at }: { plan: DayPlan; entries: ReturnType<typeof useCalendarEntries>; day: string; at: number }) {
+  const { press, element } = useBlockMenu(entries, day);
+  const [block, setBlock] = useState<PlanBlock | null>(null);
+  const { current } = planStatus(plan.blocks, at);
+  const later = plan.blocks.filter((b) => !b.done && b.start > at).sort((a, b) => a.start - b.start).slice(current ? 0 : 1);
+  const allDay = entries.filter((e) => !e.time && !e.done && e.kind !== 'task' && onDay(e, day));
+  const open = plan.open.length;
+  return (
+    <>
+      <ul className="list day-list">
+        {allDay.map((e) => (
+          <li key={e.key}><a className="grow" href={e.href ?? '#/kalender'}><time>Heute</time><span className="grow"><strong>{stripEmoji(e.label)}</strong>{e.location && <small>{e.location}</small>}</span></a></li>
+        ))}
+        {later.map((b) => {
+          const body = (
+            <>
+              <time>{toHHMM(b.start)}</time>
+              <span className="grow"><strong>{stripEmoji(b.title)}</strong>{b.detail && <small>{b.detail}</small>}</span>
+            </>
+          );
+          return (
+            <li key={b.key} {...press(b)}>
+              {b.taskId || b.workoutId ? <button type="button" className="grow" onClick={() => setBlock(b)}>{body}</button> : <a className="grow" href={b.href}>{body}</a>}
+            </li>
+          );
+        })}
+        <li><a className="grow" href="#/heute/planen"><time aria-hidden="true"><Icon icon={Timer} size={20} /></time><span className="grow"><strong>Tag planen</strong>{open > 0 && <small>{open === 1 ? 'Eine Sache hat' : `${open} Sachen haben`} noch keine Uhrzeit</small>}</span><ChevronRight size={17} className="chevron" aria-hidden="true" /></a></li>
+      </ul>
+      {element}
+      {block && <BlockSheet block={block} onClose={() => setBlock(null)} />}
+    </>
+  );
+}
+
 /** Nächster scrollbarer Vorfahre (für das Mitscrollen beim Ziehen) */
 function scrollParent(el: HTMLElement | null): HTMLElement {
   for (let n = el?.parentElement; n; n = n.parentElement) {
@@ -62,17 +171,17 @@ function BlockSheet({ block, onClose }: { block: PlanBlock; onClose: () => void 
   };
   return (
     <Sheet title={block.title} submitLabel="Sichern" onClose={onClose} onSubmit={save}>
-      <div className="modal-grid">
+      <div className="fields">
         <label>Beginn<input type="time" value={time} onChange={(e) => e.target.value && setTime(e.target.value)} /></label>
-        <label>{task ? 'Geschätzt (Min.)' : 'Dauer (Min.)'}<input type="number" min={5} step={5} value={minutes} onChange={(e) => setMinutes(e.target.value)} /></label>
+        <label>Dauer in Minuten<input type="number" min={5} step={5} value={minutes} onChange={(e) => setMinutes(e.target.value)} /></label>
       </div>
       {task && (
-        <button type="button" className={task.status === 'erledigt' ? '' : 'primary'} onClick={() => { update('tasks', task.id, { status: task.status === 'erledigt' ? 'offen' : 'erledigt' }); onClose(); }}>
-          {task.status === 'erledigt' ? 'Wieder öffnen' : '✓ Erledigt'}
+        <button type="button" className="row-button ruled" onClick={() => { update('tasks', task.id, { status: task.status === 'erledigt' ? 'offen' : 'erledigt' }); onClose(); }}>
+          {task.status === 'erledigt' ? 'Wieder öffnen' : 'Erledigt'}
         </button>
       )}
-      {workout && <a className="button" href="#/training" onClick={onClose}>Zum Training</a>}
-      <button type="button" onClick={() => {
+      {workout && <a className="row-button ruled" href="#/training" onClick={onClose}>Zum Training</a>}
+      <button type="button" className="row-button ruled" onClick={() => {
         if (task) update('tasks', task.id, { plannedTime: undefined });
         else if (workout) update('workouts', workout.id, { time: undefined });
         onClose();
@@ -89,14 +198,13 @@ function GapSheet({ gap, plan, from, onPick, onClose }: { gap: Gap; plan: DayPla
   const rest = plan.open.filter((o) => o.minutes > length);
   return (
     <Sheet title={`Frei ab ${toHHMM(start)}`} onClose={onClose}>
-      <p className="muted small">{minutesLabel(length)} bis {toHHMM(gap.end)}. Was soll hier hinein?</p>
-      {plan.open.length === 0 && <p className="muted">Für heute ist alles eingeplant.</p>}
-      <ul className="ios-list dp-pick">
+      <p className="muted">{plan.open.length === 0 ? 'Für heute ist alles eingeplant.' : `${minutesLabel(length)} bis ${toHHMM(gap.end)}. Was soll hier hinein?`}</p>
+      <ul className="list">
         {[...fits, ...rest].map((o) => (
           <li key={`${o.kind}-${o.id}`}>
-            <button type="button" className="grow row-button" onClick={() => { onPick(o, start); onClose(); }}>
-              <span className="task-title">{o.title}</span>
-              <span className={`small ${o.minutes > length ? 'danger' : 'muted'}`}>{o.estimated ? '' : '≈ '}{minutesLabel(o.minutes)}{o.minutes > length ? ' · länger als die Lücke' : ''}</span>
+            <button type="button" className="row-button" onClick={() => { onPick(o, start); onClose(); }}>
+              <span className="grow">{o.title}</span>
+              <span className="value">{o.minutes > length ? 'zu lang, ' : ''}{o.estimated ? '' : 'etwa '}{minutesLabel(o.minutes)}</span>
             </button>
           </li>
         ))}
@@ -105,41 +213,15 @@ function GapSheet({ gap, plan, from, onPick, onClose }: { gap: Gap; plan: DayPla
   );
 }
 
-/** Gewohnheiten von heute am Fuß des Zeitstrahls: antippen hakt ab, bei Mengen kommt eine Portion dazu */
-function HabitChips({ day }: { day: string }) {
-  const { data } = useStore();
-  const toggle = useToggleHabit();
-  const addAmount = useAddAmount();
-  if (!data.habits.length) return null;
-  const rows = data.habits.map((h) => ({ h, done: isHabitDone(data.habitLogs, h, day) }));
-  return (
-    <div className="dp-habits" aria-label="Gewohnheiten heute">
-      {[...rows.filter((r) => !r.done), ...rows.filter((r) => r.done)].map(({ h, done }) => {
-        const amount = habitAmount(data.habitLogs, h.id, day);
-        return (
-          <button key={h.id} type="button" className={done ? 'done' : ''} aria-pressed={done} onClick={() => (h.target && !done ? addAmount(h, day, habitSteps(h)[0]) : toggle(h.id, day))}>
-            {done ? '✓ ' : ''}{stripEmoji(h.name)}
-            {!!h.target && !done && <small>{amount.toLocaleString('de-DE', { maximumFractionDigits: 2 })}/{h.target.toLocaleString('de-DE')} {h.unit}</small>}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
 /**
- * „Zeitstrahl“ auf Heute: senkrechte Linie vom Wecker bis zur Schlafenszeit mit allen Blöcken,
- * einem Vorschlag für Fokuszeit und der Jetzt-Linie. Aufgaben ohne Uhrzeit liegen oben als Chips:
- * antippen legt sie in die nächste passende Lücke, nach unten ziehen an eine bestimmte Stelle.
- * Freie Stellen antippen legt dort etwas hinein.
+ * „Tag planen“: senkrechte Linie vom Wecker bis zur Schlafenszeit mit allen Blöcken, einem Vorschlag
+ * für Fokuszeit und dem Punkt auf jetzt. Aufgaben ohne Uhrzeit liegen oben: antippen legt sie in die
+ * nächste passende Lücke, nach unten ziehen an eine bestimmte Stelle. Freie Stellen antippen legt dort etwas hinein.
  */
 export function DayPlanView() {
-  const { data, update } = useStore();
-  const entries = useCalendarEntries();
+  const { update } = useStore();
   const { show } = useToast();
-  const t = today();
-  const nowMin = useMinuteOfDay();
-  const plan = useMemo(() => buildDayPlan(data, entries, t), [data, entries, t]);
+  const { plan, entries, day: t, now: nowMin } = useDayPlan();
   const status = planStatus(plan.blocks, nowMin);
   const focus = suggestFocus(plan, Math.max(plan.wake, nowMin));
   const allDay = entries.filter((e) => !e.time && !e.done && e.kind !== 'task' && onDay(e, t));
@@ -151,16 +233,7 @@ export function DayPlanView() {
   const startPoint = useRef<{ x: number; y: number; item: PlanItem; id: number } | null>(null);
   const [block, setBlock] = useState<PlanBlock | null>(null);
   const [gap, setGap] = useState<Gap | null>(null);
-  const menu = usePressMenu();
-  const taskMenu = useTaskMenu();
-  const entryMenu = useEntryMenu();
-  /** Aufgaben und Termine: Gedrückthalten öffnet dasselbe Menü wie in den Listen */
-  const pressBlock = (b: PlanBlock) => {
-    const task = b.taskId ? data.tasks.find((x) => x.id === b.taskId) : undefined;
-    if (task) return menu.press(() => taskMenu(task));
-    const entry = entries.find((e) => e.key === b.key);
-    return entry ? menu.press(() => entryMenu(entry, t)) : {};
-  };
+  const { press, element: menu } = useBlockMenu(entries, t);
 
   const top = (min: number) => (min - plan.wake) * PX;
   const height = (plan.sleep - plan.wake) * PX;
@@ -270,22 +343,17 @@ export function DayPlanView() {
     height: Math.max(24, (b.end - b.start) * PX - 3),
     left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`,
     width: `calc(${100 / b.lanes}% - 4px)`,
-    ['--c' as string]: b.color,
   });
 
   return (
     <div className="dp">
-      {menu.element}
+      {menu}
       {(allDay.length > 0 || plan.open.length > 0) && (
-        <div className="dp-chips" aria-label="Ohne Uhrzeit">
-          {allDay.map((e) => (
-            <a key={e.key} className="dp-allday" href={e.href ?? '#/kalender'} style={{ ['--c' as string]: e.color ?? 'var(--accent)' }}><i aria-hidden />{stripEmoji(e.label)}</a>
-          ))}
+        <div className="dp-open" aria-label="Ohne Uhrzeit">
+          {allDay.map((e) => <a key={e.key} href={e.href ?? '#/kalender'}><strong>{stripEmoji(e.label)}</strong><small>ganztägig</small></a>)}
           {plan.open.map((o) => (
-            <span key={`${o.kind}-${o.id}`} className={`dp-chip ${drag?.item.id === o.id ? 'dragging' : ''}`}>
-              {o.kind === 'task'
-                ? <CheckCircle on={false} label={`${o.title} erledigt`} onClick={() => complete(o)} />
-                : <Icon icon={Dumbbell} size={15} />}
+            <span key={`${o.kind}-${o.id}`} className={drag?.item.id === o.id ? 'dragging' : ''}>
+              {o.kind === 'task' ? <CheckCircle on={false} label={`${o.title} erledigt`} onClick={() => complete(o)} /> : <Icon icon={Dumbbell} size={22} />}
               <button
                 type="button"
                 aria-label={`${o.title} einplanen`}
@@ -296,14 +364,14 @@ export function DayPlanView() {
                 onClick={(e) => e.detail === 0 && autoPlace(o)}
               >
                 <strong>{o.title}</strong>
-                <small>{o.estimated ? '' : '≈ '}{minutesLabel(o.minutes)}</small>
+                <small>{o.estimated ? '' : 'etwa '}{minutesLabel(o.minutes)}</small>
               </button>
             </span>
           ))}
         </div>
       )}
-      <div className="dp-card">
-        <div className="dp-edge"><Icon icon={plan.wakeFromAlarm ? AlarmClock : Sun} size={13} />{toHHMM(plan.wake)} {plan.wakeFromAlarm ? 'Wecker' : 'Tagesbeginn'}</div>
+      <div className="dp-day">
+        <div className="dp-edge"><Icon icon={plan.wakeFromAlarm ? AlarmClock : Sun} size={18} />{toHHMM(plan.wake)} {plan.wakeFromAlarm ? 'Wecker' : 'Tagesbeginn'}</div>
         <div className="dp-line" ref={lineRef} style={{ height }}>
           {hours.map((h) => (
             <div key={h} className="dp-hour" style={{ top: top(h * 60) }}><span>{toHHMM(h * 60)}</span></div>
@@ -314,40 +382,39 @@ export function DayPlanView() {
             ))}
             {plan.blocks.map((b) => {
               const movable = !!(b.taskId || b.workoutId);
-              const cls = `dp-block ${b.kind} ${b.done ? 'done' : ''} ${b.end <= nowMin ? 'past' : ''} ${b.end - b.start < 50 ? 'short' : ''}`;
-              const range = b === status.current ? `noch ${minutesLabel(status.minutes ?? 0)}` : `${toHHMM(b.start)} – ${toHHMM(b.end)}`;
+              const cls = `dp-block ${b.done ? 'done' : ''} ${b === status.current ? 'current' : b.end <= nowMin ? 'past' : ''} ${b.end - b.start < 50 ? 'short' : ''}`;
+              const range = b === status.current ? `noch ${minutesLabel(status.minutes ?? 0)}` : `${toHHMM(b.start)} bis ${toHHMM(b.end)}`;
               const inner = (
                 <>
-                  <strong>{b.done ? '✓ ' : ''}{stripEmoji(b.title)}</strong>
-                  <small>{b.end - b.start < 50 ? (b === status.current ? range : toHHMM(b.start)) : `${range}${b.detail ? ` · ${b.detail}` : ''}`}</small>
+                  <strong>{stripEmoji(b.title)}</strong>
+                  <small>{b.end - b.start < 50 ? (b === status.current ? range : toHHMM(b.start)) : `${range}${b.detail ? `, ${b.detail}` : ''}`}</small>
                 </>
               );
               return movable ? (
-                <button key={b.key} type="button" className={cls} style={blockStyle(b)} {...pressBlock(b)} onClick={() => setBlock(b)}>{inner}</button>
+                <button key={b.key} type="button" className={cls} style={blockStyle(b)} {...press(b)} onClick={() => setBlock(b)}>{inner}</button>
               ) : (
-                <a key={b.key} className={cls} style={blockStyle(b)} {...pressBlock(b)} href={b.href}>{inner}</a>
+                <a key={b.key} className={cls} style={blockStyle(b)} {...press(b)} href={b.href}>{inner}</a>
               );
             })}
             {focus && !drag?.moved && (
               <button type="button" className="dp-focus" style={{ top: top(focus.start), height: Math.max(24, (focus.end - focus.start) * PX - 2) }} onClick={() => place(focus.item, focus.start)} aria-label={`Fokuszeit für ${focus.item.title} um ${toHHMM(focus.start)} einplanen`}>
-                <Icon icon={Timer} size={15} /><strong>Fokus: {focus.item.title}</strong><small>Vorschlag</small>
+                <strong>{focus.item.title}</strong><small>Vorschlag für Fokuszeit</small>
               </button>
             )}
             {drag?.moved && drag.at !== null && (
               <div className="dp-block preview" style={{ top: top(drag.at), height: Math.max(24, drag.item.minutes * PX - 2), left: 2, right: 2 }}>
                 <strong>{drag.item.title}</strong>
-                <small>{toHHMM(drag.at)} – {toHHMM(drag.at + drag.item.minutes)}</small>
+                <small>{toHHMM(drag.at)} bis {toHHMM(drag.at + drag.item.minutes)}</small>
               </div>
             )}
           </div>
-          {nowVisible && <div className={`dp-now ${nowBelow ? 'below' : ''}`} ref={nowRef} style={{ top: top(nowMin) }}><span>{toHHMM(nowMin)}{nowBelow ? ` · ${nowText}` : ''}</span></div>}
+          {nowVisible && <div className={`dp-now ${nowBelow ? 'below' : ''}`} ref={nowRef} style={{ top: top(nowMin) }}><span>{toHHMM(nowMin)}{nowBelow ? `, ${nowText}` : ''}</span></div>}
         </div>
-        <div className="dp-edge"><Icon icon={Moon} size={13} />{toHHMM(plan.sleep)} {plan.sleepFromAlarm ? 'Schlafenszeit' : 'Tagesende'}</div>
-        <HabitChips day={t} />
+        <div className="dp-edge"><Icon icon={Moon} size={18} />{toHHMM(plan.sleep)} {plan.sleepFromAlarm ? 'Schlafenszeit' : 'Tagesende'}</div>
       </div>
       {drag?.moved && (
         <div className="dp-ghost" style={{ left: drag.x, top: drag.y }} aria-hidden>
-          {drag.item.title}{drag.at !== null ? ` · ${toHHMM(drag.at)}` : ''}
+          {drag.item.title}{drag.at !== null ? `, ${toHHMM(drag.at)}` : ''}
         </div>
       )}
       {block && <BlockSheet block={block} onClose={() => setBlock(null)} />}

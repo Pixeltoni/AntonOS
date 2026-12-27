@@ -1,13 +1,16 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
+import { Camera, LoaderCircle } from 'lucide-react';
 import { useStore } from '../store';
 import { extras, isNativeApp } from '../lib/native';
 import { boughtItems, parseReceipt, receiptCategory, type Receipt } from '../lib/receipt';
 import { today } from '../lib/dates';
+import { formatMoney } from '../lib/life';
 import { useToast } from './toast';
 import { Sheet } from './sheet';
-import { Sym } from './icons';
+import { CheckCircle, NameField, Toggle } from './ui';
 import { resizeImage } from './widgets';
 import { warrantyEnd } from '../lib/belongings';
+import { AmountField, CategorySelect } from '../pages/Finance';
 
 /** Bild verkleinern (lange Seite höchstens 2000 px) und als Base64-JPEG liefern */
 export async function toBase64(file: File): Promise<string> {
@@ -46,7 +49,7 @@ export function ReceiptButton() {
     try {
       const image = await toBase64(f);
       const { lines } = await extras((p) => p.recognizeText({ image }), { lines: [] as string[] });
-      if (lines.length === 0) return show('Auf dem Foto war kein Text zu erkennen – probier es mit mehr Licht.');
+      if (lines.length === 0) return show('Auf dem Foto war kein Text zu erkennen. Probier es mit mehr Licht.');
       const r = parseReceipt(lines);
       photo.current = f;
       setDraft({ ...r, amount: r.total ? r.total.toFixed(2).replace('.', ',') : '', category: receiptCategory(r.store), check: boughtItems(r, data.shopping).map((s) => s.id), warranty: false, product: '' });
@@ -69,14 +72,19 @@ export function ReceiptButton() {
       const image = photo.current ? await resizeImage(photo.current, 1400).catch(() => '') : '';
       add('warranties', { title: draft.product.trim(), store: draft.store, bought: date, months: 24, until: warrantyEnd(date, 24), price: amount, photo: image, note: '' });
     }
-    show(`−${amount.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' })} gebucht${draft.check.length ? ` · ${draft.check.length} abgehakt` : ''}${keep ? ' · Garantie gemerkt' : ''}`);
+    show([`${formatMoney(amount)} eingetragen`, draft.check.length ? `${draft.check.length} abgehakt` : '', keep ? 'Garantie gemerkt' : ''].filter(Boolean).join(', '));
     photo.current = null;
     setDraft(null);
   };
 
+  const open = data.shopping.filter((s) => !s.done);
+  const value = draft ? Number(draft.amount.replace(/\./g, '').replace(',', '.')) : 0;
+
   return (
     <>
-      <button type="button" onClick={() => file.current?.click()} disabled={busy}>{busy ? 'Liest …' : <><Sym emoji="📷" size={16} /> Kassenzettel</>}</button>
+      <button type="button" className="round" onClick={() => file.current?.click()} disabled={busy} aria-label={busy ? 'Kassenzettel wird gelesen' : 'Kassenzettel fotografieren'}>
+        {busy ? <LoaderCircle size={21} className="spin" aria-hidden="true" /> : <Camera size={21} aria-hidden="true" />}
+      </button>
       <input
         ref={file}
         type="file"
@@ -90,26 +98,29 @@ export function ReceiptButton() {
         }}
       />
       {draft && (
-        <Sheet title="Kassenzettel" submitLabel="Ausgabe speichern" onClose={() => setDraft(null)} onSubmit={() => void save()} submitDisabled={!(Number(draft.amount.replace(',', '.')) > 0) || (draft.warranty && !draft.product.trim())}>
-          <label>Geschäft<input value={draft.store} onChange={(e) => setDraft({ ...draft, store: e.target.value })} /></label>
-          <div className="modal-grid">
-            <label>Betrag (€)<input inputMode="decimal" value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })} /></label>
-            <label>Datum<input type="date" value={draft.date ?? today()} onChange={(e) => setDraft({ ...draft, date: e.target.value })} /></label>
-          </div>
-          <label>Kategorie<input value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} /></label>
-          {draft.items.length > 0 && <p className="muted small">Erkannt: {draft.items.slice(0, 8).join(', ')}{draft.items.length > 8 ? ' …' : ''}</p>}
-          <label className="check"><input type="checkbox" checked={draft.warranty} onChange={(e) => setDraft({ ...draft, warranty: e.target.checked })} /> Garantie merken (2 Jahre, mit Foto)</label>
-          {draft.warranty && <label>Was hast du gekauft?<input value={draft.product} onChange={(e) => setDraft({ ...draft, product: e.target.value })} placeholder="z. B. Kopfhörer" autoFocus /></label>}
-          {data.shopping.some((s) => !s.done) && (
-            <fieldset className="receipt-check">
-              <legend>Auf der Einkaufsliste abhaken</legend>
-              {data.shopping.filter((s) => !s.done).map((s) => (
-                <label key={s.id} className="row">
-                  <input type="checkbox" checked={draft.check.includes(s.id)} onChange={(e) => setDraft({ ...draft, check: e.target.checked ? [...draft.check, s.id] : draft.check.filter((x) => x !== s.id) })} />
-                  {s.amount ? `${s.amount} ` : ''}{s.name}
-                </label>
-              ))}
-            </fieldset>
+        <Sheet title="Kassenzettel" submitLabel="Ausgabe eintragen" onClose={() => setDraft(null)} onSubmit={() => void save()} submitDisabled={!(value > 0) || (draft.warranty && !draft.product.trim())}>
+          <AmountField label="Betrag in Euro" value={draft.amount} onChange={(amount) => setDraft({ ...draft, amount })} />
+          <NameField label="Geschäft" placeholder="Wo warst du?" value={draft.store} onChange={(store) => setDraft({ ...draft, store })} />
+          <label>Tag<input type="date" value={draft.date ?? today()} onChange={(e) => setDraft({ ...draft, date: e.target.value })} /></label>
+          <CategorySelect value={draft.category} onChange={(category) => setDraft({ ...draft, category })} />
+          {draft.items.length > 0 && <p className="note">Erkannt: {draft.items.slice(0, 8).join(', ')}{draft.items.length > 8 ? ' …' : ''}</p>}
+          <Toggle title="Garantie merken" text="Zwei Jahre, mit dem Foto vom Beleg." on={draft.warranty} onChange={(warranty) => setDraft({ ...draft, warranty })} />
+          {draft.warranty && <label>Was ist es?<input value={draft.product} onChange={(e) => setDraft({ ...draft, product: e.target.value })} placeholder="Kopfhörer" autoFocus /></label>}
+          {open.length > 0 && (
+            <section>
+              <h3>Von der Einkaufsliste abhaken</h3>
+              <ul className="list" style={{ ['--inset']: '42px' } as CSSProperties}>
+                {open.map((s) => {
+                  const on = draft.check.includes(s.id);
+                  return (
+                    <li key={s.id}>
+                      <CheckCircle on={on} label={s.name} onClick={() => setDraft({ ...draft, check: on ? draft.check.filter((x) => x !== s.id) : [...draft.check, s.id] })} />
+                      <span className="grow">{s.name}</span>{s.amount && <span className="value">{s.amount}</span>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
           )}
         </Sheet>
       )}

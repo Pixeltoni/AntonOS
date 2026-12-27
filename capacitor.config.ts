@@ -6,12 +6,12 @@ const config: CapacitorConfig = {
   appName: 'Daywerk',
   webDir: 'dist',
   ios: {
+    // Ohne eigene Farbe nimmt iOS den Systemgrund: weiß bzw. im dunklen Design schwarz
     contentInset: 'never',
-    backgroundColor: '#f3f4f1',
   },
   plugins: {
     LocalNotifications: {
-      iconColor: '#007aff',
+      iconColor: '#f56300',
     },
   },
 };

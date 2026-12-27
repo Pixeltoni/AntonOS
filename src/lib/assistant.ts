@@ -1,5 +1,7 @@
-import type { Course, DateStr, Habit, ID, Priority, TxType } from '../types';
-import { addDays, toDateStr } from './dates';
+import type { Course, DateStr, Habit, ID, Priority, RepeatFreq, TxType } from '../types';
+import { addDays, longDate, relativeLabel, toDateStr } from './dates';
+import { listing } from './headline';
+import { euro } from './life';
 import { parseEventQuickAdd, parseQuickAdd, type EventQuickAdd } from './quickadd';
 import { parseShopping, type ParsedItem } from './shopping';
 
@@ -275,12 +277,66 @@ export function interpret(input: string, now: Date, ctx: AssistantContext = {}):
   return task(s, now, ctx, false);
 }
 
-/** Kurze Beschreibung für die Vorschau unter dem Eingabefeld */
-export const INTENT_LABELS: Record<Intent['kind'], { icon: string; label: string }> = {
-  task: { icon: '✅', label: 'Aufgabe' },
-  shopping: { icon: '🛒', label: 'Einkaufsliste' },
-  event: { icon: '📅', label: 'Termin' },
-  habit: { icon: '🔁', label: 'Gewohnheit' },
-  expense: { icon: '💸', label: 'Finanzen' },
-  note: { icon: '📝', label: 'Notiz' },
+/** Wie die Eintragsarten heißen, z. B. „Termin: Zahnarzt.“ */
+export const intentKind = (intent: Intent): string => {
+  switch (intent.kind) {
+    case 'task':
+      return intent.remind ? 'Erinnerung' : 'Aufgabe';
+    case 'shopping':
+      return 'Einkauf';
+    case 'event':
+      return 'Termin';
+    case 'habit':
+      return 'Gewohnheit';
+    case 'expense':
+      return intent.type;
+    case 'note':
+      return 'Notiz';
+  }
 };
+
+const EVERY: Record<RepeatFreq, string> = {
+  taeglich: 'jeden Tag',
+  woechentlich: 'jede Woche',
+  zweiwoechentlich: 'alle zwei Wochen',
+  monatlich: 'jeden Monat',
+  jaehrlich: 'jedes Jahr',
+};
+
+const capital = (s: string) => s.replace(/^./, (c) => c.toUpperCase());
+
+/** „Morgen um 10:00“, „Freitag, 15. Januar, 10:00 bis 11:30“ */
+function when(day: DateStr, start: string, end: string, today: DateStr): string {
+  const near = relativeLabel(day, today);
+  const date = /^(heute|morgen|gestern)$/.test(near) ? capital(near) : longDate(day);
+  if (!start) return date;
+  return end ? `${date}, ${start} bis ${end}` : `${date} um ${start}`;
+}
+
+/** Was aus einem Satz geworden ist: Titel und eine Zeile dazu, z. B. „Zahnarzt“ und „Morgen um 10:00“ */
+export function describeIntent(intent: Intent, habits: Pick<Habit, 'id' | 'name' | 'unit'>[], today: DateStr): { title: string; detail: string } {
+  switch (intent.kind) {
+    case 'task': {
+      const day = intent.due ? when(intent.due, intent.dueTime, '', today) : '';
+      const evening = intent.evening ? (intent.due === today || !intent.due ? 'Heute Abend' : `${day}, abends`) : '';
+      return { title: intent.title || 'Ohne Titel', detail: evening || day || (intent.someday ? 'Irgendwann' : 'Ohne Datum') };
+    }
+    case 'shopping':
+      return { title: listing(intent.items.map((i) => `${i.amount ? `${i.amount} ` : ''}${i.name}`), 6), detail: 'Kommt auf die Einkaufsliste' };
+    case 'event': {
+      const e = intent.event;
+      const parts = [when(e.start, e.startTime, e.endTime, today), e.repeat && EVERY[e.repeat], e.location];
+      return { title: e.title, detail: parts.filter(Boolean).join(', ') };
+    }
+    case 'habit': {
+      const h = habits.find((x) => x.id === intent.habitId);
+      const more = intent.amount !== null ? `${intent.amount.toLocaleString('de-DE')} ${h?.unit ?? ''}`.trim() : '';
+      const day = capital(relativeLabel(intent.date, today));
+      return { title: h?.name ?? 'Gewohnheit', detail: more ? `${more} mehr, ${day.toLowerCase()}` : day };
+    }
+    case 'expense':
+      return { title: intent.description || intent.category, detail: [euro(intent.amount), intent.description && intent.category].filter(Boolean).join(', ') };
+    case 'note':
+      return { title: intent.title, detail: intent.content === intent.title ? '' : intent.content };
+  }
+}

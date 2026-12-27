@@ -3,8 +3,8 @@ import type { LockSettings } from '../types';
 /** Seiten, die sich mit Face ID sperren lassen */
 export const LOCKABLE: { path: string; label: string }[] = [
   { path: 'finanzen', label: 'Finanzen' },
-  { path: 'abos', label: 'Abos & Verträge' },
-  { path: 'rueckblick', label: 'Rückblick & Stimmung' },
+  { path: 'abos', label: 'Abos und Verträge' },
+  { path: 'rueckblick', label: 'Rückblick' },
   { path: 'tagebuch', label: 'Tagebuch' },
   { path: 'notizen', label: 'Notizen' },
   { path: 'menschen', label: 'Menschen' },

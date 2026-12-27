@@ -35,6 +35,26 @@ export function relativeLabel(s: DateStr, ref: DateStr = today()): string {
   return `in ${diff} Tagen`;
 }
 
+/** So kurz, wie man es sagt: „gestern“, „heute“, „morgen“, „Sa“, „23. Jan“ */
+export function shortDay(s: DateStr, ref: DateStr = today()): string {
+  const diff = daysBetween(ref, s);
+  if (Math.abs(diff) <= 1) return relativeLabel(s, ref);
+  const d = parseDate(s);
+  if (diff > 0 && diff < 7) return d.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
+  const other = d.getFullYear() !== parseDate(ref).getFullYear();
+  return d.toLocaleDateString('de-DE', { day: 'numeric', month: 'short', ...(other ? { year: 'numeric' } : {}) }).replace(/\.(?=( \d+)?$)/, '');
+}
+
+/** „Donnerstag, 14. Januar“ */
+export const longDate = (s: DateStr): string => parseDate(s).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
+
+/** Uhrzeit als „08:05“ */
+export const hhmm = (d: Date): string => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+/** „14. Januar“, in einem anderen Jahr als `ref` mit Jahreszahl */
+export const dayMonth = (s: DateStr, ref: DateStr = s): string =>
+  parseDate(s).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', ...(s.slice(0, 4) === ref.slice(0, 4) ? {} : { year: 'numeric' }) });
+
 export function formatDate(s: DateStr): string {
   return parseDate(s).toLocaleDateString('de-DE', {
     weekday: 'short',
@@ -62,4 +82,18 @@ export function addMonths(s: DateStr, months: number): DateStr {
   const [y, m, d] = s.split('-').map(Number);
   const last = new Date(y, m - 1 + months + 1, 0).getDate();
   return toDateStr(new Date(y, m - 1 + months, Math.min(d, last)));
+}
+
+/** Tage auf einer Linie von `day` bis zum letzten: Lage in Prozent, Beschriftung nur mit genug Abstand */
+export function aheadMarks<T extends { date: DateStr }>(items: T[], day: DateStr): (T & { at: number; label: string })[] {
+  const list = items.filter((e) => e.date >= day).sort((a, b) => a.date.localeCompare(b.date));
+  if (list.length === 0) return [];
+  const span = Math.max(1, daysBetween(day, list[list.length - 1].date));
+  let last = -100;
+  return list.map((item, i) => {
+    const at = (daysBetween(day, item.date) / span) * 100;
+    const free = at - last >= 17 && (i === list.length - 1 || at >= 8);
+    if (free) last = at;
+    return { ...item, at, label: free ? parseDate(item.date).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' }).replace(/\.$/, '') : '' };
+  });
 }

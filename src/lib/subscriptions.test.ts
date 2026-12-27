@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Recurring, Transaction } from '../types';
-import { cancelDeadline, contractStatus, currentTermEnd, detectSubscriptions, everyLabel, perMonth, priceChanges, subscriptionTotals } from './subscriptions';
+import { cancelDeadline, contractStatus, currentTermEnd, detectSubscriptions, contractText, perMonth, priceChanges, subscriptionTotals } from './subscriptions';
 
 const base: Recurring = { id: 'a', type: 'Ausgabe', description: 'Fitnessstudio', amount: 19.9, category: 'Sport', account: 'Giro', day: 1, start: '2026-01', lastBooked: null };
 const tx = (p: Partial<Transaction>): Transaction => ({ id: Math.random().toString(), type: 'Ausgabe', description: 'Netflix', amount: 10.99, category: 'Abos', account: 'Giro', date: '2026-10-05', ...p });
@@ -8,8 +8,6 @@ const tx = (p: Partial<Transaction>): Transaction => ({ id: Math.random().toStri
 describe('Abos & Verträge', () => {
   it('rechnet auf den Monat und das Jahr um', () => {
     expect(perMonth({ amount: 60, every: 12 })).toBe(5);
-    expect(everyLabel({ day: 3, every: 12 })).toBe('jährlich am 3.');
-    expect(everyLabel({ day: 15 })).toBe('am 15. jedes Monats');
     const totals = subscriptionTotals([base, { ...base, id: 'b', amount: 60, every: 12, category: 'Abos' }, { ...base, id: 'c', paused: true }, { ...base, id: 'd', type: 'Einnahme' }], '2026-10-28');
     expect(totals.month).toBe(24.9);
     expect(totals.year).toBe(298.8);
@@ -32,6 +30,12 @@ describe('Abos & Verträge', () => {
     expect(contractStatus({ ...base, endsOn: '2026-09-30' }, '2026-10-28').state).toBe('beendet');
     expect(contractStatus({ ...base, paused: true }, '2026-10-28').state).toBe('pausiert');
     expect(contractStatus(base, '2026-10-28').state).toBe('flexibel');
+    const says = (r: Recurring, on = '2026-10-28') => contractText(contractStatus(r, on), on);
+    const contract = { ...base, termEnd: '2026-11-30', noticeDays: 21, renewMonths: 12 };
+    expect(says(contract)).toBe('kündbar bis 9. November');
+    expect(says(contract, '2026-11-09')).toBe('nur noch heute kündbar');
+    expect(says({ ...base, endsOn: '2027-01-31' })).toBe('gekündigt zum 31. Januar 2027');
+    expect(says(base)).toBe('');
   });
 
   it('erkennt Abos in den Buchungen', () => {

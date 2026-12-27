@@ -677,6 +677,9 @@ details[open]::details-content { height: auto; }
 .alert:not(.update):has(> button)::before { top: calc(50% - 5px); }
 .alert.update { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 
+.alert > .row { margin-top: 10px; }
+.notices { display: grid; gap: 24px; }
+
 /* Laden: der Punkt wandert auf der Linie */
 .loading { position: relative; height: 44px; margin: 0 6px; }
 .loading::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 1.5px solid var(--border); border-radius: 1px; }

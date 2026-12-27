@@ -6,12 +6,11 @@ import { addDays, parseDate, relativeLabel, today } from '../lib/dates';
 import { listTasks } from '../lib/tasks';
 import { onDay, sortEntries } from '../lib/calendar';
 import { stackOrder, WIDGET_LABELS, type StackPage } from '../lib/layout';
-import { monthKey } from '../lib/life';
 import { useCalendarEntries } from './calendar';
 import { Icon, stripEmoji, WIDGET_ICONS } from './icons';
 import { RingsWidget } from './rings';
 import { FocusWidget } from './focus';
-import { useBudgetStatus, WalletCard } from '../pages/Finance';
+import { BudgetWidget } from '../pages/Finance';
 
 /** Klein: Wochentag, große Tageszahl und die nächsten Termine – wie das iOS-Kalender-Widget */
 export function TodayWidget() {
@@ -95,10 +94,7 @@ function StackTasks() {
   );
 }
 
-function StackBudget() {
-  const month = monthKey(today());
-  return <a href="#/finanzen" className="stack-plain"><WalletCard status={useBudgetStatus(month)} month={month} compact /></a>;
-}
+const StackBudget = () => <a href="#/finanzen" className="stack-plain"><BudgetWidget variant="kompakt" /></a>;
 
 const STACK_PAGES: Record<StackPage, { label: string; render: () => ReactNode }> = {
   heute: { label: 'Kalender', render: () => <TodayWidget /> },

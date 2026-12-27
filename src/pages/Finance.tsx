@@ -1,36 +1,26 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
+import { FileDown, Pencil, Scale, Trash2, Wallet } from 'lucide-react';
 import { useStore } from '../store';
-import type { BalanceCorrection, Recurring, SavingsPot, Transaction, TxType, WidgetVariant } from '../types';
-import { formatDate, relativeLabel, today } from '../lib/dates';
-import { formatMoney, monthKey, monthLabel, shiftMonth } from '../lib/life';
-import { applyRecurring, balanceCorrection, budgetStatus, categoryStyle, donutSegments, monthForecast, nextBooking, toCsv, type BudgetStatus } from '../lib/finance';
+import type { BalanceCorrection, FinanceSettings, ID, SavingsPot, Transaction, TxType, WidgetVariant } from '../types';
+import { formatDate, shortDay, today } from '../lib/dates';
+import { euro, formatMoney, monthKey, monthLabel, shiftMonth } from '../lib/life';
+import { amountInput, applyRecurring, balanceCorrection, budgetStatus, CATEGORIES, categoryIcon, moneyCurve, moneyLine, monthForecast, parseAmount, toCsv, type BudgetStatus } from '../lib/finance';
+import { isRunning } from '../lib/subscriptions';
+import { amount as count } from '../lib/headline';
 import { defaultFinance } from '../demo';
-import { everyLabel, isRunning, perMonth } from '../lib/subscriptions';
-
-/** „nächste: Mi., 12.11.2026“ bzw. „endet am …“ */
-export function nextLabel(r: Recurring, on: string): string {
-  const next = nextBooking(r, on);
-  if (next) return `nächste: ${formatDate(next)}`;
-  return r.endsOn && r.endsOn < on ? `beendet am ${formatDate(r.endsOn)}` : `gekündigt zum ${formatDate(r.endsOn!)}`;
-}
-import { Empty, PageHeader, Panel } from '../components/ui';
+import { Choice, Empty, GrowArea, Headline, Meter, NameField, PageHeader, Pair, Panel, Row, Toggle } from '../components/ui';
+import { AddButton, Sheet } from '../components/sheet';
+import { Curve } from '../components/line';
+import { Sym } from '../components/icons';
 import { ReceiptButton } from '../components/receipt';
 import { PigFun } from '../components/fun';
-import { Sym } from '../components/icons';
+import { askText } from '../components/dialog';
 import { useDelete } from '../components/undo';
+import { MoreButton, usePressMenu } from '../components/pressmenu';
 
-const CATEGORIES = ['Lebensmittel', 'Miete', 'Mobilität', 'Freizeit', 'Studium', 'Abos', 'Kleidung', 'Gesundheit', 'Sparen', 'Gehalt', 'BAföG', 'Sonstiges'];
 const ACCOUNTS = ['Girokonto', 'Bar', 'Kreditkarte', 'Sparkonto'];
 const POT_COLORS = ['#007AFF', '#34C759', '#FF9500', '#AF52DE', '#FF2D55', '#30B0C7'];
-
-/** „12,50“, „12.50“ und „1.200,00“ verstehen */
-const parseAmount = (raw: string) => {
-  const s = raw.trim().replace(/\s|€/g, '');
-  const thousands = s.includes(',') || /^-?\d{1,3}(\.\d{3})+$/.test(s);
-  const v = Number(thousands ? s.replace(/\./g, '').replace(',', '.') : s);
-  return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
-};
-const euro = (v: number) => (Number.isInteger(v) ? v.toLocaleString('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }) : formatMoney(v));
+const OWN = '\u0000';
 
 /** Trägt fällige Daueraufträge ein – beim Start und einmal pro Stunde. */
 export function useRecurringBookings() {
@@ -44,468 +34,410 @@ export function useRecurringBookings() {
   }, [mutate, count]);
 }
 
-function CategoryIcon({ category }: { category: string }) {
-  const s = categoryStyle(category);
-  return <span className="cat-icon" style={{ background: s.color }} aria-hidden>{s.icon}</span>;
+function useFinance() {
+  const { data, updateSettings } = useStore();
+  const finance = data.settings.finance ?? defaultFinance();
+  return { finance, set: (patch: Partial<FinanceSettings>) => updateSettings({ finance: { ...finance, ...patch } }) };
 }
+
+/** Großes Betragsfeld oben im Blatt */
+export function AmountField({ value, onChange, label, unit = '€', autoFocus }: { value: string; onChange: (v: string) => void; label: string; unit?: string; autoFocus?: boolean }) {
+  return (
+    <label className="big-number" style={{ ['--ch']: Math.max(1, value.length) } as CSSProperties}>
+      <input inputMode="decimal" placeholder="0" value={value} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value.replace(/[^\d,.-]/g, ''))} aria-label={label} />
+      <span>{unit}</span>
+    </label>
+  );
+}
+
+/** Auswahl aus festen und schon benutzten Werten; „Andere …“ fragt nach einem eigenen */
+function OwnSelect({ label, value, options, ask, onChange }: { label: string; value: string; options: string[]; ask: string; onChange: (v: string) => void }) {
+  return (
+    <label>{label}
+      <select
+        value={value}
+        onChange={(e) => {
+          if (e.target.value !== OWN) return onChange(e.target.value);
+          void askText({ title: ask, label: 'Name', submit: 'Übernehmen' }).then((name) => name?.trim() && onChange(name.trim()));
+        }}
+      >
+        {[...new Set([...options, value])].filter(Boolean).map((o) => <option key={o} value={o}>{o}</option>)}
+        <option value={OWN}>Andere …</option>
+      </select>
+    </label>
+  );
+}
+
+export function CategorySelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { data } = useStore();
+  return <OwnSelect label="Kategorie" ask="Neue Kategorie" value={value} options={[...CATEGORIES, ...[...data.transactions, ...data.recurring].map((x) => x.category)]} onChange={onChange} />;
+}
+
+export function AccountSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { data } = useStore();
+  return <OwnSelect label="Konto" ask="Neues Konto" value={value} options={[...ACCOUNTS, ...[...data.transactions, ...data.recurring].map((x) => x.account)]} onChange={onChange} />;
+}
+
+/** Buchung eintragen oder ändern */
+function TxSheet({ tx, onClose }: { tx?: Transaction; onClose: () => void }) {
+  const { add, update } = useStore();
+  const del = useDelete();
+  const [type, setType] = useState<TxType>(tx?.type ?? 'Ausgabe');
+  const [amount, setAmount] = useState(amountInput(tx?.amount ?? 0));
+  const [description, setDescription] = useState(tx?.description ?? '');
+  const [category, setCategory] = useState(tx?.category ?? 'Lebensmittel');
+  const [account, setAccount] = useState(tx?.account ?? 'Girokonto');
+  const [date, setDate] = useState(tx?.date ?? today());
+  const [repeat, setRepeat] = useState(false);
+  const value = Math.abs(parseAmount(amount));
+  const save = () => {
+    const base = { type, description: description.trim(), amount: value, category, account };
+    if (tx) update('transactions', tx.id, { ...base, date });
+    // Daueraufträge bucht Daywerk selbst, auch diesen Monat, sobald der Tag erreicht ist
+    else if (repeat) add('recurring', { ...base, day: Number(date.slice(8)), start: date.slice(0, 7), lastBooked: null });
+    else add('transactions', { ...base, date });
+    onClose();
+  };
+  return (
+    <Sheet title={tx ? 'Buchung' : 'Neue Buchung'} submitLabel={tx ? 'Sichern' : 'Eintragen'} submitDisabled={!(value > 0) || !date} onSubmit={save} onClose={onClose}>
+      <AmountField label="Betrag in Euro" value={amount} onChange={setAmount} autoFocus={!tx} />
+      <Choice label="Art" value={type} options={[['Ausgabe', 'Ausgabe'], ['Einnahme', 'Einnahme']]} onChange={(next) => {
+        setType(next);
+        if (!tx && next === 'Einnahme' && category === 'Lebensmittel') setCategory('Gehalt');
+        if (!tx && next === 'Ausgabe' && category === 'Gehalt') setCategory('Lebensmittel');
+      }} />
+      <NameField label="Beschreibung" placeholder={type === 'Ausgabe' ? 'Wofür?' : 'Woher?'} value={description} onChange={setDescription} />
+      <CategorySelect value={category} onChange={setCategory} />
+      <AccountSelect value={account} onChange={setAccount} />
+      <label>Tag<input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
+      {!tx && <Toggle title="Jeden Monat" text="Daywerk bucht den Betrag dann immer an diesem Tag." on={repeat} onChange={setRepeat} />}
+      {tx?.potId && <p className="note">Der Stand im Spartopf bleibt, wie er ist.</p>}
+      {tx && <button type="button" className="row-button ruled danger" onClick={() => { onClose(); del('transactions', tx.id, `„${tx.description || tx.category}“`); }}>Buchung löschen</button>}
+    </Sheet>
+  );
+}
+
+const plusMinus = (x: Pick<Transaction, 'type' | 'amount'>) => `${x.type === 'Einnahme' ? '+' : '−'}${formatMoney(x.amount)}`;
 
 export function TransactionList({ txs }: { txs: Transaction[] }) {
+  const { data } = useStore();
   const del = useDelete();
+  const menu = usePressMenu();
+  const [open, setOpen] = useState<ID | null>(null);
   const t = today();
+  const edited = data.transactions.find((x) => x.id === open);
   if (txs.length === 0) return <Empty>Keine Buchungen.</Empty>;
   return (
-    <ul className="list tx-list">
-      {txs.map((x) => (
-        <li key={x.id}>
-          <CategoryIcon category={x.category} />
-          <div className="grow">
-            <div className="task-title">{x.description || x.category}</div>
-            <div className="meta">
-              <span>{x.category}</span>
-              <span title={formatDate(x.date)}>{relativeLabel(x.date, t)}</span>
-              {x.id.startsWith('rec-') && <span title="Dauerauftrag" className="muted"><Sym emoji="🔁" size={13} /></span>}
-            </div>
-          </div>
-          <strong className={`tx-amount ${x.type === 'Einnahme' ? 'positive' : ''}`}>
-            {x.type === 'Einnahme' ? '+' : '−'}{formatMoney(x.amount)}
-          </strong>
-          <button className="icon tx-delete" onClick={() => del('transactions', x.id, `„${x.description || x.category}“`)} aria-label="Löschen" title="Löschen">×</button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-export function sortTx(txs: Transaction[]): Transaction[] {
-  return [...txs].sort((a, b) => b.date.localeCompare(a.date));
-}
-
-const signed = (v: number) => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${formatMoney(Math.abs(v))}`;
-
-/** Karte wie in Apple Wallet: Budget und „Verfügbar“, darunter der Kontostand mit Übertrag */
-export function WalletCard({ status, month, compact, editable }: { status: BudgetStatus; month: string; compact?: boolean; editable?: boolean }) {
-  const monthName = new Date(`${month}-01T12:00`).toLocaleDateString('de-DE', { month: 'long' });
-  const prevName = new Date(`${shiftMonth(month, -1)}-01T12:00`).toLocaleDateString('de-DE', { month: 'long' });
-  const share = status.budget > 0 ? Math.min(1, status.spent / status.budget) : 0;
-  const { balance } = status;
-  const withBudget = status.budget > 0;
-  return (
-    <div className={`wallet-card ${compact ? 'compact' : ''}`}>
-      <div className="wallet-top">
-        <span>{withBudget ? `Budget ${monthName}` : `Kontostand ${monthName}`}</span>
-        {withBudget && <strong>{euro(status.budget)}</strong>}
-      </div>
-      <div className="wallet-bottom">
-        <span className="wallet-label">{withBudget ? 'Verfügbar' : 'Kontostand'}</span>
-        <span className={`wallet-value ${(withBudget ? status.available : balance.end) < 0 ? 'negative' : ''}`}>{formatMoney(withBudget ? status.available : balance.end)}</span>
-        {withBudget && (
-          <span className="wallet-bar" aria-hidden>
-            <span style={{ width: `${share * 100}%`, background: share >= 0.9 ? '#FF9500' : '#34C759' }} />
-          </span>
-        )}
-        {!compact && (
-          <span className="wallet-balance">
-            {withBudget && <>Kontostand <strong>{formatMoney(balance.end)}</strong> · </>}
-            Übertrag aus {prevName} {formatMoney(balance.start)} · Monat {signed(status.income - status.spent)}
-            {balance.corrected !== 0 && <> · Korrektur {signed(balance.corrected)}</>}
-          </span>
-        )}
-        {editable && <BalanceEditor month={month} current={balance.end} corrected={balance.corrected} />}
-      </div>
-    </div>
-  );
-}
-
-/** Kontostand direkt korrigieren – zählt weder als Einnahme noch als Ausgabe */
-function BalanceEditor({ month, current, corrected }: { month: string; current: number; corrected: number }) {
-  const { data, updateSettings } = useStore();
-  const [open, setOpen] = useState(false);
-  const [value, setValue] = useState('');
-  const t = today();
-  if (month > monthKey(t)) return null;
-  const finance = data.settings.finance ?? defaultFinance();
-  const list = finance.balanceCorrections ?? [];
-  const save = (balanceCorrections: BalanceCorrection[]) => updateSettings({ finance: { ...finance, balanceCorrections } });
-  if (!open) {
-    return (
-      <button type="button" className="wallet-edit" onClick={() => { setValue(current.toFixed(2).replace('.', ',')); setOpen(true); }}>
-        Kontostand korrigieren
-      </button>
-    );
-  }
-  return (
-    <form
-      className="wallet-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const c = balanceCorrection(data.transactions, list, month, parseAmount(value), t);
-        if (c) save([...list, { id: `korr-${Date.now().toString(36)}`, ...c }]);
-        setOpen(false);
-      }}
-    >
-      <input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} aria-label="Richtiger Kontostand in Euro" autoFocus />
-      <button className="primary" type="submit">Übernehmen</button>
-      <button type="button" onClick={() => setOpen(false)}>Abbrechen</button>
-      {corrected !== 0 && (
-        <button type="button" onClick={() => { save(list.filter((c) => c.date.slice(0, 7) !== month)); setOpen(false); }}>Korrekturen entfernen</button>
-      )}
-      <span className="wallet-hint">{month === monthKey(t) ? 'Stand von heute.' : 'Stand am Monatsende.'} Zählt nicht als Einnahme oder Ausgabe.</span>
-    </form>
-  );
-}
-
-/** Ausgaben nach Kategorie als farbiger Ring */
-export function Donut({ status, size = 150 }: { status: BudgetStatus; size?: number }) {
-  const segs = donutSegments(status.categories.map((c) => ({ ...c, amount: c.spent })));
-  const sw = Math.round(size / 7.5);
-  const r = size / 2 - sw / 2;
-  const c = 2 * Math.PI * r;
-  const gap = segs.length > 1 ? Math.min(3, c * 0.01) : 0;
-  return (
-    <div className="donut" style={{ width: size, height: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--ring-track)" strokeWidth={sw} />
-        {segs.map((s) => (
-          <circle
-            key={s.category}
-            cx={size / 2}
-            cy={size / 2}
-            r={r}
-            fill="none"
-            stroke={categoryStyle(s.category).color}
-            strokeWidth={sw}
-            strokeDasharray={`${Math.max(0, (s.to - s.from) * c - gap)} ${c}`}
-            strokeDashoffset={-s.from * c}
-            transform={`rotate(-90 ${size / 2} ${size / 2})`}
-          />
-        ))}
-      </svg>
-      <div className="donut-center">
-        <span className="muted small">Ausgaben</span>
-        <strong>{euro(Math.round(status.spent))}</strong>
-      </div>
-    </div>
-  );
-}
-
-function CategoryLegend({ status }: { status: BudgetStatus }) {
-  const shown = status.categories.filter((c) => c.spent > 0 || c.budget > 0);
-  if (shown.length === 0) return <Empty>Keine Ausgaben in diesem Monat.</Empty>;
-  return (
-    <ul className="cat-legend">
-      {shown.map((c) => (
-        <li key={c.category} className={c.warn ? 'warn' : ''}>
-          <span className="ring-dot" style={{ background: categoryStyle(c.category).color }} />
-          <span className="grow">{c.category}</span>
-          <span>
-            {euro(Math.round(c.spent * 100) / 100)}
-            {c.budget > 0 && <span className="muted"> / {euro(c.budget)}</span>}
-          </span>
-          {c.budget > 0 && (
-            <span className="cat-bar" aria-hidden>
-              <span style={{ width: `${Math.min(1, c.share) * 100}%`, background: c.warn ? '#FF9500' : categoryStyle(c.category).color }} />
-            </span>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Warnings({ status }: { status: BudgetStatus }) {
-  const warn = status.categories.filter((c) => c.warn);
-  const total = status.budget > 0 && status.spent / status.budget >= 0.9;
-  if (!warn.length && !total) return null;
-  const rest = status.daysLeft > 0 ? ` – noch ${status.daysLeft} ${status.daysLeft === 1 ? 'Tag' : 'Tage'} im Monat.` : '.';
-  return (
-    <div className="budget-warnings" role="status">
-      {total && <p className="row"><Sym emoji="⚠️" size={15} /> Gesamtbudget bei {Math.round((status.spent / status.budget) * 100)} %{rest}</p>}
-      {warn.map((c) => (
-        <p key={c.category} className="row"><Sym emoji="⚠️" size={15} /> {c.category} bei {Math.round(c.share * 100)} % deines Budgets{rest}</p>
-      ))}
-    </div>
-  );
-}
-
-function TxForm() {
-  const { add } = useStore();
-  const t = today();
-  const [type, setType] = useState<TxType>('Ausgabe');
-  const [description, setDescription] = useState('');
-  const [amount, setAmount] = useState('');
-  const [category, setCategory] = useState('Lebensmittel');
-  const [account, setAccount] = useState('Girokonto');
-  const [date, setDate] = useState(t);
-  const [repeat, setRepeat] = useState(false);
-  return (
-    <form
-      className="inline-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const value = parseAmount(amount);
-        if (!(value > 0)) return;
-        const base = { type, description: description.trim(), amount: value, category: category.trim() || 'Sonstiges', account: account.trim() || 'Girokonto' };
-        // Daueraufträge bucht Daywerk selbst – auch diesen Monat, sobald der Tag erreicht ist
-        if (repeat) add('recurring', { ...base, day: Number(date.slice(8)), start: date.slice(0, 7), lastBooked: null });
-        else add('transactions', { ...base, date });
-        setDescription('');
-        setAmount('');
-        setRepeat(false);
-      }}
-    >
-      <select value={type} onChange={(e) => setType(e.target.value as TxType)} aria-label="Art">
-        <option>Ausgabe</option>
-        <option>Einnahme</option>
-      </select>
-      <input className="grow" placeholder="Beschreibung" value={description} onChange={(e) => setDescription(e.target.value)} aria-label="Beschreibung" />
-      <input className="narrow" placeholder="€" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Betrag in Euro" required />
-      <input list="tx-categories" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Kategorie" />
-      <datalist id="tx-categories">{CATEGORIES.map((c) => <option key={c} value={c} />)}</datalist>
-      <input list="tx-accounts" value={account} onChange={(e) => setAccount(e.target.value)} aria-label="Konto" />
-      <datalist id="tx-accounts">{ACCOUNTS.map((c) => <option key={c} value={c} />)}</datalist>
-      <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Datum" required />
-      <label className="check">
-        <input type="checkbox" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} /> Monatlich
-      </label>
-      <button className="primary" type="submit">Hinzufügen</button>
-    </form>
-  );
-}
-
-function RecurringList() {
-  const { data, update } = useStore();
-  const del = useDelete();
-  const t = today();
-  const list = [...data.recurring].sort((a, b) => a.day - b.day);
-  const monthly = list.filter((r) => isRunning(r, t)).reduce((s, r) => s + (r.type === 'Ausgabe' ? -perMonth(r) : perMonth(r)), 0);
-  if (list.length === 0) return <Empty>Noch keine Daueraufträge. Setz beim Erfassen den Haken „Monatlich“.</Empty>;
-  return (
     <>
-      <ul className="list tx-list">
-        {list.map((r: Recurring) => (
-          <li key={r.id} className={r.paused ? 'paused' : ''}>
-            <CategoryIcon category={r.category} />
-            <div className="grow">
-              <div className="task-title">{r.description || r.category}</div>
-              <div className="meta">
-                <span>{everyLabel(r)}</span>
-                <span>{r.paused ? 'pausiert' : nextLabel(r, t)}</span>
-              </div>
-            </div>
-            <strong className={`tx-amount ${r.type === 'Einnahme' ? 'positive' : ''}`}>{r.type === 'Einnahme' ? '+' : '−'}{formatMoney(r.amount)}</strong>
-            <button className="icon" onClick={() => update('recurring', r.id, { paused: !r.paused })} title={r.paused ? 'Fortsetzen' : 'Pausieren'} aria-label={r.paused ? 'Fortsetzen' : 'Pausieren'}>
-              {r.paused ? '▶' : '❚❚'}
-            </button>
-            <button className="icon" onClick={() => del('recurring', r.id, `Dauerauftrag „${r.description || r.category}“`)} aria-label="Löschen" title="Löschen">×</button>
-          </li>
-        ))}
+      <ul className="list" style={{ ['--inset']: '38px' } as CSSProperties}>
+        {txs.map((x) => {
+          const name = x.description || x.category;
+          const facts = [name === x.category ? '' : x.category, x.id.startsWith('rec-') ? 'fest' : '', shortDay(x.date, t)].filter(Boolean).join(', ');
+          return (
+            <li key={x.id} {...menu.press(() => ({
+              title: name, hint: `${plusMinus(x)}, ${formatDate(x.date)}`,
+              entries: [
+                { label: 'Bearbeiten', icon: <Pencil size={22} />, run: () => setOpen(x.id) },
+                { label: 'Löschen', icon: <Trash2 size={22} />, danger: true, section: true, run: () => del('transactions', x.id, `„${name}“`) },
+              ],
+            }))}>
+              <button type="button" className="row-button" onClick={() => setOpen(x.id)}>
+                <span className="row-icon"><Sym emoji={categoryIcon(x.category)} size={21} /></span>
+                <span className="grow"><strong>{name}</strong><small>{facts}</small></span>
+                <span className={`amount ${x.type === 'Einnahme' ? '' : 'muted'}`}>{plusMinus(x)}</span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
-      <p className="muted small"><a href="#/abos">Abos &amp; Verträge →</a> · Pro Monat: <strong>{monthly >= 0 ? '+' : '−'}{formatMoney(Math.abs(monthly))}</strong></p>
+      {menu.element}
+      {edited && <TxSheet key={edited.id} tx={edited} onClose={() => setOpen(null)} />}
     </>
   );
 }
 
-type PotMode = 'konto' | 'einnahme' | 'ohne' | 'raus';
-const POT_MODES: { id: PotMode; label: string; hint: string }[] = [
-  { id: 'konto', label: 'Vom Konto', hint: 'Wird als Ausgabe „Sparen“ gebucht und zählt zum Budget.' },
-  { id: 'einnahme', label: 'Einnahme', hint: 'Geld von außen (z. B. Geschenk) – als Einnahme gebucht, belastet dein Budget nicht.' },
-  { id: 'ohne', label: 'Ohne Buchung', hint: 'Ändert nur den Stand des Spartopfs.' },
-  { id: 'raus', label: 'Entnehmen', hint: 'Geld zurück aufs Konto – wird als Einnahme gebucht.' },
-];
+export const sortTx = (txs: Transaction[]): Transaction[] => [...txs].sort((a, b) => b.date.localeCompare(a.date));
 
-function PotCard({ pot }: { pot: SavingsPot }) {
+/** Verlauf des Monats: der Punkt steht auf heute, gepunktet geht es weiter bis zum voraussichtlichen Stand am Monatsende */
+function MonthCurve({ month, height }: { month: string; height?: number }) {
+  const { data } = useStore();
+  const { finance } = useFinance();
+  const [at, setAt] = useState<number | null>(null);
+  const t = today();
+  const { values, count: stops } = moneyCurve(data.transactions, finance, month, t);
+  const f = month === monthKey(t) ? monthForecast(data.transactions, data.recurring, finance, t) : null;
+  const ahead = f && f.daysLeft > 0 ? f.budgetLeft ?? f.end : undefined;
+  const here = Math.min(at ?? values.length - 1, values.length - 1);
+  const text = `${here === 0 ? 'Zu Beginn' : `Am ${here}.`} ${euro(values[here])}`;
+  return (
+    <Curve
+      values={values} count={stops} min={finance.budget > 0 ? Math.min(0, ahead ?? 0, ...values) : undefined} at={at} onAt={setAt} ahead={ahead} height={height}
+      label={finance.budget > 0 ? 'Was vom Budget übrig ist' : 'Kontostand'} text={text} bubble={text} ends={['1.', `${stops - 1}.`]}
+    />
+  );
+}
+
+/** Was bis zum Monatsende noch kommt; aufgeklappt steht, wie sich die Zahl zusammensetzt */
+function Forecast() {
+  const { data } = useStore();
+  const { finance } = useFinance();
+  const t = today();
+  const f = monthForecast(data.transactions, data.recurring, finance, t);
+  const budget = f.budgetLeft !== null;
+  const upcoming = budget ? f.upcoming.filter((u) => u.type === 'Ausgabe') : f.upcoming;
+  if (f.daysLeft === 0 || (upcoming.length === 0 && f.variable === 0)) return null;
+  const last = `${Number(t.slice(8)) + f.daysLeft}.`;
+  const end = f.budgetLeft ?? f.end;
+  const start = budget ? end + f.variable + upcoming.reduce((s, u) => s + u.amount, 0) : f.now;
+  return (
+    <details className="forecast">
+      <summary>
+        <span>{budget && end < 0 ? <>Am {last} bist du voraussichtlich {euro(Math.round(-end))} über dem Budget.</> : <>Am {last} {budget ? 'bleiben' : 'sind'} voraussichtlich {euro(Math.round(end))} {budget ? 'übrig' : 'auf dem Konto'}.</>}</span>
+      </summary>
+      <ul className="list">
+        <li><span className="grow">Jetzt</span><span className="amount">{formatMoney(start)}</span></li>
+        {upcoming.map((u) => <li key={u.id}><span className="grow">{u.description || 'Dauerauftrag'}<small>{shortDay(u.date, t)}</small></span><span className="amount muted">{plusMinus(u)}</span></li>)}
+        {f.variable > 0 && <li><span className="grow">Alltag<small>{count(f.daysLeft, 'Tag', 'Tage', '')}, im Schnitt {formatMoney(f.perDay)}</small></span><span className="amount muted">−{formatMoney(f.variable)}</span></li>}
+      </ul>
+      {f.variable === 0 && <p className="note">Was der Alltag kostet, schätzt Daywerk ab 30 Tagen mit Buchungen.</p>}
+    </details>
+  );
+}
+
+/** Kategorien mit Budget als Balken, der Rest als Zeilen; ohne jedes Budget Balken im Vergleich */
+function Categories({ status, onOpen }: { status: BudgetStatus; onOpen: (category: string) => void }) {
+  const planned = status.categories.filter((c) => c.budget > 0);
+  const others = status.categories.filter((c) => !c.budget && c.spent > 0);
+  const top = Math.max(1, ...others.map((c) => c.spent));
+  return (
+    <>
+      {planned.length > 0 && (
+        <ul className="meters">
+          {planned.map((c) => {
+            const left = Math.round((c.budget - c.spent) * 100) / 100;
+            return <Meter key={c.category} name={<>{c.category}{c.warn && <i className="dot" aria-label="fast aufgebraucht" />}</>} text={left < 0 ? `${euro(-left)} drüber` : `noch ${euro(left)}`} share={c.share} onClick={() => onOpen(c.category)} />;
+          })}
+        </ul>
+      )}
+      {others.length > 0 && (
+        <Panel title={planned.length ? 'Ohne eigenes Budget' : 'Wofür du Geld ausgibst'}>
+          <ul className="meters">{others.map((c) => <Meter key={c.category} name={c.category} text={euro(Math.round(c.spent * 100) / 100)} share={c.spent / top} onClick={() => onOpen(c.category)} />)}</ul>
+        </Panel>
+      )}
+    </>
+  );
+}
+
+/** Eine Kategorie im Monat: Budget ändern, Buchungen ansehen */
+function CategorySheet({ category, month, onClose }: { category: string; month: string; onClose: () => void }) {
+  const { data } = useStore();
+  const { finance, set } = useFinance();
+  const budget = finance.categoryBudgets.find((b) => b.category === category)?.amount ?? 0;
+  const [raw, setRaw] = useState(amountInput(budget));
+  const txs = sortTx(data.transactions.filter((x) => x.type === 'Ausgabe' && x.category === category && monthKey(x.date) === month));
+  const spent = Math.round(txs.reduce((s, x) => s + x.amount, 0) * 100) / 100;
+  const left = Math.round((budget - spent) * 100) / 100;
+  const save = (value: number) => {
+    const known = finance.categoryBudgets.some((b) => b.category === category);
+    set({ categoryBudgets: value > 0 ? known ? finance.categoryBudgets.map((b) => (b.category === category ? { ...b, amount: value } : b)) : [...finance.categoryBudgets, { category, amount: value }] : finance.categoryBudgets.filter((b) => b.category !== category) });
+  };
+  return (
+    <Sheet title={category} onClose={onClose}>
+      <p className="lead">{euro(spent)} ausgegeben. <span>{!budget ? 'Ein eigenes Budget gibt es dafür nicht.' : left < 0 ? `Das sind ${euro(-left)} mehr als geplant.` : `Noch ${euro(left)} von ${euro(budget)} frei.`}</span></p>
+      <label>Budget im Monat in €<input inputMode="decimal" placeholder="keins" value={raw} onChange={(e) => { setRaw(e.target.value); save(Math.max(0, parseAmount(e.target.value))); }} /></label>
+      {txs.length > 0 && <TransactionList txs={txs} />}
+    </Sheet>
+  );
+}
+
+function BudgetSheet({ onClose }: { onClose: () => void }) {
+  const { finance, set } = useFinance();
+  const [budget, setBudget] = useState(amountInput(finance.budget));
+  const [rows, setRows] = useState(finance.categoryBudgets.map((b) => ({ category: b.category, raw: amountInput(b.amount) })));
+  const free = CATEGORIES.filter((c) => c !== 'Gehalt' && c !== 'BAföG' && !rows.some((r) => r.category === c));
+  const sum = rows.reduce((s, r) => s + Math.max(0, parseAmount(r.raw)), 0);
+  const total = Math.max(0, parseAmount(budget));
+  return (
+    <Sheet
+      title="Budget" submitLabel="Sichern" onClose={onClose}
+      onSubmit={() => {
+        set({ budget: total, categoryBudgets: rows.map((r) => ({ category: r.category, amount: Math.max(0, parseAmount(r.raw)) })).filter((r) => r.amount > 0) });
+        onClose();
+      }}
+    >
+      <AmountField label="Budget im Monat in Euro" value={budget} onChange={setBudget} unit="€ im Monat" />
+      {rows.map((r, i) => (
+        <label key={r.category}>{r.category}<input inputMode="decimal" placeholder="keins" value={r.raw} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, raw: e.target.value } : x)))} /></label>
+      ))}
+      <label>Kategorie dazu
+        <select
+          value="" onChange={(e) => {
+            const add = (category?: string) => category && setRows((all) => (all.some((r) => r.category === category) ? all : [...all, { category, raw: '' }]));
+            if (e.target.value === OWN) void askText({ title: 'Neue Kategorie', label: 'Name', submit: 'Übernehmen' }).then((name) => add(name?.trim()));
+            else add(e.target.value);
+          }}
+        >
+          <option value="" disabled>wählen</option>
+          {free.map((c) => <option key={c}>{c}</option>)}
+          <option value={OWN}>Andere …</option>
+        </select>
+      </label>
+      <p className="note">{sum > total && total > 0 ? `Zusammen sind das ${euro(sum)}, also ${euro(Math.round((sum - total) * 100) / 100)} mehr als dein Budget.` : 'Leer heißt: kein eigenes Budget. Ab 90 Prozent bekommt eine Kategorie einen Punkt.'}</p>
+    </Sheet>
+  );
+}
+
+/** Kontostand direkt berichtigen: zählt weder als Einnahme noch als Ausgabe */
+function BalanceSheet({ month, status, onClose }: { month: string; status: BudgetStatus; onClose: () => void }) {
+  const { data } = useStore();
+  const { finance, set } = useFinance();
+  const { balance } = status;
+  const [value, setValue] = useState(balance.end.toFixed(2).replace('.', ','));
+  const t = today();
+  const list = finance.balanceCorrections ?? [];
+  const save = (balanceCorrections: BalanceCorrection[]) => { set({ balanceCorrections }); onClose(); };
+  const before = monthLabel(shiftMonth(month, -1)).split(' ')[0];
+  return (
+    <Sheet
+      title="Kontostand" submitLabel="Berichtigen" submitDisabled={!value.trim() || parseAmount(value) === balance.end} onClose={onClose}
+      onSubmit={() => {
+        const c = balanceCorrection(data.transactions, list, month, parseAmount(value), t);
+        if (c) save([...list, { id: `korr-${Date.now().toString(36)}`, ...c }]);
+        else onClose();
+      }}
+    >
+      <AmountField label="Richtiger Kontostand in Euro" value={value} onChange={setValue} />
+      <p className="note">{month === monthKey(t) ? 'Stand von heute.' : 'Stand am Monatsende.'} Stimmt er nicht, schreib den richtigen hin. Das zählt nicht als Einnahme oder Ausgabe.</p>
+      <ul className="list">
+        <li><span className="grow">Aus dem {before}</span><span className="amount">{formatMoney(balance.start)}</span></li>
+        <li><span className="grow">Einnahmen</span><span className="amount">+{formatMoney(status.income)}</span></li>
+        <li><span className="grow">Ausgaben</span><span className="amount">−{formatMoney(status.spent)}</span></li>
+        {balance.corrected !== 0 && <li><span className="grow">Berichtigt</span><span className="amount">{balance.corrected > 0 ? '+' : '−'}{formatMoney(Math.abs(balance.corrected))}</span></li>}
+      </ul>
+      {balance.corrected !== 0 && <button type="button" className="row-button ruled" onClick={() => save(list.filter((c) => monthKey(c.date) !== month))}>Berichtigung zurücknehmen</button>}
+    </Sheet>
+  );
+}
+
+type From = 'konto' | 'einnahme' | 'ohne';
+
+function PotSheet({ pot, onClose }: { pot: SavingsPot; onClose: () => void }) {
   const { update, add } = useStore();
   const del = useDelete();
-  const [amount, setAmount] = useState('');
+  const [out, setOut] = useState(false);
+  const [raw, setRaw] = useState('');
+  const [from, setFrom] = useState<From>('konto');
   const [note, setNote] = useState('');
-  const [mode, setMode] = useState<PotMode>('konto');
-  const share = pot.target > 0 ? Math.min(1, pot.saved / pot.target) : 0;
+  const [target, setTarget] = useState(amountInput(pot.target));
+  const value = Math.abs(parseAmount(raw));
+  const left = Math.round((pot.target - pot.saved) * 100) / 100;
+  const book = () => {
+    update('pots', pot.id, { saved: Math.max(0, Math.round((pot.saved + (out ? -value : value)) * 100) / 100) });
+    const base = { amount: value, category: 'Sparen', account: 'Sparkonto', date: today(), potId: pot.id };
+    // Vom Konto ist eine Ausgabe (zählt zum Budget), Geld von außen eine Einnahme, Herausnehmen kommt zurück aufs Konto
+    if (out) add('transactions', { ...base, type: 'Einnahme', description: `Aus Spartopf: ${pot.name}` });
+    else if (from === 'konto') add('transactions', { ...base, type: 'Ausgabe', description: `Spartopf: ${pot.name}` });
+    else if (from === 'einnahme') add('transactions', { ...base, type: 'Einnahme', description: `${note.trim() || 'Einnahme'}, Spartopf ${pot.name}` });
+    onClose();
+  };
   return (
-    <div className="pot" style={{ ['--pot' as string]: pot.color }}>
-      <div className="row between">
-        <strong>{pot.icon} {pot.name}</strong>
-        <button className="icon" onClick={() => del('pots', pot.id, `Spartopf „${pot.name}“`)} aria-label="Löschen" title="Löschen">×</button>
-      </div>
-      <div className="pot-amount">
-        {formatMoney(pot.saved)} <span className="muted">/ {euro(pot.target)}</span>
-      </div>
-      <span className="pot-bar" aria-hidden><span style={{ width: `${share * 100}%` }} /></span>
-      <form
-        className="pot-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const v = parseAmount(amount);
-          if (!v) return;
-          const withdraw = mode === 'raus';
-          const value = withdraw ? -Math.abs(v) : Math.abs(v);
-          update('pots', pot.id, { saved: Math.max(0, Math.round((pot.saved + value) * 100) / 100) });
-          const base = { amount: Math.abs(v), category: 'Sparen', account: 'Sparkonto', date: today(), potId: pot.id };
-          // vom Konto = Ausgabe (zählt zum Budget), Einnahme = Geld kommt von außen (z. B. Geschenk), Entnehmen = zurück aufs Konto
-          if (mode === 'konto') add('transactions', { ...base, type: 'Ausgabe', description: `Spartopf: ${pot.name}` });
-          else if (mode === 'einnahme') add('transactions', { ...base, type: 'Einnahme', description: `${note.trim() || 'Einnahme'} → Spartopf ${pot.name}` });
-          else if (mode === 'raus') add('transactions', { ...base, type: 'Einnahme', description: `Aus Spartopf: ${pot.name}` });
-          setAmount('');
-          setNote('');
-        }}
-      >
-        <div className="segmented pot-modes" role="radiogroup" aria-label={`Art der Buchung für ${pot.name}`}>
-          {POT_MODES.map((m) => (
-            <button key={m.id} type="button" role="radio" aria-checked={mode === m.id} className={mode === m.id ? 'selected' : ''} title={m.hint} onClick={() => setMode(m.id)}>
-              {m.label}
-            </button>
-          ))}
-        </div>
-        <div className="row">
-          {mode === 'einnahme' && <input className="grow" placeholder="Woher? z. B. Geschenk" value={note} onChange={(e) => setNote(e.target.value)} aria-label="Woher kommt das Geld?" />}
-          <input className="grow" inputMode="decimal" placeholder="Betrag €" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label={`Betrag für ${pot.name}`} />
-          <button type="submit">{mode === 'raus' ? 'Entnehmen' : 'Einzahlen'}</button>
-        </div>
-        <span className="muted small">{POT_MODES.find((m) => m.id === mode)!.hint}</span>
-      </form>
-      {share >= 1 && <p className="small">🎉 Ziel erreicht!</p>}
-    </div>
+    <Sheet
+      title={pot.name} submitLabel={out ? 'Herausnehmen' : 'Hineinlegen'} submitDisabled={!(value > 0) || (out && value > pot.saved)} onSubmit={book} onClose={onClose}
+      head={<GrowArea className="sheet-name" value={pot.name} onChange={(e) => update('pots', pot.id, { name: e.target.value.replace(/\n/g, ' ') })} aria-label="Name des Spartopfs" />}
+    >
+      <p className="lead">{euro(pot.saved)} gespart. <span>{left > 0 ? `Noch ${euro(left)} bis zum Ziel.` : 'Das Ziel ist erreicht.'}</span></p>
+      <Choice label="Richtung" value={out ? 'raus' : 'rein'} options={[['rein', 'Hineinlegen'], ['raus', 'Herausnehmen']]} onChange={(v) => setOut(v === 'raus')} />
+      <AmountField label="Betrag in Euro" value={raw} onChange={setRaw} />
+      {!out && (
+        <label>Woher
+          <select value={from} onChange={(e) => setFrom(e.target.value as From)}>
+            <option value="konto">vom Konto</option>
+            <option value="einnahme">Geschenk oder Einnahme</option>
+            <option value="ohne">nur den Stand ändern</option>
+          </select>
+        </label>
+      )}
+      {!out && from === 'einnahme' && <label>Von wem<input value={note} placeholder="Oma" onChange={(e) => setNote(e.target.value)} /></label>}
+      <p className="note">{out ? 'Das Geld kommt als Einnahme zurück aufs Konto.' : from === 'konto' ? 'Das zählt als Ausgabe zum Budget.' : from === 'einnahme' ? 'Das zählt als Einnahme und belastet dein Budget nicht.' : 'Es entsteht keine Buchung.'}</p>
+      <label>Ziel in €<input inputMode="decimal" value={target} onChange={(e) => { setTarget(e.target.value); const v = parseAmount(e.target.value); if (v > 0) update('pots', pot.id, { target: v }); }} /></label>
+      <button type="button" className="row-button ruled danger" onClick={() => { onClose(); del('pots', pot.id, `Spartopf „${pot.name}“`); }}>Spartopf löschen</button>
+    </Sheet>
+  );
+}
+
+function NewPot({ onClose }: { onClose: () => void }) {
+  const { data, add } = useStore();
+  const [name, setName] = useState('');
+  const [target, setTarget] = useState('');
+  const goal = parseAmount(target);
+  return (
+    <Sheet
+      title="Neuer Spartopf" submitDisabled={!name.trim() || !(goal > 0)} onClose={onClose}
+      onSubmit={() => { add('pots', { name: name.trim(), icon: '🐷', target: goal, saved: 0, color: POT_COLORS[data.pots.length % POT_COLORS.length] }); onClose(); }}
+    >
+      <NameField label="Name" placeholder="Auslandssemester" value={name} onChange={setName} autoFocus />
+      <label>Ziel in €<input inputMode="decimal" placeholder="2.000" value={target} onChange={(e) => setTarget(e.target.value)} /></label>
+    </Sheet>
   );
 }
 
 function Pots() {
-  const { data, add } = useStore();
-  const [name, setName] = useState('');
-  const [target, setTarget] = useState('');
-  return (
-    <>
-      {data.pots.length > 0 && <div className="pots">{data.pots.map((p) => <PotCard key={p.id} pot={p} />)}</div>}
-      <form
-        className="inline-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const goal = parseAmount(target);
-          if (!name.trim() || !(goal > 0)) return;
-          add('pots', { name: name.trim(), icon: '🐷', target: goal, saved: 0, color: POT_COLORS[data.pots.length % POT_COLORS.length] });
-          setName('');
-          setTarget('');
-        }}
-      >
-        <input className="grow" placeholder="Neuer Spartopf, z. B. Auslandssemester" value={name} onChange={(e) => setName(e.target.value)} aria-label="Name des Spartopfs" />
-        <input className="narrow" inputMode="decimal" placeholder="Ziel €" value={target} onChange={(e) => setTarget(e.target.value)} aria-label="Sparziel in Euro" />
-        <button type="submit">Anlegen</button>
-      </form>
-    </>
-  );
-}
-
-function BudgetSettings() {
-  const { data, updateSettings } = useStore();
-  const finance = data.settings.finance ?? defaultFinance();
-  const [category, setCategory] = useState('Freizeit');
-  const [amount, setAmount] = useState('');
-  const set = (patch: Partial<typeof finance>) => updateSettings({ finance: { ...finance, ...patch } });
-  return (
-    <div className="col">
-      <label className="row wrap">
-        Monatsbudget für Ausgaben
-        <input className="narrow" inputMode="decimal" value={finance.budget || ''} placeholder="0" onChange={(e) => set({ budget: Math.max(0, parseAmount(e.target.value)) })} aria-label="Monatsbudget in Euro" />
-        €
-      </label>
-      {finance.categoryBudgets.length > 0 && (
-        <ul className="list dense">
-          {finance.categoryBudgets.map((b) => (
-            <li key={b.category}>
-              <span className="grow">{categoryStyle(b.category).icon} {b.category}</span>
-              <span>{formatMoney(b.amount)}</span>
-              <button className="icon" onClick={() => set({ categoryBudgets: finance.categoryBudgets.filter((x) => x.category !== b.category) })} aria-label={`Budget ${b.category} entfernen`}>×</button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form
-        className="inline-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const v = parseAmount(amount);
-          const name = category.trim();
-          if (!name || !(v > 0)) return;
-          set({ categoryBudgets: [...finance.categoryBudgets.filter((x) => x.category !== name), { category: name, amount: v }] });
-          setAmount('');
-        }}
-      >
-        <input list="tx-categories" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Kategorie für Budget" />
-        <input className="narrow" inputMode="decimal" placeholder="€" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="Budget der Kategorie" />
-        <button type="submit">Budget setzen</button>
-      </form>
-      <p className="muted small">Ab 90 % eines Budgets warnt Daywerk dich.</p>
-    </div>
-  );
-}
-
-/** Monatsprognose: Kontostand am Monatsletzten nach Daueraufträgen und deinem Alltagsschnitt */
-function ForecastPanel() {
   const { data } = useStore();
-  const t = today();
-  const finance = data.settings.finance ?? defaultFinance();
-  const f = monthForecast(data.transactions, data.recurring, finance, t);
-  if (f.daysLeft === 0) return null;
-  const lastDay = new Date(`${t.slice(0, 7)}-01T12:00`);
-  lastDay.setMonth(lastDay.getMonth() + 1, 0);
-  const value = f.budgetLeft ?? f.end;
+  const [open, setOpen] = useState<ID | 'neu' | null>(null);
+  const pot = data.pots.find((p) => p.id === open);
   return (
-    <Panel title="Prognose bis Monatsende">
-      <div className="forecast">
-        <div className="forecast-head">
-          <span className="muted">{f.budgetLeft !== null ? `Vom Budget übrig am ${lastDay.getDate()}.` : `Kontostand am ${lastDay.getDate()}.`} (voraussichtlich)</span>
-          <span className={`forecast-value ${value < 0 ? 'negative' : ''}`}>{formatMoney(value)}</span>
-        </div>
-        <ul className="forecast-list">
-          <li><span>Kontostand jetzt</span><span>{formatMoney(f.now)}</span></li>
-          {f.upcoming.map((u) => (
-            <li key={u.id}><span>{u.description} · {formatDate(u.date).replace(/^\w+\.,\s*/, '')}</span><span>{signed(u.type === 'Einnahme' ? u.amount : -u.amount)}</span></li>
-          ))}
-          {f.variable > 0 ? (
-            <li><span>Alltag, {f.daysLeft} Tage × {formatMoney(f.perDay)}</span><span>{signed(-f.variable)}</span></li>
-          ) : (
-            <li><span>Alltagsausgaben schätzt Daywerk ab 30 Tagen Verlauf</span><span /></li>
-          )}
-        </ul>
-      </div>
+    <Panel title="Spartöpfe" actions={<AddButton label="Neuer Spartopf" onClick={() => setOpen('neu')} />}>
+      {data.pots.length === 0 ? <Empty>Leg Geld für etwas Bestimmtes zurück, zum Beispiel für ein Auslandssemester.</Empty> : (
+        <ul className="meters">{data.pots.map((p) => <Meter key={p.id} name={p.name} text={p.saved >= p.target ? `${euro(p.saved)}, geschafft` : `${euro(p.saved)} von ${euro(p.target)}`} share={p.target > 0 ? p.saved / p.target : 0} onClick={() => setOpen(p.id)} />)}</ul>
+      )}
+      {pot && <PotSheet key={pot.id} pot={pot} onClose={() => setOpen(null)} />}
+      {open === 'neu' && <NewPot onClose={() => setOpen(null)} />}
     </Panel>
   );
 }
 
-export function useBudgetStatus(month = monthKey(today())): BudgetStatus {
+function useMonth(month: string) {
   const { data } = useStore();
-  return budgetStatus(data.transactions, data.settings.finance ?? defaultFinance(), month, today());
+  const { finance } = useFinance();
+  const t = today();
+  const status = budgetStatus(data.transactions, finance, month, t);
+  const forecast = month === monthKey(t) ? monthForecast(data.transactions, data.recurring, finance, t) : undefined;
+  return { status, line: moneyLine(status, month, t, forecast) };
 }
 
-/** Dashboard-Widget */
+/** Für die Übersicht: Satz, Kurve und (ausführlich) die Kategorien */
 export function BudgetWidget({ variant = 'standard' }: { variant?: WidgetVariant }) {
   const month = monthKey(today());
-  const status = useBudgetStatus(month);
+  const { status, line } = useMonth(month);
+  const [category, setCategory] = useState<string | null>(null);
   return (
-    <div className="col">
-      <WalletCard status={status} month={month} compact={variant === 'kompakt'} />
-      {variant !== 'kompakt' && <Warnings status={status} />}
-      {variant === 'detail' && (
-        <div className="donut-row">
-          <Donut status={status} size={120} />
-          <CategoryLegend status={status} />
-        </div>
-      )}
+    <div className="stack">
+      <Headline as="p" className="part" text={line} />
+      {variant !== 'kompakt' && <MonthCurve month={month} height={110} />}
+      {variant === 'detail' && <Categories status={status} onOpen={setCategory} />}
+      {category && <CategorySheet category={category} month={month} onClose={() => setCategory(null)} />}
     </div>
   );
 }
 
+const SHOWN = 6;
+
 export function Finance() {
   const { data } = useStore();
   const t = today();
-  const [month, setMonth] = useState(monthKey(t));
-  const status = useBudgetStatus(month);
+  const now = monthKey(t);
+  const [month, setMonth] = useState(now);
+  const [sheet, setSheet] = useState<'neu' | 'budget' | 'konto' | null>(null);
+  const [category, setCategory] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  const { status, line } = useMonth(month);
   const txs = sortTx(data.transactions.filter((x) => monthKey(x.date) === month));
+  const running = data.recurring.filter((r) => isRunning(r, t)).length;
 
-  const exportCsv = (all: boolean) => {
-    const list = all ? data.transactions : txs;
-    const blob = new Blob([toCsv(list)], { type: 'text/csv;charset=utf-8' });
+  const exportCsv = (list: Transaction[], name: string) => {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = all ? `antonos-buchungen-${t}.csv` : `antonos-buchungen-${month}.csv`;
+    a.href = URL.createObjectURL(new Blob([toCsv(list)], { type: 'text/csv;charset=utf-8' }));
+    a.download = `daywerk-buchungen-${name}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
@@ -513,48 +445,52 @@ export function Finance() {
   return (
     <>
       <PageHeader
-        title="Finanzen"
-        subtitle={monthLabel(month)}
-        actions={
+        title="Finanzen" headline={line}
+        actions={(
           <>
+            <MoreButton
+              label="Finanzen"
+              entries={[
+                { label: 'Budget ändern', icon: <Wallet size={22} />, run: () => setSheet('budget') },
+                ...(month <= now ? [{ label: 'Kontostand berichtigen', icon: <Scale size={22} />, run: () => setSheet('konto') }] : []),
+                ...(txs.length ? [{ label: `${monthLabel(month)} als Tabelle`, icon: <FileDown size={22} />, section: true, run: () => exportCsv(txs, month) }] : []),
+                ...(data.transactions.length ? [{ label: 'Alle Buchungen als Tabelle', icon: <FileDown size={22} />, section: !txs.length, run: () => exportCsv(data.transactions, t) }] : []),
+              ]}
+            />
             <ReceiptButton />
-            <button onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Voriger Monat">‹</button>
-            <button onClick={() => setMonth(monthKey(t))}>Aktueller Monat</button>
-            <button onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Nächster Monat">›</button>
+            <AddButton label="Neue Buchung" onClick={() => setSheet('neu')} />
           </>
-        }
+        )}
+        tools={(
+          <>
+            {month !== now && <button type="button" className="to-now" onClick={() => setMonth(now)}>Dieser Monat</button>}
+            <Pair prev="Voriger Monat" next="Nächster Monat" onPrev={() => setMonth(shiftMonth(month, -1))} onNext={() => setMonth(shiftMonth(month, 1))} />
+          </>
+        )}
       />
-      <div className="wallet-row">
-        <WalletCard status={status} month={month} editable />
-        <Panel>
-          <div className="donut-row">
-            <Donut status={status} />
-            <CategoryLegend status={status} />
-          </div>
-        </Panel>
-      </div>
-      <Warnings status={status} />
-      {month === monthKey(t) && <ForecastPanel />}
-      <Panel title="Buchung erfassen"><TxForm /></Panel>
+      {month <= now && txs.length > 0 && <MonthCurve key={month} month={month} height={168} />}
+      {month === now && <Forecast />}
+      <Categories status={status} onOpen={setCategory} />
       <div className="grid-2">
-        <Panel
-          title={`${txs.length} Buchungen`}
-          actions={
-            <div className="row">
-              <button onClick={() => exportCsv(false)} disabled={txs.length === 0}>CSV (Monat)</button>
-              <button onClick={() => exportCsv(true)} disabled={data.transactions.length === 0}>CSV (alle)</button>
-            </div>
-          }
-        >
-          <TransactionList txs={txs} />
+        <Panel title="Buchungen" actions={txs.length > SHOWN && <button type="button" className="more" onClick={() => setAll(!all)}>{all ? 'Weniger' : `Alle ${txs.length}`}</button>}>
+          <TransactionList txs={all ? txs : txs.slice(0, SHOWN)} />
         </Panel>
         <div className="stack">
+          <Panel title="Konto">
+            <ul className="list">
+              {month <= now && <Row title="Kontostand" value={euro(status.balance.end)} onClick={() => setSheet('konto')} />}
+              <Row title="Budget im Monat" value={status.budget > 0 ? euro(status.budget) : 'keins'} onClick={() => setSheet('budget')} />
+              <Row title="Feste Zahlungen und Abos" value={running ? String(running) : ''} href="#/abos" />
+            </ul>
+          </Panel>
+          <Pots />
           <PigFun month={month} />
-          <Panel title="🐷 Spartöpfe"><Pots /></Panel>
-          <Panel title="🔁 Daueraufträge"><RecurringList /></Panel>
-          <Panel title="💳 Budget"><BudgetSettings /></Panel>
         </div>
       </div>
+      {sheet === 'neu' && <TxSheet onClose={() => setSheet(null)} />}
+      {sheet === 'budget' && <BudgetSheet onClose={() => setSheet(null)} />}
+      {sheet === 'konto' && <BalanceSheet month={month} status={status} onClose={() => setSheet(null)} />}
+      {category && <CategorySheet key={category} category={category} month={month} onClose={() => setCategory(null)} />}
     </>
   );
 }

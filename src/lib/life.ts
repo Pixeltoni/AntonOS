@@ -144,6 +144,11 @@ export function formatMoney(value: number): string {
   return value.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
 }
 
+/** Kurz: ganze Beträge ohne Nachkommastellen („42 €“), sonst mit („42,50 €“) */
+export function euro(value: number): string {
+  return Number.isInteger(value) ? value.toLocaleString('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }) : formatMoney(value);
+}
+
 /* ---------- Sichere URLs ---------- */
 
 /** Nur http(s)-Links zulassen, damit z. B. `javascript:`-URLs nie ausgeführt werden. */

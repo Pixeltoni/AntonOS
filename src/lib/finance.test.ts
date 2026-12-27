@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Recurring, Transaction } from '../types';
-import { accountBalance, applyRecurring, balanceUntil, balanceCorrection, bookingDate, budgetStatus, donutSegments, dueRecurring, monthForecast, nextBooking, toCsv } from './finance';
+import { accountBalance, applyRecurring, balanceUntil, balanceCorrection, bookingDate, budgetStatus, dueRecurring, moneyCurve, moneyLine, monthForecast, nextBooking, parseAmount, toCsv } from './finance';
 
 const rent: Recurring = { id: 'r', type: 'Ausgabe', description: 'Miete', amount: 390, category: 'Miete', account: 'Giro', day: 1, start: '2026-08', lastBooked: null };
 const tx = (p: Partial<Transaction>): Transaction => ({ id: Math.random().toString(), type: 'Ausgabe', description: '', amount: 10, category: 'Sonstiges', account: 'Giro', date: '2026-10-05', ...p });
@@ -81,9 +81,51 @@ describe('Budget', () => {
   it('nimmt ohne Budget den Saldo', () => {
     expect(budgetStatus(txs, { budget: 0, categoryBudgets: [] }, '2026-10', '2026-10-23').available).toBeCloseTo(156.4);
   });
-  it('teilt den Ring auf', () => {
-    expect(donutSegments([{ amount: 3 }, { amount: 0 }, { amount: 1 }])).toEqual([{ amount: 3, from: 0, to: 0.75 }, { amount: 1, from: 0.75, to: 1 }]);
-    expect(donutSegments([])).toEqual([]);
+});
+
+describe('Satz und Kurve des Monats', () => {
+  const txs = [
+    tx({ amount: 400, date: '2026-10-01' }),
+    tx({ amount: 60, date: '2026-10-20' }),
+    tx({ type: 'Einnahme', amount: 1000, date: '2026-09-30' }),
+    tx({ type: 'Einnahme', amount: 100, date: '2026-10-02' }),
+  ];
+  const with800 = { budget: 800, categoryBudgets: [] };
+  const none = { budget: 0, categoryBudgets: [] };
+  const line = (key: string, on: string, settings = with800, recurring: Recurring[] = []) => moneyLine(budgetStatus(txs, settings, key, on), key, on, monthForecast(txs, recurring, settings, on)).join(' ').replace(/\u00a0/g, ' ');
+
+  it('sagt, was am Tag übrig ist', () => {
+    expect(line('2026-10', '2026-10-22')).toBe('340 € übrig. Das sind 34 € am Tag bis zum 31.');
+    expect(line('2026-10', '2026-10-31')).toBe('340 € übrig. Morgen beginnt ein neuer Monat.');
+  });
+  it('zieht ab, was fest noch abgeht', () => {
+    expect(line('2026-10', '2026-10-22', with800, [{ ...rent, day: 28, amount: 140, start: '2026-10' }])).toBe('340 € übrig. Nach den festen Ausgaben sind das 20 € am Tag bis zum 31.');
+    expect(line('2026-10', '2026-10-22', with800, [{ ...rent, day: 28, start: '2026-10' }])).toBe('340 € übrig. Bis zum 31. gehen aber noch 390 € für Festes ab.');
+  });
+  it('kennt überzogene, vergangene und kommende Monate', () => {
+    expect(line('2026-10', '2026-10-22', { ...with800, budget: 400 })).toBe('60 € über dem Budget. Bis zum 31. sind es noch 9 Tage.');
+    expect(line('2026-10', '2026-11-03')).toBe('340 € blieben übrig. Im Oktober hast du 460 € von 800 € ausgegeben.');
+    expect(line('2026-12', '2026-11-03')).toBe('Dezember. Da ist noch nichts gebucht.');
+    expect(line('2026-08', '2026-11-03')).toBe('Keine Buchungen. Im August steht nichts in Daywerk.');
+  });
+  it('nimmt ohne Budget den Kontostand', () => {
+    expect(line('2026-10', '2026-10-22', none)).toBe('640 € auf dem Konto. Im Oktober hast du bisher 460 € ausgegeben.');
+    expect(line('2026-10', '2026-11-03', none)).toBe('460 € ausgegeben. Dazu kamen im Oktober 100 € herein.');
+  });
+  it('zeichnet den Verlauf bis heute', () => {
+    const c = moneyCurve(txs, with800, '2026-10', '2026-10-20');
+    expect(c.count).toBe(32);
+    expect(c.values.length).toBe(21);
+    expect([c.values[0], c.values[1], c.values[19], c.values[20]]).toEqual([800, 400, 400, 340]);
+    const konto = moneyCurve(txs, none, '2026-10', '2026-11-20').values;
+    expect([konto[0], konto[1], konto[2], konto[31]]).toEqual([1000, 600, 700, 640]);
+  });
+  it('zieht spätere Buchungen in der Prognose nur einmal ab', () => {
+    const later = [...txs, tx({ amount: 40, date: '2026-10-30' })];
+    expect(monthForecast(later, [], with800, '2026-10-15').budgetLeft).toBe(800 - 400 - 60 - 40);
+  });
+  it('versteht Beträge in deutscher Schreibweise', () => {
+    expect(['12,50', '12.50', '1.200,00', '1.200', '7 €', 'abc'].map(parseAmount)).toEqual([12.5, 12.5, 1200, 1200, 7, 0]);
   });
 });
 

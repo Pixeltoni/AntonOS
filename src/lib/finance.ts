@@ -1,31 +1,26 @@
 import type { BalanceCorrection, Data, DateStr, FinanceSettings, Recurring, Transaction, TxType } from '../types';
-import { monthTotals, shiftMonth } from './life';
+import type { Line } from './headline';
+import { euro, monthTotals, shiftMonth } from './life';
 import { addDays, daysBetween, parseDate } from './dates';
 
-const CATEGORY_STYLE: Record<string, { icon: string; color: string }> = {
-  Lebensmittel: { icon: '🛒', color: '#34C759' },
-  Essen: { icon: '🍝', color: '#34C759' },
-  Miete: { icon: '🏠', color: '#007AFF' },
-  Mobilität: { icon: '🚌', color: '#5AC8FA' },
-  Freizeit: { icon: '🎬', color: '#FF9500' },
-  Studium: { icon: '📚', color: '#AF52DE' },
-  Abos: { icon: '🔁', color: '#FF2D55' },
-  Kleidung: { icon: '👕', color: '#FFCC00' },
-  Gesundheit: { icon: '💊', color: '#FF3B30' },
-  Sparen: { icon: '🐷', color: '#30B0C7' },
-  Gehalt: { icon: '💼', color: '#34C759' },
-  BAföG: { icon: '🎓', color: '#34C759' },
-  Sonstiges: { icon: '💳', color: '#8E8E93' },
+/** Kategorien, die immer zur Wahl stehen, mit ihrem Symbol */
+const CATEGORY_ICONS: Record<string, string> = {
+  Lebensmittel: '🛒', Miete: '🏠', Mobilität: '🚌', Freizeit: '🎬', Studium: '📚', Abos: '🔁', Kleidung: '👕', Gesundheit: '💊', Sport: '🏋️',
+  Versicherung: '🧾', 'Handy & Internet': '📱', Sparen: '🐷', Gehalt: '💼', BAföG: '🎓', Sonstiges: '💳',
 };
-const EXTRA_COLORS = ['#5856D6', '#A2845E', '#64D2FF', '#FF6482', '#32ADE6', '#BF5AF2'];
+export const CATEGORIES = Object.keys(CATEGORY_ICONS);
+export const categoryIcon = (category: string): string => CATEGORY_ICONS[category] ?? (category === 'Essen' ? '🍝' : '💳');
 
-export function categoryStyle(category: string): { icon: string; color: string } {
-  const known = CATEGORY_STYLE[category];
-  if (known) return known;
-  let hash = 0;
-  for (const ch of category) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return { icon: '💳', color: EXTRA_COLORS[hash % EXTRA_COLORS.length] };
+/** „12,50“, „12.50“ und „1.200,00“ verstehen */
+export function parseAmount(raw: string): number {
+  const s = raw.trim().replace(/\s|€/g, '');
+  const thousands = s.includes(',') || /^-?\d{1,3}(\.\d{3})+$/.test(s);
+  const v = Number(thousands ? s.replace(/\./g, '').replace(',', '.') : s);
+  return Number.isFinite(v) ? Math.round(v * 100) / 100 : 0;
 }
+
+/** Betrag für ein Eingabefeld: „12,5“, leer bei 0 */
+export const amountInput = (v: number): string => (v ? String(v).replace('.', ',') : '');
 
 /** Letzter Tag eines Monats (YYYY-MM) */
 const daysInMonth = (key: string) => {
@@ -184,18 +179,6 @@ export function budgetStatus(txs: Transaction[], settings: FinanceSettings, key:
   };
 }
 
-/** Bögen für den Kategorien-Ring: Start- und Endwinkel als Anteil 0–1 */
-export function donutSegments<T extends { amount: number }>(items: T[]): (T & { from: number; to: number })[] {
-  const total = items.reduce((s, i) => s + Math.max(0, i.amount), 0);
-  if (total <= 0) return [];
-  let acc = 0;
-  return items.filter((i) => i.amount > 0).map((i) => {
-    const from = acc / total;
-    acc += i.amount;
-    return { ...i, from, to: acc / total };
-  });
-}
-
 /** Text-Zelle: Formel-Zeichen am Anfang entschärfen, Sonderzeichen in Anführungszeichen */
 const textCell = (raw: string) => {
   const v = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
@@ -279,9 +262,55 @@ export function monthForecast(txs: Transaction[], recurring: Recurring[], settin
   const end = cents(now + upcomingSum + laterCorrections - variable);
   let budgetLeft: number | null = null;
   if (settings.budget > 0) {
-    const spent = monthTotals(txs, key).expenses;
+    // Schon eingetragene spätere Buchungen stecken in `upcoming`
+    const spent = monthTotals(txs.filter((t) => t.date <= on), key).expenses;
     const upcomingOut = upcoming.filter((u) => u.type === 'Ausgabe').reduce((s, u) => s + u.amount, 0);
     budgetLeft = cents(settings.budget - spent - upcomingOut - variable);
   }
   return { end, now, upcoming, variable, perDay, daysLeft, budgetLeft };
+}
+
+/** Der Satz über dem Monat: was übrig ist und was das am Tag heißt */
+export function moneyLine(s: BudgetStatus, key: string, on: DateStr, forecast?: MonthForecast): Line {
+  const now = on.slice(0, 7);
+  const name = parseDate(`${key}-01`).toLocaleDateString('de-DE', { month: 'long' });
+  if (key !== now && !s.spent && !s.income) return key > now ? [`${name}.`, 'Da ist noch nichts gebucht.'] : ['Keine Buchungen.', `Im ${name} steht nichts in Daywerk.`];
+  const spent = s.budget > 0 ? `Im ${name} hast du ${euro(s.spent)} von ${euro(s.budget)} ausgegeben.` : `Im ${name} hast du ${key === now ? 'bisher ' : ''}${euro(s.spent)} ausgegeben.`;
+  if (!(s.budget > 0)) {
+    if (key === now) return [`${euro(s.balance.end)} auf dem Konto.`, s.spent > 0 ? spent : `Im ${name} hast du noch nichts ausgegeben.`];
+    return [`${euro(s.spent)} ausgegeben.`, s.income > 0 ? `Dazu kamen im ${name} ${euro(s.income)} herein.` : `Im ${name} kam nichts herein.`];
+  }
+  const left = cents(s.available);
+  const last = daysInMonth(key);
+  if (key !== now) return [left < 0 ? `${euro(-left)} über dem Budget.` : `${euro(left)} ${key > now ? 'übrig' : 'blieben übrig'}.`, spent];
+  if (left <= 0) return [left < 0 ? `${euro(-left)} über dem Budget.` : 'Budget aufgebraucht.', s.daysLeft === 0 ? 'Morgen beginnt ein neuer Monat.' : `Bis zum ${last}. ${s.daysLeft === 1 ? 'ist es noch ein Tag' : `sind es noch ${s.daysLeft} Tage`}.`];
+  // Was die Daueraufträge bis zum Monatsende noch brauchen, ist nicht mehr frei
+  const free = forecast?.budgetLeft != null ? cents(forecast.budgetLeft + forecast.variable) : left;
+  if (s.daysLeft === 0) return [`${euro(left)} übrig.`, 'Morgen beginnt ein neuer Monat.'];
+  const perDay = Math.floor(free / (s.daysLeft + 1));
+  if (free <= 0) return [`${euro(left)} übrig.`, `Bis zum ${last}. gehen aber noch ${euro(cents(left - free))} für Festes ab.`];
+  const each = perDay < 1 ? 'weniger als 1 €' : euro(perDay);
+  return [`${euro(left)} übrig.`, free < left ? `Nach den festen Ausgaben sind das ${each} am Tag bis zum ${last}.` : `Das ${perDay < 1 ? 'ist' : 'sind'} ${each} am Tag bis zum ${last}.`];
+}
+
+export interface MoneyCurve {
+  /** Stelle 0 ist der Stand vor dem 1., danach das Ende jedes Tages; im laufenden Monat bis heute */
+  values: number[];
+  /** Alle Stellen bis zum Monatsende */
+  count: number;
+}
+
+/** Verlauf des Monats: was vom Budget übrig ist, ohne Budget der Kontostand */
+export function moneyCurve(txs: Transaction[], settings: FinanceSettings, key: string, on: DateStr): MoneyCurve {
+  const days = daysInMonth(key);
+  const until = key < on.slice(0, 7) ? days : key === on.slice(0, 7) ? parseDate(on).getDate() : 0;
+  const corrections = settings.balanceCorrections ?? [];
+  const budget = settings.budget > 0;
+  const change = new Array<number>(days + 1).fill(0);
+  for (const t of txs) if (t.date.startsWith(`${key}-`)) change[Number(t.date.slice(8))] += budget ? Math.min(0, signedAmount(t)) : signedAmount(t);
+  if (!budget) for (const c of corrections) if (c.date.startsWith(`${key}-`)) change[Number(c.date.slice(8))] += c.amount;
+  let sum = budget ? settings.budget : balanceUntil(txs, corrections, `${shiftMonth(key, -1)}-31`);
+  const values = [sum];
+  for (let day = 1; day <= until; day++) values.push((sum = cents(sum + change[day])));
+  return { values, count: days + 1 };
 }

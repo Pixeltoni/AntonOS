@@ -267,7 +267,7 @@ function SpotlightPage({ typed, onClose, children }: { typed: boolean; onClose: 
     <div ref={ref} className="spotlight-page" role="dialog" aria-modal="true" aria-label="Suche">
       <div className="scrim" onMouseDown={onClose} aria-hidden="true" />
       <div className={`spotlight ${typed ? 'typed' : ''}`}>{children}</div>
-      <button type="button" className="spotlight-x" onClick={onClose} aria-label="Suche schließen"><Plus size={26} aria-hidden="true" /></button>
+      <button type="button" className="spotlight-x" onClick={onClose} aria-label="Suche schließen"><Plus size={30} aria-hidden="true" /></button>
     </div>,
     document.body,
   );

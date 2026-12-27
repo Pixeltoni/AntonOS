@@ -355,7 +355,7 @@ export function Today() {
 
   const date = parseDate(t).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
   return (
-    <div className={`today phase-${phase}`}>
+    <div className={`today-page phase-${phase}`}>
       {view === 'zeitstrahl' ? (
         <header className="today-head">
           <div className="grow">

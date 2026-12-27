@@ -2338,7 +2338,8 @@ label.tone-clip { color: var(--text); display: flex; flex-direction: column; gap
 }
 
 /* ---------- Heute ---------- */
-.today { display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 680px; margin: 0 auto; }
+/* Nicht `.today`: So heißt überall der heutige Tag in Wochenreihen, Kalendern und Tabellen */
+.today-page { display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 680px; margin: 0 auto; }
 .today-head { display: flex; align-items: flex-end; gap: 12px; padding: 0.4rem 0.1rem 0; }
 .today-head h1 { font-size: var(--fs-title); line-height: 1.1; font-weight: 800; letter-spacing: -0.02em; text-wrap: balance; }
 .today-date { font-size: var(--fs-small); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--danger); }

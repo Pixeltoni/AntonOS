@@ -1,188 +1,201 @@
 import { useEffect, useState } from 'react';
+import { House, MapPin, ShoppingCart, type LucideIcon } from 'lucide-react';
 import { newId, useStore } from '../store';
 import type { Place } from '../types';
 import { extras, isNativeApp, type NativePermission } from '../lib/native';
 import { defaultLock, LOCKABLE } from '../lib/lock';
 import { defaultHealth, stepsLabel } from '../lib/health';
 import { MAX_PLACES, PLACE_KINDS } from '../lib/places';
-import { today } from '../lib/dates';
+import { hhmm, today } from '../lib/dates';
+import { amount, listing } from '../lib/headline';
 import { useToast } from './toast';
+import { AddButton, Sheet } from './sheet';
+import { Choice, Field, NameField, PageHeader, Row, Toggle } from './ui';
 
-const onlyApp = <p className="muted small">Nur in der iPhone-App verfügbar.</p>;
+/** Im Browser gibt es diese Seiten nicht; wer trotzdem hierher findet, erfährt warum */
+const OnlyApp = ({ title }: { title: string }) => <PageHeader title={title} headline={[`${title}.`, 'Das geht nur in der iPhone-App.']} />;
 
 /** Face ID für Finanzen, Tagebuch und Co. */
-export function LockPanel() {
+export function LockPanel({ title }: { title: string }) {
   const { data, updateSettings } = useStore();
   const { show } = useToast();
   const lock = data.settings.lock ?? defaultLock();
   const [kind, setKind] = useState<string>('none');
   useEffect(() => void extras((p) => p.biometry(), { kind: 'none' as const }).then((r) => setKind(r.kind)), []);
-  if (!isNativeApp()) return onlyApp;
+  if (!isNativeApp()) return <OnlyApp title={title} />;
   const name = kind === 'touchID' ? 'Touch ID' : kind === 'opticID' ? 'Optic ID' : 'Face ID';
   const toggle = async (enabled: boolean) => {
     if (enabled) {
       const { ok } = await extras((p) => p.authenticate({ reason: `${name} für Daywerk einschalten` }), { ok: false });
-      if (!ok) return show(kind === 'none' ? 'Auf diesem iPhone ist kein Code bzw. Face ID eingerichtet.' : `${name} hat nicht geklappt.`);
+      if (!ok) return show(kind === 'none' ? 'Auf diesem iPhone ist kein Code eingerichtet.' : `${name} hat nicht geklappt.`);
     }
     updateSettings({ lock: { ...lock, enabled } });
   };
+  const locked = LOCKABLE.filter((x) => lock.pages.includes(x.path));
   return (
-    <div className="iphone-stack">
-      <label className="row">
-        <input type="checkbox" checked={lock.enabled} onChange={(e) => void toggle(e.target.checked)} />
-        Private Bereiche mit {name} sperren
-      </label>
-      {lock.enabled && (
-        <div className="row wrap">
-          {LOCKABLE.map((p) => (
-            <label key={p.path} className="chip-check">
-              <input
-                type="checkbox"
-                checked={lock.pages.includes(p.path)}
-                onChange={(e) => updateSettings({ lock: { ...lock, pages: e.target.checked ? [...lock.pages, p.path] : lock.pages.filter((x) => x !== p.path) } })}
-              />
-              {p.label}
-            </label>
-          ))}
-        </div>
-      )}
-      <p className="muted small">Gesperrte Bereiche öffnen sich nach {name} und bleiben offen, bis Daywerk eine Minute im Hintergrund war. Auch die Suche zeigt sie erst danach.</p>
-    </div>
+    <>
+      <PageHeader
+        title={name}
+        headline={lock.enabled && locked.length ? [`${amount(locked.length, 'Bereich ist', 'Bereiche sind', '')} gesperrt.`, `${listing(locked.map((x) => x.label), 6)}.`] : ['Nichts ist gesperrt.', `${name} schützt, was nur dich angeht.`]}
+      />
+      <div className="fields">
+        <Toggle title={`Mit ${name} sperren`} on={lock.enabled} onChange={(on) => void toggle(on)} />
+        {lock.enabled && LOCKABLE.map((x) => (
+          <Toggle
+            key={x.path} title={x.label} on={lock.pages.includes(x.path)}
+            onChange={(on) => updateSettings({ lock: { ...lock, pages: on ? [...lock.pages, x.path] : lock.pages.filter((y) => y !== x.path) } })}
+          />
+        ))}
+      </div>
+      <p className="note">Einmal entsperrt, bleibt alles offen, bis Daywerk eine Minute im Hintergrund war. Auch die Suche zeigt gesperrte Bereiche erst danach.</p>
+    </>
   );
 }
 
+const HEALTH: ['workouts' | 'steps' | 'sleep', string, string][] = [
+  ['workouts', 'Workouts', 'füllen den Bewegungsring'],
+  ['steps', 'Schritte', 'stehen bei den Gewohnheiten'],
+  ['sleep', 'Schlaf', 'steht im Tagebuch'],
+];
+
 /** Apple Health: Workouts, Schritte, Schlaf */
-export function HealthPanel() {
+export function HealthPanel({ title }: { title: string }) {
   const { data, updateSettings } = useStore();
   const { show } = useToast();
   const health = { ...defaultHealth(), ...data.settings.health };
   const [state, setState] = useState<NativePermission>('unavailable');
   useEffect(() => void extras((p) => p.healthStatus(), { state: 'unavailable' as NativePermission }).then((r) => setState(r.state)), []);
-  if (!isNativeApp()) return onlyApp;
+  if (!isNativeApp()) return <OnlyApp title={title} />;
   const connect = async () => {
     const r = await extras((p) => p.healthAuthorize(), { state: 'unavailable' as NativePermission });
     setState(r.state);
-    if (r.state === 'unavailable') return show('Apple Health ist auf diesem Gerät nicht verfügbar.');
+    if (r.state === 'unavailable') return show('Apple Health gibt es auf diesem Gerät nicht.');
     updateSettings({ health: { ...health, enabled: true } });
   };
-  const todayValues = data.healthDays.find((d) => d.date === today());
+  if (!health.enabled)
+    return (
+      <>
+        <PageHeader title={title} headline={['Was dein iPhone schon weiß.', 'Workouts, Schritte und Schlaf kommen von selbst.']} />
+        <button type="button" className="primary wide" onClick={() => void connect()} disabled={state === 'unavailable'}>Mit Apple Health verbinden</button>
+        {state === 'unavailable' && <p className="note">Health gibt es auf diesem Gerät nicht, zum Beispiel auf dem iPad, oder die App ist zu alt.</p>}
+      </>
+    );
+  const steps = data.healthDays.find((d) => d.date === today())?.steps;
   return (
-    <div className="iphone-stack">
-      {health.enabled ? (
-        <>
-          <div className="row wrap">
-            {(['workouts', 'steps', 'sleep'] as const).map((k) => (
-              <label key={k} className="chip-check">
-                <input type="checkbox" checked={health[k]} onChange={(e) => updateSettings({ health: { ...health, [k]: e.target.checked } })} />
-                {k === 'workouts' ? 'Workouts → Bewegungsring' : k === 'steps' ? 'Schritte' : 'Schlaf → Tagebuch'}
-              </label>
-            ))}
-          </div>
-          <p className="muted small">
-            {health.lastSync ? `Zuletzt abgeglichen ${new Date(health.lastSync).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr` : 'Wird beim nächsten Öffnen abgeglichen'}
-            {todayValues ? ` · heute ${stepsLabel(todayValues.steps)} Schritte` : ''}
-          </p>
-          <p className="muted small">Was Daywerk lesen darf, legst du in der Health-App fest (Teilen → Apps → Daywerk). Daywerk schreibt nichts in Health.</p>
-          <button type="button" onClick={() => updateSettings({ health: { ...health, enabled: false } })}>Trennen</button>
-        </>
-      ) : (
-        <>
-          <p className="muted small">Workouts füllen automatisch den Bewegungsring, Schritte erscheinen bei den Gewohnheiten und die Schlafzeit landet im Stimmungstagebuch.</p>
-          <button type="button" className="primary" onClick={() => void connect()} disabled={state === 'unavailable'}>Mit Apple Health verbinden</button>
-          {state === 'unavailable' && <p className="muted small">Health ist auf diesem Gerät nicht verfügbar (z. B. iPad) oder die App-Version ist zu alt.</p>}
-        </>
-      )}
-    </div>
+    <>
+      <PageHeader
+        title={title}
+        headline={[steps ? `Heute ${stepsLabel(steps)} Schritte.` : 'Apple Health ist verbunden.', health.lastSync ? `Um ${hhmm(new Date(health.lastSync))} abgeglichen.` : 'Abgeglichen wird beim nächsten Öffnen.']}
+      />
+      <div className="fields">
+        {HEALTH.map(([key, name, text]) => <Toggle key={key} title={name} text={text} on={!!health[key]} onChange={(on) => updateSettings({ health: { ...health, [key]: on } })} />)}
+        <button type="button" className="row-button ruled danger" onClick={() => updateSettings({ health: { ...health, enabled: false } })}>Trennen</button>
+      </div>
+      <p className="note">Was Daywerk lesen darf, legst du in der Health-App unter „Teilen“, „Apps“ und „Daywerk“ fest. Daywerk schreibt dort nichts hinein.</p>
+    </>
   );
 }
 
+const PLACE_ICONS: Record<Place['kind'], LucideIcon> = { einkauf: ShoppingCart, ort: MapPin, zuhause: House };
+const placeKind = (kind: Place['kind']) => PLACE_KINDS.find((k) => k.id === kind)!;
+
 /** Orte für Erinnerungen beim Ankommen */
-export function PlacesPanel() {
+export function PlacesPanel({ title }: { title: string }) {
+  const { data } = useStore();
+  const [open, setOpen] = useState<Place | 'neu' | null>(null);
+  if (!isNativeApp()) return <OnlyApp title={title} />;
+  const places = data.settings.places ?? [];
+  return (
+    <>
+      <PageHeader
+        title={title}
+        headline={places.length ? [`${amount(places.length, 'Ort', 'Orte', '')}.`, 'Daywerk meldet sich, sobald du ankommst.'] : ['Noch kein Ort.', 'Im Supermarkt kommt dann zum Beispiel die Einkaufsliste.']}
+        actions={places.length > 0 && places.length < MAX_PLACES && <AddButton label="Neuer Ort" onClick={() => setOpen('neu')} />}
+      />
+      {places.length === 0 && <button type="button" className="primary wide" onClick={() => setOpen('neu')}>Ersten Ort anlegen</button>}
+      <ul className="list" style={{ ['--inset' as string]: '38px' }}>
+        {places.map((p) => {
+          const Glyph = PLACE_ICONS[p.kind];
+          return <Row key={p.id} icon={<Glyph size={22} aria-hidden="true" />} title={p.name} sub={placeKind(p.kind).label === p.name ? undefined : placeKind(p.kind).label} value={`${p.radius} m`} onClick={() => setOpen(p)} />;
+        })}
+      </ul>
+      <p className="note">Dein Standort bleibt auf dem iPhone. Daywerk erfährt nur, dass du angekommen bist.</p>
+      {open && <PlaceSheet place={open === 'neu' ? null : open} onClose={() => setOpen(null)} />}
+    </>
+  );
+}
+
+function PlaceSheet({ place, onClose }: { place: Place | null; onClose: () => void }) {
   const { data, updateSettings } = useStore();
   const { show } = useToast();
   const places = data.settings.places ?? [];
-  const [name, setName] = useState('');
+  const [name, setName] = useState(place?.name ?? '');
   const [address, setAddress] = useState('');
-  const [kind, setKind] = useState<Place['kind']>('einkauf');
+  const [kind, setKind] = useState<Place['kind']>(place?.kind ?? 'einkauf');
+  const [radius, setRadius] = useState(place?.radius ?? 150);
   const [busy, setBusy] = useState(false);
-  if (!isNativeApp()) return onlyApp;
 
-  const save = (lat: number, lon: number, fallback: string) => {
-    const place: Place = { id: newId(), name: name.trim() || fallback || PLACE_KINDS.find((k) => k.id === kind)!.label.slice(3), lat, lon, radius: 150, kind };
-    updateSettings({ places: [...places, place] });
-    setName('');
-    setAddress('');
-    show(`„${place.name}“ gespeichert`);
+  const create = (lat: number, lon: number, fallback: string) => {
+    const next: Place = { id: newId(), name: name.trim() || fallback || placeKind(kind).label, lat, lon, radius, kind };
+    updateSettings({ places: [...places, next] });
+    show(`„${next.name}“ gesichert`);
+    onClose();
   };
 
-  const add = async (here: boolean) => {
+  const locate = async () => {
     const { state } = await extras((p) => p.locationStatus({ ask: true }), { state: 'unavailable' as NativePermission });
-    if (state !== 'granted') return show('Daywerk darf deinen Standort nicht nutzen – in den iPhone-Einstellungen unter Daywerk → Standort erlauben.', undefined, 8000);
+    if (state !== 'granted') return show('Daywerk darf deinen Standort nicht nutzen. Das änderst du in den iPhone-Einstellungen unter Daywerk.', undefined, 8000);
     setBusy(true);
     try {
-      if (here) {
+      if (!address.trim()) {
         const pos = await extras((p) => p.currentLocation(), null);
         if (!pos) return show('Der Standort ließ sich gerade nicht bestimmen.');
-        save(pos.lat, pos.lon, '');
+        create(pos.lat, pos.lon, '');
       } else {
         const hit = await extras((p) => p.geocode({ address: address.trim() }), null);
         if (!hit) return show('Diese Adresse habe ich nicht gefunden.');
-        save(hit.lat, hit.lon, hit.name);
+        create(hit.lat, hit.lon, hit.name);
       }
     } finally {
       setBusy(false);
     }
   };
 
+  const save = () => {
+    if (!place) return void locate();
+    updateSettings({ places: places.map((x) => (x.id === place.id ? { ...x, name: name.trim() || x.name, kind, radius } : x)) });
+    onClose();
+  };
+
   return (
-    <div className="iphone-stack">
-      {places.length > 0 && (
-        <ul className="ios-list">
-          {places.map((p) => (
-            <li key={p.id}>
-              <span aria-hidden>{PLACE_KINDS.find((k) => k.id === p.kind)?.label.slice(0, 2)}</span>
-              <span className="grow">{p.name}<span className="muted small"> · {PLACE_KINDS.find((k) => k.id === p.kind)?.hint}</span></span>
-              <select aria-label="Umkreis" value={p.radius} onChange={(e) => updateSettings({ places: places.map((x) => (x.id === p.id ? { ...x, radius: Number(e.target.value) } : x)) })}>
-                {[100, 150, 250, 500].map((r) => <option key={r} value={r}>{r} m</option>)}
-              </select>
-              <button type="button" className="icon" aria-label={`${p.name} entfernen`} onClick={() => updateSettings({ places: places.filter((x) => x.id !== p.id) })}>✕</button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {places.length < MAX_PLACES && (
-        <div className="form-grid">
-          <label>Art
-            <select value={kind} onChange={(e) => setKind(e.target.value as Place['kind'])}>
-              {PLACE_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
-            </select>
-          </label>
-          <label>Name<input value={name} placeholder="z. B. Rewe Hauptstraße" onChange={(e) => setName(e.target.value)} /></label>
-          <label className="full">Adresse<input value={address} placeholder="Straße, Ort" onChange={(e) => setAddress(e.target.value)} /></label>
-          <div className="row wrap full">
-            <button type="button" className="primary" disabled={busy || !address.trim()} onClick={() => void add(false)}>Adresse speichern</button>
-            <button type="button" disabled={busy} onClick={() => void add(true)}>Aktuellen Ort nehmen</button>
-          </div>
-        </div>
-      )}
-      <p className="muted small">{PLACE_KINDS.find((k) => k.id === kind)?.hint}. Aufgaben ordnest du in der Aufgabe unter „Ort“ zu. Der Standort bleibt auf dem iPhone – das System meldet nur das Ankommen.</p>
-    </div>
+    <Sheet title={place ? 'Ort bearbeiten' : 'Neuer Ort'} onClose={onClose} onSubmit={save} submitDisabled={busy} submitLabel={place ? 'Sichern' : busy ? 'Wird gesucht …' : address.trim() ? 'Hinzufügen' : 'Hier, wo ich gerade bin'}>
+      <NameField label="Name" placeholder="Wie heißt der Ort?" value={name} onChange={setName} />
+      <Choice label="Art" value={kind} options={PLACE_KINDS.map((k) => [k.id, k.label])} onChange={setKind} />
+      <p className="note">{placeKind(kind).hint}</p>
+      {!place && <label>Adresse<input value={address} placeholder="oder leer lassen" onChange={(e) => setAddress(e.target.value)} /></label>}
+      <Field title="Umkreis" wrap><Choice label="Umkreis" value={String(radius)} options={[['100', '100 m'], ['150', '150 m'], ['250', '250 m'], ['500', '500 m']]} onChange={(r) => setRadius(Number(r))} /></Field>
+      {place && <button type="button" className="row-button ruled danger" onClick={() => { updateSettings({ places: places.filter((x) => x.id !== place.id) }); onClose(); }}>Ort löschen</button>}
+    </Sheet>
   );
 }
 
+const PHRASES: [string, string][] = [
+  ['Daywerk eintragen', 'Danach ein Satz wie „Zahnarzt Freitag 10 Uhr“ oder „12 Euro für Pizza“.'],
+  ['Daywerk Einkaufsliste', 'Danach „Milch und Eier“, ohne die App zu öffnen.'],
+  ['Daywerk Fokus starten', 'Startet die Uhr sofort.'],
+  ['Tag abschließen mit Daywerk', 'Öffnet den Tagesabschluss.'],
+];
+
 /** Was Siri und die Aktionstaste können */
-export function SiriPanel() {
-  if (!isNativeApp()) return onlyApp;
+export function SiriPanel({ title }: { title: string }) {
+  if (!isNativeApp()) return <OnlyApp title={title} />;
   return (
-    <div className="iphone-stack small">
-      <p>Sag zum Beispiel:</p>
-      <ul className="siri-phrases">
-        <li>„Hey Siri, <b>Daywerk eintragen</b>“ – dann einen Satz wie bei der Assistentin („Zahnarzt Freitag 10 Uhr“, „12 € für Pizza“)</li>
-        <li>„Hey Siri, <b>Daywerk Einkaufsliste</b>“ – „Milch und Eier“, ohne die App zu öffnen</li>
-        <li>„Hey Siri, <b>Daywerk Fokus starten</b>“</li>
-        <li>„Hey Siri, <b>Tag abschließen mit Daywerk</b>“</li>
+    <>
+      <PageHeader title={title} headline={['„Hey Siri …“', 'Diese Sätze versteht sie schon.']} />
+      <ul className="list">
+        {PHRASES.map(([say, text]) => <li key={say} className="said"><strong>{say}</strong><small>{text}</small></li>)}
       </ul>
-      <p className="muted">Alles davon findest du auch in der Kurzbefehle-App und kannst es auf die Aktionstaste legen (Einstellungen → Aktionstaste → Kurzbefehl → Daywerk).</p>
-    </div>
+      <p className="note">Alles davon liegt auch in der Kurzbefehle-App. Von dort kommt es auf die Aktionstaste: in den iPhone-Einstellungen unter „Aktionstaste“ und „Kurzbefehl“.</p>
+    </>
   );
 }

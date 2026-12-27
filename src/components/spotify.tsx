@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { App as NativeApp } from '@capacitor/app';
-import { Car, Copy, Headphones, Laptop, Music2, Pause, Play, SkipBack, SkipForward, Smartphone, Speaker, Tablet, Tv, Volume2, X } from 'lucide-react';
+import { Car, Headphones, Laptop, Music2, Pause, Play, SkipBack, SkipForward, Smartphone, Speaker, Tablet, Tv, Volume2, X } from 'lucide-react';
 import { useStore } from '../store';
 import type { WidgetVariant } from '../types';
 import { api, completeLogin, deviceKind, handleRedirect, isNativeCallback, loadToken, login, logout, accessToken, parseCallback, findPhone, pickDevice, redirectUri, spotifyAppUri, SpotifyError, type Device, type DeviceKind } from '../lib/spotify';
@@ -9,7 +9,7 @@ import { safeImageSrc, spotifyEmbedUrl } from '../lib/life';
 import type { Line } from '../lib/headline';
 import { inline } from '../lib/headline';
 import { Float } from './float';
-import { useToast } from './toast';
+import { CopyLine } from './copyline';
 import { Empty, Panel, Regler, Row } from './ui';
 
 /* ---------- Minimale Typen für Web API und Web Playback SDK ---------- */
@@ -389,15 +389,6 @@ const DEVICE_ICONS: Record<DeviceKind, ReactNode> = {
   handy: <Smartphone size={22} />, computer: <Laptop size={22} />, tablet: <Tablet size={22} />, box: <Speaker size={22} />, tv: <Tv size={22} />, auto: <Car size={22} />, andere: <Headphones size={22} />,
 };
 
-/** Adresse zum Kopieren: antippen genügt */
-function CopyLine({ text }: { text: string }) {
-  const { show } = useToast();
-  return (
-    <button type="button" className="copy-line" onClick={() => void navigator.clipboard?.writeText(text).then(() => show('Kopiert'), () => show(text))}>
-      <code>{text}</code><Copy size={18} aria-label="Kopieren" />
-    </button>
-  );
-}
 
 const DASHBOARD = <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">Spotify Developer Dashboard</a>;
 

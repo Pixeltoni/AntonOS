@@ -10,13 +10,15 @@ import { activityKey, focusActivityState } from '../lib/liveactivity';
 import { restActivityState } from '../lib/rest';
 import { defaultHealth, HEALTH_DAYS, mergeHealth } from '../lib/health';
 import { placeNotices } from '../lib/places';
-import { defaultLock, isLockedPage, RELOCK_MS } from '../lib/lock';
+import { defaultLock, isLockedPage, LOCKABLE, RELOCK_MS } from '../lib/lock';
+import { success } from '../lib/haptics';
 import { useFocus } from './focus';
 import { useRest } from './rest';
 import { useRoutine } from './routine';
 import { routineActivityState } from '../lib/routines';
 import { runInAssistant } from './assistant';
 import { useToast } from './toast';
+import { Headline } from './ui';
 
 /** Gültige Einträge aus der Warteschlange von Siri und Kurzbefehlen */
 function parseIntents(raw: string): NativeIntent[] {
@@ -50,7 +52,7 @@ export function useNativeExtras() {
         else if (it.kind === 'einkauf') {
           const list = parseShopping(it.text);
           list.forEach((i) => add('shopping', { name: i.name, amount: i.amount, aisle: categorize(i.name), done: false, added: today() }));
-          if (list.length) show(`🛒 ${list.length === 1 ? list[0].name : `${list.length} Sachen`} auf der Einkaufsliste`, { label: 'Ansehen', run: () => (location.hash = '#/einkauf') });
+          if (list.length) show(`${list.length === 1 ? list[0].name : `${list.length} Sachen`} auf der Einkaufsliste`, { label: 'Ansehen', run: () => (location.hash = '#/einkauf') });
         } else if (it.kind === 'fokus') {
           location.hash = '#/fokus';
           if (!latest.current.focus.timer.running) latest.current.focus.start();
@@ -139,13 +141,18 @@ export function LockGate({ page, children }: { page: string; children: ReactNode
   const locked = isNativeApp() && isLockedPage(lock, page);
   const [open, setOpen] = useState(() => !locked || unlocked);
   const [failed, setFailed] = useState(false);
+  /** Kurz nach dem Entsperren: der Rahmen schließt sich zum Haken und gibt die Seite frei */
+  const [opening, setOpening] = useState(false);
   const asked = useRef(false);
 
   const unlock = async () => {
     const { ok } = await extras((p) => p.authenticate({ reason: 'Private Bereiche in Daywerk entsperren' }), { ok: false });
     if (ok) {
       unlocked = true;
+      success();
+      setOpening(true);
       setOpen(true);
+      setTimeout(() => setOpening(false), 950);
     } else setFailed(true);
   };
 
@@ -169,15 +176,22 @@ export function LockGate({ page, children }: { page: string; children: ReactNode
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [locked]);
 
-  if (!locked || open) return <>{children}</>;
+  const label = LOCKABLE.find((x) => x.path === page)?.label ?? 'Diese Seite';
   return (
-    <div className="lock-gate">
-      <div className="lock-face" aria-hidden>🔒</div>
-      <h2>Gesperrt</h2>
-      <p className="muted">Mit Face ID entsperren, um diesen Bereich zu sehen.</p>
-      {failed && <p className="danger small">Das hat nicht geklappt.</p>}
-      <button type="button" className="primary" onClick={() => void unlock()}>Entsperren</button>
-    </div>
+    <>
+      {(!locked || open) && children}
+      {locked && (!open || opening) && (
+        <section className={`lock ${opening ? 'opening' : ''}`} aria-label="Gesperrt">
+          <svg className="lock-face" viewBox="0 0 96 96" aria-hidden="true">
+            <rect className="lock-frame" pathLength={100} x="6" y="6" width="84" height="84" rx="26" />
+            <path className="lock-look" d="M33 36v8M63 36v8M50 36v15h-5M34 62c8 8 20 8 28 0" />
+            <path className="lock-ok" pathLength={100} d="M29 50l13 13 26-29" />
+          </svg>
+          <Headline text={[failed ? 'Das war nichts.' : 'Gesperrt.', failed ? 'Versuch es noch einmal.' : `${label} öffnet sich, wenn du aufs iPhone schaust.`]} as="h2" key={failed ? 'noch' : 'zu'} />
+          <button type="button" className="wide" onClick={() => void unlock()}>Entsperren</button>
+        </section>
+      )}
+    </>
   );
 }
 

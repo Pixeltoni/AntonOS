@@ -1,44 +1,24 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, Plug } from 'lucide-react';
 import { supabase, SUPABASE_URL } from '../lib/cloud';
 import { CloudPanel, useSync } from './sync';
-import { PageHeader, Panel } from './ui';
-import { showNotice } from './dialog';
+import { CopyLine } from './copyline';
+import { PageHeader } from './ui';
+import type { Line } from '../lib/headline';
 
 /** Adresse des MCP-Servers (supabase/functions/claude) – so in Claude als eigenen Connector eintragen */
 export const CLAUDE_CONNECTOR_URL = `${SUPABASE_URL}/functions/v1/claude`;
 
 /** Einstellungen: wie man Daywerk in Claude verbindet */
-export function ClaudePanel() {
-  const [copied, setCopied] = useState(false);
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(CLAUDE_CONNECTOR_URL);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      void showNotice('Adresse zum Kopieren', CLAUDE_CONNECTOR_URL);
-    }
-  };
+export function ClaudePanel({ title }: { title: string }) {
   return (
-    <div className="col">
-      <p className="muted small">
-        Dann trägt Claude Aufgaben, Termine, Einkäufe, Ausgaben, Notizen und Gewohnheiten direkt hier ein – auch per Sprache in der Claude-App.
-      </p>
-      <ol className="small claude-steps">
-        <li>Auf claude.ai: Einstellungen › Connectors › „Eigenen Connector hinzufügen“.</li>
-        <li>Name „Daywerk“, als Adresse diese hier:</li>
+    <>
+      <PageHeader title={title} headline={['Claude trägt für dich ein.', 'Aufgaben, Termine, Einkäufe, Ausgaben und mehr, auch per Sprache.']} />
+      <ol className="steps">
+        <li>Öffne auf claude.ai die Einstellungen, dann „Connectors“ und „Eigenen Connector hinzufügen“.</li>
+        <li>Nenn ihn „Daywerk“ und füg diese Adresse ein.<CopyLine text={CLAUDE_CONNECTOR_URL} /></li>
+        <li>Tipp auf „Verbinden“, melde dich mit deinem Daywerk-Konto an und erlaube den Zugriff.</li>
       </ol>
-      <div className="row">
-        <code className="claude-url">{CLAUDE_CONNECTOR_URL}</code>
-        <button onClick={() => void copy()} aria-label="Adresse kopieren">
-          {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? 'Kopiert' : 'Kopieren'}
-        </button>
-      </div>
-      <ol className="small claude-steps" start={3}>
-        <li>„Verbinden“ tippen, mit deinem Daywerk-Konto anmelden und erlauben.</li>
-      </ol>
-    </div>
+    </>
   );
 }
 
@@ -81,35 +61,34 @@ export function ClaudeConsent({ id }: { id: string | null }) {
     location.assign(data.redirect_url);
   };
 
+  const name = details?.client.name || 'Eine App';
+  const line: Line = !id
+    ? ['Hier fehlt etwas.', 'Diese Seite öffnet sich nur aus Claude heraus.']
+    : !user
+      ? ['Erst anmelden.', 'Dann kannst du Claude den Zugriff erlauben.']
+      : details
+        ? [`${name} möchte in dein Daywerk.`, 'Lesen und Neues eintragen, mehr nicht.']
+        : ['Gleich geht es los.', error ? undefined : 'Die Anfrage wird geladen.'];
+
   return (
     <>
-      <PageHeader title="Mit Claude verbinden" />
-      <Panel icon={Plug} title="Zugriff auf Daywerk">
-        {!id && <p className="danger">Diese Seite öffnet sich nur aus Claude heraus.</p>}
-        {id && !user && (
-          <>
-            <p>Melde dich mit deinem Daywerk-Konto an, um Claude den Zugriff zu erlauben.</p>
-            <CloudPanel />
-          </>
-        )}
-        {id && user && !details && !error && <p className="muted">Lade die Anfrage …</p>}
-        {details && (
-          <div className="col">
-            <p>
-              <strong>{details.client.name || 'Eine App'}</strong> möchte auf dein Daywerk zugreifen ({user?.email}).
-            </p>
-            <p className="muted small">
-              Erlaubt: deine Daten lesen und neue Einträge anlegen – Aufgaben, Termine, Einkäufe, Ausgaben, Notizen und Gewohnheiten. Zurück geht es
-              danach zu <span className="nowrap">{hostOf(details.redirect)}</span>.
-            </p>
-            <div className="row wrap">
-              <button className="primary" disabled={busy} onClick={() => void decide(true)}>Erlauben</button>
-              <button disabled={busy} onClick={() => void decide(false)}>Ablehnen</button>
-            </div>
+      <PageHeader title="Mit Claude verbinden" headline={line} />
+      {id && !user && <CloudPanel />}
+      {id && user && !details && !error && <div className="loading" role="status" aria-label="Die Anfrage wird geladen" />}
+      {error && <p className="alert" role="alert">{error}</p>}
+      {details && (
+        <div className="stack">
+          <ul className="list">
+            <li className="said"><strong>Dein Konto</strong><small>{user?.email}</small></li>
+            <li className="said"><strong>Was erlaubt ist</strong><small>Aufgaben, Termine, Einkäufe, Ausgaben, Notizen und Gewohnheiten lesen und neue anlegen</small></li>
+            <li className="said"><strong>Danach geht es zurück zu</strong><small>{hostOf(details.redirect)}</small></li>
+          </ul>
+          <div className="row fill">
+            <button type="button" disabled={busy} onClick={() => void decide(false)}>Ablehnen</button>
+            <button type="button" className="primary" disabled={busy} onClick={() => void decide(true)}>Erlauben</button>
           </div>
-        )}
-        {error && <p className="danger small">{error}</p>}
-      </Panel>
+        </div>
+      )}
     </>
   );
 }

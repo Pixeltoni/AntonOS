@@ -8,9 +8,9 @@ import { routineMinutes } from './routines';
 export const MAX_PLACES = 20;
 
 export const PLACE_KINDS: { id: Place['kind']; label: string; hint: string }[] = [
-  { id: 'einkauf', label: '🛒 Geschäft', hint: 'Zeigt beim Ankommen die Einkaufsliste' },
-  { id: 'ort', label: '📍 Ort', hint: 'Erinnert an Aufgaben, die du diesem Ort zuordnest' },
-  { id: 'zuhause', label: '🏠 Zuhause', hint: 'Beim Losgehen vor einer Reise: noch nicht Eingepacktes' },
+  { id: 'einkauf', label: 'Geschäft', hint: 'Zeigt beim Ankommen die Einkaufsliste.' },
+  { id: 'ort', label: 'Ort', hint: 'Erinnert an Aufgaben, die du diesem Ort zuordnest.' },
+  { id: 'zuhause', label: 'Zuhause', hint: 'Erinnert beim Losgehen vor einer Reise an alles, was noch nicht eingepackt ist.' },
 ];
 
 const list = (names: string[], max = 4) => names.slice(0, max).join(', ') + (names.length > max ? ` und ${names.length - max} mehr` : '');

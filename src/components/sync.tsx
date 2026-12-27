@@ -6,6 +6,7 @@ import type { Data } from '../types';
 import { decide, loadMeta, saveMeta, supabase, type SyncMeta } from '../lib/cloud';
 import { isNewerSchema, SCHEMA_VERSION } from '../lib/version';
 import { mergeData, type MergeStats } from '../lib/merge';
+import type { Line } from '../lib/headline';
 import { loadBase, saveBase } from '../lib/vault';
 import { askConfirm } from './dialog';
 import { Field, Row } from './ui';
@@ -401,7 +402,28 @@ const STATUS_TEXT: Record<SyncStatus, [LucideIcon, string]> = {
 
 /** Kurzer Stand für die Zeile in den Einstellungen */
 export const SYNC_LABEL: Record<SyncStatus, string> = {
-  aus: 'Aus', verbinde: 'Verbinde …', synchron: 'Ein', speichert: 'Speichert …', offline: 'Offline', konflikt: 'Bitte wählen', fehler: 'Fehler', veraltet: 'Update nötig',
+  aus: 'Aus', verbinde: 'Verbinde …', synchron: 'An', speichert: 'Speichert …', offline: 'Offline', konflikt: 'Bitte wählen', fehler: 'Fehler', veraltet: 'Update nötig',
+};
+
+/** Der Satz über den Einstellungen */
+export const syncLine = (status: SyncStatus, last: string | null | undefined): Line => {
+  switch (status) {
+    case 'aus':
+      return ['Nur auf diesem Gerät.', 'Mit einem Konto ist überall alles gleich.'];
+    case 'verbinde':
+    case 'speichert':
+      return ['Wird abgeglichen.', 'Du kannst einfach weitermachen.'];
+    case 'offline':
+      return ['Du bist offline.', 'Abgeglichen wird, sobald du wieder Netz hast.'];
+    case 'konflikt':
+      return ['Zwei Stände.', 'Wähl aus, welcher gelten soll.'];
+    case 'fehler':
+      return ['Der Abgleich hakt.', 'Daywerk versucht es gleich noch einmal.'];
+    case 'veraltet':
+      return ['Bitte neu laden.', 'Ein anderes Gerät hat schon eine neuere Version.'];
+    default:
+      return ['Alles ist synchron.', last ? `Zuletzt ${last}.` : undefined];
+  }
 };
 
 /** „Zuletzt zwei Änderungen vom anderen Gerät übernommen.“ */
@@ -490,7 +512,7 @@ export function CloudPanel() {
     return (
       <div className="stack">
         <div className="fields">
-          <Field title={text} text={last ? `Zuletzt am ${last}` : undefined}><button type="button" className="small-pill" onClick={s.syncNow}>Abgleichen</button></Field>
+          <Field title="Abgleich" text={last ? `Zuletzt am ${last}` : text}><button type="button" className="small-pill" onClick={s.syncNow}>Abgleichen</button></Field>
           <Field title="Konto" text={s.user.email} />
         </div>
         {s.error && <p className="alert">{s.error}</p>}

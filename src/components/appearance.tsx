@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useStore } from '../store';
 import type { Appearance, ThemeMode } from '../types';
 import { backgroundCss, dimOpacity } from '../lib/appearance';
-import { Regler } from './ui';
+import { Choice, Regler } from './ui';
 import { ImageInput } from './widgets';
 
 /** Setzt helles oder dunkles Design und das eigene Hintergrundbild für die ganze App. */
@@ -33,11 +33,7 @@ export function AppearanceLayer() {
   );
 }
 
-const THEMES: { theme: ThemeMode; label: string }[] = [
-  { theme: 'system', label: 'Wie iPhone' },
-  { theme: 'hell', label: 'Hell' },
-  { theme: 'dunkel', label: 'Dunkel' },
-];
+const THEMES: [ThemeMode, string][] = [['system', 'Automatisch'], ['hell', 'Hell'], ['dunkel', 'Dunkel']];
 
 /** Hell oder dunkel und Hintergrundbild – im Dashboard-Bearbeiten und in den Einstellungen. */
 export function AppearanceEditor() {
@@ -48,11 +44,7 @@ export function AppearanceEditor() {
 
   return (
     <>
-      <div className="segmented" role="group" aria-label="Hell oder dunkel">
-        {THEMES.map((t) => (
-          <button key={t.theme} type="button" className={a.theme === t.theme ? 'selected' : ''} aria-pressed={a.theme === t.theme} onClick={() => set({ theme: t.theme })}>{t.label}</button>
-        ))}
-      </div>
+      <Choice label="Hell oder dunkel" value={a.theme} options={THEMES} onChange={(theme) => set({ theme })} />
       <div className="field wrap">
         <div>
           <strong>Eigenes Hintergrundbild</strong>

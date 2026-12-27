@@ -1,5 +1,6 @@
 import type { DateStr, HealthDay, Task, Transaction, WakeLog, Workout } from '../types';
 import { addDays } from './dates';
+import { times } from './headline';
 import { volume } from './training';
 import { monthKey } from './life';
 import { onDay, type CalendarEntry } from './calendar';
@@ -35,10 +36,10 @@ export function measure(value: number, list: Yardstick[]): Measured {
 }
 
 /** „2 Elefanten“ bzw. „1,4 Elefanten“ – ganze Zahlen ab 10 ohne Komma */
-export function timesLabel(times: number): string {
-  const r = times >= 10 ? Math.floor(times) : Math.floor(times * 10) / 10;
-  return r.toLocaleString('de-DE', { maximumFractionDigits: 1 });
-}
+const roundTimes = (n: number) => (n >= 10 ? Math.floor(n) : Math.floor(n * 10) / 10);
+export const timesLabel = (n: number): string => roundTimes(n).toLocaleString('de-DE', { maximumFractionDigits: 1 });
+/** „dreimal“, „2,5-mal“ */
+export const howOften = (n: number): string => times(roundTimes(n));
 
 /* ---------- Training: Was du gestemmt hast ---------- */
 
@@ -193,7 +194,7 @@ export function filmLine(minutes: number): string {
   if (minutes <= 0) return 'Noch keine Fokus-Zeit. Popcorn bleibt heute zu.';
   const m = measure(minutes, FILMS);
   if (!m.passed) return `Fast ${FILMS[0].label}. Nur ohne Lacher vom Band.`;
-  if (m.times >= 2) return `Das ist ${timesLabel(m.times)}-mal ${m.passed.label} – nur produktiver.`;
+  if (m.times >= 2) return `Das ist ${howOften(m.times)} ${m.passed.label}, nur produktiver.`;
   return `Reicht für ${m.passed.label}. Abspann inklusive.`;
 }
 
@@ -250,10 +251,10 @@ export function snoozeLine(b: SnoozeBank): string {
   if (!b.mornings) return 'Noch kein Morgen gezählt. Das Kissen ist gespannt.';
   if (b.presses === 0) return 'Kein einziges Mal geschlummert. Der Wecker fühlt sich ernst genommen.';
   const m = measure(b.minutes, FILMS);
-  const film = m.passed ? (m.times >= 2 ? `${timesLabel(m.times)}-mal ${m.passed.label}` : m.passed.label) : null;
+  const film = m.passed ? (m.times >= 2 ? `${howOften(m.times)} ${m.passed.label}` : m.passed.label) : null;
   const mood = sleeperMood(b);
   const tail = mood === 'tief' ? 'Der Wecker hat aufgegeben, dich zu überzeugen.' : mood === 'muede' ? 'Das Kissen sagt danke.' : 'Fast schon ein Frühaufsteher.';
-  return film ? `Das ist ${film} – im Halbschlaf. ${tail}` : tail;
+  return film ? `Das ist ${film}, und zwar im Halbschlaf. ${tail}` : tail;
 }
 
 /* ---------- Kalender: Wochen-Tetris ---------- */
@@ -307,7 +308,7 @@ export function weekVerdict(load: DayLoad[]): WeekVerdict {
 
 export function busyLine(day: DayLoad): string {
   const h = day.minutes / 60;
-  if (h >= 8) return 'randvoll – voller als die S-Bahn um acht.';
+  if (h >= 8) return 'randvoll, voller als die S-Bahn um acht.';
   if (h >= 5) return 'ganz schön gut gefüllt. Snacks einpacken.';
   if (h >= 2) return 'der vollste Tag, aber noch entspannt.';
   return 'der „vollste“ Tag. Wir reden von einem Termin.';
@@ -403,9 +404,9 @@ export function walkLine(km: number): string {
   const m = measure(km, DISTANCES);
   if (!m.passed) {
     const s = Math.round((km / DISTANCES[0].value) * 100);
-    return s >= 50 ? `${s} % von einem Halbmarathon – nur mit mehr Kühlschrank-Pausen.` : `${s} % Halbmarathon. Jeder Schritt zählt, wirklich jeder.`;
+    return s >= 50 ? `${s} % von einem Halbmarathon, nur mit mehr Kühlschrank-Pausen.` : `${s} % Halbmarathon. Jeder Schritt zählt, wirklich jeder.`;
   }
-  return m.times >= 2 ? `Zu Fuß ${timesLabel(m.times)}-mal ${m.passed.label}. Die Sohlen melden sich.` : `Zu Fuß schon ${m.passed.label} geschafft. Respekt.`;
+  return m.times >= 2 ? `Zu Fuß ${howOften(m.times)} ${m.passed.label}. Die Sohlen melden sich.` : `Zu Fuß schon ${m.passed.label} geschafft. Respekt.`;
 }
 
 /** Schäfchen je Stunde Schlaf (zum Zählen) */

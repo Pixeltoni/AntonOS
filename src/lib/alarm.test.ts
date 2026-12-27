@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Alarm } from '../types';
-import { activeLabel, recentAlarm, previousRing, bedtimeFor, bedtimeNotices, canSnooze, cycleTimes, durationLabel, fadeVolume, isPunctual, memorySequence, nextAlarm, nextRings, quickAlarm, repeatLabel, ShakeCounter, skipNext, snoozeOf, wakeStats, alarmTone, daysLabel, defaultAlarm, expiredOneShots, hasTask, nativeAlarms, nativeRingAgainSeconds, dueAlarms, isCorrectNumber, isCorrectPhrase, mathProblem, nextRing, RING_GRACE, silence, spotifyUri, untilLabel, youtubeId } from './alarm';
+import { activeLabel, alarmLine, recentAlarm, previousRing, bedtimeFor, bedtimeNotices, canSnooze, cycleTimes, durationLabel, fadeVolume, isPunctual, memorySequence, nextAlarm, nextRings, quickAlarm, repeatLabel, ShakeCounter, skipNext, snoozeOf, wakeStats, alarmTone, daysLabel, defaultAlarm, expiredOneShots, hasTask, nativeAlarms, nativeRingAgainSeconds, dueAlarms, isCorrectNumber, isCorrectPhrase, mathProblem, nextRing, RING_GRACE, silence, spotifyUri, untilLabel, youtubeId } from './alarm';
 
 const alarm = (patch: Partial<Alarm> = {}): Alarm => ({
   id: 'w', time: '07:00', label: '', days: [1, 2, 3, 4, 5], enabled: true, armedAt: 0, sound: 'ton', soundUrl: '',
@@ -265,5 +265,20 @@ describe('previousRing', () => {
   it('findet die Weckzeit vor dem Stoppen, auch über Mitternacht', () => {
     expect(previousRing({ time: '07:00' }, at('2026-11-02T07:25:00').getTime())).toBe(at('2026-11-02T07:00:00').getTime());
     expect(previousRing({ time: '23:50' }, at('2026-11-03T00:10:00').getTime())).toBe(at('2026-11-02T23:50:00').getTime());
+  });
+});
+
+describe('Satz über den Weckern', () => {
+  const now = new Date(2026, 11, 23, 11, 40);
+  it('sagt, wann es klingelt und wann es ins Bett geht', () => {
+    expect(alarmLine({ next: new Date(2026, 11, 24, 7, 0), now, goal: 480 })).toEqual(['Um 07:00 klingelt es.', 'Für 8 Stunden Schlaf um 22:45 ins Bett.']);
+    expect(alarmLine({ next: new Date(2026, 11, 25, 9, 30), now, goal: 450 })).toEqual(['Am Freitag um 09:30 klingelt es.', 'Für 7:30 Stunden Schlaf um 01:45 ins Bett.']);
+    expect(alarmLine({ next: new Date(2026, 11, 23, 12, 0), now, goal: 480 })).toEqual(['Noch 20 Minuten.', 'Um 12:00 klingelt es.']);
+    expect(alarmLine({ next: new Date(2026, 11, 24, 7, 0), now: new Date(2026, 11, 24, 0, 45), goal: 480 })).toEqual(['Um 07:00 klingelt es.', 'Schläfst du jetzt, sind es noch 6 Stunden.']);
+  });
+  it('kennt Schlummern, Pause und keinen Wecker', () => {
+    expect(alarmLine({ next: null, now, goal: 480, snoozed: { time: '07:00', until: new Date(2026, 11, 23, 7, 9) } })).toEqual(['Der Wecker von 07:00 schlummert.', 'Um 07:09 klingelt er wieder.']);
+    expect(alarmLine({ next: null, now, goal: 480, pausedUntil: '2027-01-06' })).toEqual(['Alle Wecker haben Pause.', 'Bis 6. Januar 2027.']);
+    expect(alarmLine({ next: null, now, goal: 480 })[0]).toBe('Kein Wecker ist gestellt.');
   });
 });

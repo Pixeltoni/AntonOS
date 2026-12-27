@@ -3,10 +3,11 @@ import { Beer, Car, Coffee, Fish, Music, Piano, Pizza, Popcorn, Refrigerator, Sa
 import { useStore } from '../store';
 import { addDays, parseDate, today } from '../lib/dates';
 import { formatMoney, monthKey, streak } from '../lib/life';
+import { times } from '../lib/headline';
 import { weekDays } from '../lib/calendar';
 import {
   busyLine, candleBurn, DISTANCES, doneCount, filmLine, freeLine, gardenLine, HEIGHTS, insteadOf, liftedBetween, liftLine, measure, monthMoney,
-  pigLine, plantStage, REPS_PER_FLOOR, SHEEP_PER_HOUR, sheepLine, sleeperMood, snoozeBank, snoozeLine, timesLabel, towerLine, walked, walkLine,
+  howOften, pigLine, plantStage, REPS_PER_FLOOR, SHEEP_PER_HOUR, sheepLine, sleeperMood, snoozeBank, snoozeLine, timesLabel, towerLine, walked, walkLine,
   WALK_HOURS, weekLoad, weekVerdict, WEIGHT_PLURAL, WEIGHTS, BLOCK_M, type PigMood, type PlantStage, type SleeperMood,
 } from '../lib/fun';
 import { CountUp, Panel, Progress } from './ui';
@@ -237,9 +238,9 @@ export function SnoozeFun() {
       <Sleeper mood={sleeperMood(b)} />
       <p className="lead">
         {h > 0 ? `${h}:${String(b.minutes % 60).padStart(2, '0')} Stunden` : `${b.minutes} Minuten`}.{' '}
-        <span>So lange lagst du im {monthName} nach dem Klingeln noch. {b.presses}-mal geschlummert. {snoozeLine(b)}</span>
+        <span>So lange lagst du im {monthName} nach dem Klingeln noch. Geschlummert hast du {times(b.presses)}. {snoozeLine(b)}</span>
       </p>
-      <p className="note">{b.current > 0 ? `Gerade ${b.current}-mal in Folge sofort raus` : 'Heute geschlummert, morgen neue Runde'}{b.best > 0 ? `. Rekord: ${b.best} Morgen ohne Schlummern` : ''}.</p>
+      <p className="note">{b.current > 0 ? `Gerade ${times(b.current)} in Folge sofort raus` : 'Heute geschlummert, morgen neue Runde'}{b.best > 0 ? `. Rekord: ${b.best} Morgen ohne Schlummern` : ''}.</p>
     </Panel>
   );
 }
@@ -328,7 +329,7 @@ export function StepsFun() {
     <Panel title="Zu Fuß unterwegs">
       <Walk share={share} goal={m.next ? m.next.label.replace(/^(einen|den) /, '') : 'Ziel'} />
       <p className="lead"><CountUp value={w.weekKm} format={(v) => `${num(v)} km`} />. <span>In den letzten 7 Tagen. {walkLine(w.weekKm)}</span></p>
-      {w.yearKm > 0 && <p className="note">Seit Jahresbeginn {num(w.yearKm, 0)} km{year.passed ? `, das ist ${year.times >= 2 ? `${timesLabel(year.times)}-mal ` : ''}${year.passed.label}` : ''}.</p>}
+      {w.yearKm > 0 && <p className="note">Seit Jahresbeginn {num(w.yearKm, 0)} km{year.passed ? `, das ist ${year.times >= 2 ? `${howOften(year.times)} ` : ''}${year.passed.label}` : ''}.</p>}
       {w.sleepNights > 0 && (
         <>
           <div className={`sheep ${avgSleep > 0 && avgSleep < 360 ? 'tired' : ''}`} aria-hidden="true">{[0, 1, 2].map((i) => <Sheep key={i} i={i} />)}</div>

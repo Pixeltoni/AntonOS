@@ -1,5 +1,6 @@
 import type { Alarm, AlarmChallenge, SleepSettings, WakeLog } from '../types';
-import { toDateStr, hhmm } from './dates';
+import { dayMonth, toDateStr, hhmm } from './dates';
+import { duration, onDate, roughly, type Line } from './headline';
 import { alarmSoundFile, DEFAULT_TONE } from './tones';
 
 /** So lange nach der Weckzeit klingelt der Wecker noch, z. B. wenn das Handy kurz gesperrt war (ms) */
@@ -14,10 +15,10 @@ export const solveSeconds = (challenge: AlarmChallenge) => (challenge === 'qr' ?
 
 export const CHALLENGES: { id: AlarmChallenge; label: string; hint: string }[] = [
   { id: 'rechnen', label: 'Rechnen', hint: 'Matheaufgaben lösen' },
-  { id: 'text', label: 'Text', hint: 'Einen Satz fehlerfrei eingeben' },
-  { id: 'qr', label: 'QR-Code', hint: 'Einen hinterlegten Code scannen, z. B. im Bad' },
+  { id: 'text', label: 'Text', hint: 'Einen Satz fehlerfrei abtippen' },
+  { id: 'qr', label: 'QR-Code', hint: 'Einen Code scannen, der zum Beispiel im Bad hängt' },
   { id: 'schuetteln', label: 'Schütteln', hint: 'Das Handy kräftig schütteln' },
-  { id: 'memory', label: 'Memory', hint: 'Eine Farbfolge merken und nachtippen' },
+  { id: 'memory', label: 'Memory', hint: 'Eine Reihenfolge merken und nachtippen' },
   { id: 'keine', label: 'Keine', hint: 'Einfach ausschalten' },
 ];
 
@@ -189,7 +190,7 @@ export function untilLabel(ring: Date, now: Date): string {
   const h = Math.floor(min / 60);
   const m = min % 60;
   if (h === 0) return `in ${m} Min.`;
-  if (h >= 24) return `in ${Math.floor(h / 24)} T. ${h % 24} Std.`;
+  if (h >= 24) return `in ${Math.floor(h / 24)} ${h < 48 ? 'Tag' : 'Tagen'}${h % 24 ? ` und ${h % 24} Std.` : ''}`;
   return `in ${h} Std.${m ? ` ${m} Min.` : ''}`;
 }
 
@@ -219,6 +220,23 @@ export function cycleTimes(now: Date): { at: Date; cycles: number }[] {
     const t = now.getTime() + (FALL_ASLEEP + cycles * CYCLE) * 60_000;
     return { at: new Date(Math.round(t / 300_000) * 300_000), cycles };
   });
+}
+
+/** Der Satz über den Weckern: wann es klingelt und wann man dafür ins Bett muss */
+export function alarmLine({ next, now, goal, snoozed, pausedUntil }: {
+  next: Date | null; now: Date; goal: number;
+  /** Schlummert gerade: Weckzeit und wann es wieder klingelt */
+  snoozed?: { time: string; until: Date }; pausedUntil?: string;
+}): Line {
+  if (snoozed) return [`Der Wecker von ${snoozed.time} schlummert.`, `Um ${hhmm(snoozed.until)} klingelt er wieder.`];
+  if (!next) return pausedUntil ? ['Alle Wecker haben Pause.', `Bis ${dayMonth(pausedUntil, toDateStr(now))}.`] : ['Kein Wecker ist gestellt.', 'Morgen kannst du ausschlafen.'];
+  const minutes = Math.max(1, Math.ceil((next.getTime() - now.getTime()) / 60_000));
+  const at = hhmm(next);
+  if (minutes < 3 * 60) return [`Noch ${roughly(minutes)}.`, `Um ${at} klingelt es.`];
+  const day = onDate(toDateStr(next), toDateStr(now));
+  const lead = minutes < 24 * 60 ? `Um ${at} klingelt es.` : `${day.replace(/^./, (c) => c.toUpperCase())} um ${at} klingelt es.`;
+  const bed = bedtimeFor(next, goal);
+  return [lead, bed > now ? `Für ${duration(goal)} Schlaf um ${hhmm(bed)} ins Bett.` : `Schläfst du jetzt, sind es noch ${roughly(minutes - FALL_ASLEEP)}.`];
 }
 
 /** Erinnerungen zur Schlafenszeit für die nächsten Tage (je Weckmorgen der früheste Wecker) */
@@ -326,7 +344,7 @@ export const PHRASES = [
 
 export const randomPhrase = (rnd: () => number = Math.random) => PHRASES[Math.floor(rnd() * PHRASES.length)];
 
-/** Memory: Länge der Farbfolge je Schwierigkeit */
+/** Memory: Länge der Folge je Schwierigkeit */
 export const memoryLength = (level: 1 | 2 | 3) => (level === 1 ? 4 : level === 2 ? 6 : 8);
 
 /** Zufällige Folge aus 4 Feldern, nie zweimal dasselbe direkt hintereinander */

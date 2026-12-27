@@ -5,7 +5,7 @@ import type { ID, Task, TaskStatus } from '../types';
 import { relativeLabel, today } from '../lib/dates';
 import { isStale, listTasks, planCandidates, sortTasks, taskHint, taskWhen, tidyPatch } from '../lib/tasks';
 import { setWhen } from '../lib/things';
-import { amount, onDate, word } from '../lib/headline';
+import { amount, onDate, times, word } from '../lib/headline';
 import { tap } from '../lib/haptics';
 import { useDecide } from './decide';
 import { Full, FullDone, Key, Segments } from './full';
@@ -238,7 +238,7 @@ function TidySheet({ onClose }: { onClose: () => void }) {
       <p className="note">{stale.length ? 'Sei ehrlich: heute machen, ohne Tag parken oder loslassen.' : 'Alles aufgeräumt.'}</p>
       <ul className="list">
         {stale.map((x) => {
-          const why = (x.postponed ?? 0) >= 3 ? `${x.postponed}-mal verschoben` : x.due ? `seit ${relativeLabel(x.due, t).replace('vor ', '')} überfällig` : '';
+          const why = (x.postponed ?? 0) >= 3 ? `${times(x.postponed!)} verschoben` : x.due ? `seit ${relativeLabel(x.due, t).replace('vor ', '')} überfällig` : '';
           return (
             <li key={x.id} className="col">
               <span className="grow"><strong>{x.title}</strong><small>{[listOf(x), why].filter(Boolean).join(', ')}</small></span>

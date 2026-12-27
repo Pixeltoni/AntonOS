@@ -239,7 +239,7 @@ input[type='range']:active::-webkit-slider-thumb { transform: scale(1.25); }
 .grid-2 > * { min-width: 0; }
 .grid-2.fixed { gap: 10px; }
 .sheet-body > .grid-2.fixed { margin: 12px 0; }
-.field.wrap > .segmented { flex: 1 1 100%; }
+.field.wrap > :is(.segmented, .days) { flex: 1 1 100%; }
 @media (max-width: 800px) { .grid-2:not(.fixed) { grid-template-columns: minmax(0, 1fr); gap: 22px; } }
 .count-up { font-variant-numeric: tabular-nums; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -1916,3 +1916,114 @@ body:has(.float) main { padding-bottom: calc(var(--tabbar-space) + 100px); }
 .walk circle { fill: var(--dot); }
 .walk text { fill: var(--muted); font-size: 13px; }
 .lifted { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 56px; }
+
+/* =====================================================================
+   Wecker (pages/Alarms.tsx, components/alarmsheet.tsx, components/alarm.tsx)
+   ===================================================================== */
+.alarms > li { gap: 14px; padding: 0; }
+.alarms > li > .grow { display: block; min-height: 0; padding: 14px 0; border-radius: 0; background: none; font-weight: 400; text-align: left; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.alarms > li > .grow:active { transform: none; }
+.alarms li time { display: block; color: var(--text); font-size: 2.625rem; line-height: 1.05; font-weight: 600; letter-spacing: -0.035em; transition: color 0.3s; }
+.alarms li > .grow > span { display: block; margin-top: 2px; overflow-wrap: anywhere; transition: color 0.3s; }
+.alarms .grow > small { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: var(--fs-small); }
+.alarms .grow > small > .dot { flex: none; margin: 0; }
+.alarms .off time, .alarms .off > .grow > span { color: var(--faint); }
+
+/* Vier kurze Dauern nebeneinander */
+.chips.even { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.chips.even button { padding: 0 4px; }
+
+/* Schlafkreis: ein Tag als Kreis, der Bogen ist der Schlaf */
+.dial { position: relative; flex: none; width: min(100%, 284px); aspect-ratio: 1; margin: 4px auto 16px; container-type: inline-size; touch-action: none; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.dial > svg { display: block; width: 100%; height: 100%; fill: none; stroke-width: 11; }
+.dial > svg circle { stroke: var(--fill); }
+.dial > svg path { stroke: var(--ink); stroke-linecap: round; }
+.dial u { position: absolute; left: calc(50% - 0.75px); top: 16cqw; width: 1.5px; height: 5px; border-radius: 1px; background: var(--border); transform-origin: 50% 34cqw; }
+.dial b { position: absolute; transform: translate(-50%, -50%); color: var(--muted); font-size: var(--fs-label); font-weight: 400; }
+.dial-bed, .dial-dot { position: absolute; display: grid; place-items: center; width: 25px; height: 25px; margin: -12.5px; border-radius: 50%; }
+.dial-bed { color: var(--ink-text); }
+.dial-dot { background: var(--dot); transition: transform 0.4s var(--spring); }
+.dial.grabbed .dial-dot { transform: scale(1.3); }
+.dial-time { position: absolute; inset: 27%; display: grid; place-content: center; justify-items: center; margin: 0; padding: 0; border: 0; min-height: 0; text-align: center; cursor: text; }
+.dial-time strong { font-size: 2.875rem; line-height: 1.1; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.dial-time span { color: var(--muted); font-size: var(--fs-small); font-weight: 400; white-space: nowrap; }
+.dial-time input { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; opacity: 0; font-size: 1rem; cursor: text; }
+.dial-time input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; }
+.dial-time:focus-within strong { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; text-decoration-color: var(--dot); }
+.alarm-sheet .chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px 0 18px; }
+.alarm-sheet .chips small { margin-left: 6px; color: inherit; opacity: 0.6; font-size: var(--fs-label); font-weight: 400; }
+.under { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 0 0 14px; }
+.sound-own { display: grid; gap: 12px; padding: 14px 0; }
+.sound-own .lead { margin: 0; }
+.spotify-picks img, .no-cover { flex: none; width: 44px; height: 44px; border-radius: 8px; object-fit: cover; }
+.no-cover { display: grid; place-items: center; background: var(--fill); color: var(--muted); }
+.qr-scanner { overflow: hidden; border-radius: var(--r-m); background: var(--fill); }
+.qr-scanner video { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.qr-scanner .note { padding: 16px; }
+
+/* Klingeln: schwarz und still, beim Schieben wächst das Licht mit dem Punkt */
+.wake { --edge: max(14px, calc(50vw - 230px)); --low: max(16px, env(safe-area-inset-bottom)); position: fixed; inset: 0; z-index: 96; color-scheme: dark; background: #000000; color: #ffffff; overflow: hidden; overscroll-behavior: contain; animation: fade-in 0.3s; }
+.wake.light { color-scheme: light; background: var(--bg); color: var(--text); animation: none; }
+.wake-light { position: absolute; inset: 0; background: #ffffff; clip-path: circle(calc(var(--p) * 130vmax) at calc(var(--edge) + 36px + var(--p) * (100% - 2 * var(--edge) - 72px)) calc(100% - var(--low) - 36px)); transition: clip-path 0.5s var(--ease); }
+.wake:has(.wake-slider.held) .wake-light { transition: none; }
+.wake-page { position: absolute; top: 0; left: var(--edge); right: var(--edge); height: var(--vvh, 100%); display: flex; flex-direction: column; padding: max(16px, env(safe-area-inset-top)) 0 var(--low); }
+.wake.light .wake-page { --edge: max(20px, calc(50vw - 230px)); gap: 16px; padding-top: calc(max(20px, env(safe-area-inset-top)) + 12px); padding-bottom: calc(var(--low) + 4px); overflow-y: auto; }
+/* Weiß auf Schwarz, und wo schon Licht ist, schwarz auf Weiß */
+.wake-head { display: grid; gap: 12px; margin-top: 20vh; padding: 0 6px; color: #ffffff; mix-blend-mode: difference; }
+.wake-head time { font-size: min(6rem, 27vw); line-height: 0.95; font-weight: 600; letter-spacing: -0.05em; margin-left: -0.04em; font-variant-numeric: tabular-nums; }
+.wake-head .headline { font-size: var(--fs-section); line-height: 1.25; letter-spacing: -0.016em; }
+.wake-head .headline .quiet { color: inherit; }
+.wake-head p { margin: 0; color: #a1a1a6; font-size: var(--fs-small); }
+.wake-song { display: flex; align-items: center; gap: 8px; }
+.wake-song .lucide-icon { flex: none; }
+.wake-foot { display: grid; gap: 14px; margin-top: auto; }
+.wake-foot > p { margin: 0; text-align: center; color: #ffffff; mix-blend-mode: difference; }
+.wake-foot > button { min-height: 58px; border-radius: 29px; background: #2c2c2e; color: #ffffff; transition: opacity 0.2s, transform 0.2s; opacity: calc(1 - var(--p) * 2.5); }
+.wake-foot > .wake-quiet { min-height: 44px; background: none; color: #a1a1a6; font-weight: 500; }
+.wake-slider { position: relative; height: 72px; border-radius: 36px; background: rgb(120 120 128 / 0.34); container-type: inline-size; touch-action: none; }
+.wake-slider > span {
+  position: absolute; inset: 0; display: grid; place-items: center; padding-left: 46px; font-weight: 600; opacity: calc(1 - var(--p) * 2.5); pointer-events: none;
+  color: transparent; background: linear-gradient(100deg, #a1a1a6 38%, #ffffff 50%, #a1a1a6 62%) 100% 0 / 260% 100%; -webkit-background-clip: text; background-clip: text; animation: sheen 2.6s linear infinite;
+}
+@keyframes sheen { from { background-position: 120% 0; } to { background-position: -30% 0; } }
+.wake-slider > button { position: absolute; left: 6px; top: 6px; width: 60px; height: 60px; min-height: 60px; padding: 0; border-radius: 50%; background: var(--dot); transform: translateX(calc(var(--p) * (100cqw - 72px))); transition: transform 0.5s var(--spring); touch-action: none; cursor: grab; }
+.wake-slider > button:active:not(:disabled) { transform: translateX(calc(var(--p) * (100cqw - 72px))); }
+.wake-slider.held > button { transition: none; }
+.wake-slider > button:focus-visible { outline: 3px solid #ffffff; outline-offset: 3px; }
+/* Restzeit: der Punkt läuft auf der Linie zurück */
+.wake-left { flex: none; height: 12px; margin-right: 12px; background: linear-gradient(var(--ink), var(--ink)) 0 50% / calc(var(--p) * 100%) 2px no-repeat, linear-gradient(var(--border), var(--border)) 0 50% / 100% 2px no-repeat; container-type: inline-size; }
+.wake-head + .wake-left { margin: 14px 18px 0 6px; }
+.wake-left i { display: block; width: 12px; height: 12px; border-radius: 50%; background: var(--dot); transform: translateX(calc(var(--p) * 100cqw)); }
+.wake-challenge { flex: 1 0 auto; display: flex; flex-direction: column; }
+.wake-challenge[hidden] { display: none; }
+.wake-task { flex: 1; display: flex; flex-direction: column; gap: 14px; }
+.wake-task > * { flex: none; }
+.wake-task > .note { margin: 0; }
+.wake-question { margin-top: auto; font-size: min(3.75rem, 16vw); line-height: 1.05; font-weight: 600; letter-spacing: -0.045em; text-align: center; font-variant-numeric: tabular-nums; }
+.wake-answer { width: 100%; max-width: 230px; margin: 0 auto; min-height: 76px; border-radius: 0; border-bottom: 2px solid var(--ink); background: none; font-size: 2.875rem; font-weight: 600; letter-spacing: -0.03em; text-align: center; }
+.wake-answer:focus-visible { box-shadow: none; border-color: var(--dot); }
+.wake-answer + .note { margin-bottom: auto; text-align: center; }
+.wake-phrase { font-size: var(--fs-section); line-height: 1.25; letter-spacing: -0.016em; -webkit-user-select: none; user-select: none; }
+.wake-task > .clock { margin: auto; }
+.wake-task > .primary { margin-top: auto; }
+.wake-answer ~ .primary { margin-top: 0; }
+.wake-memory { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: min(100%, 320px); margin: auto; }
+.wake-memory button { aspect-ratio: 1; padding: 0; border-radius: var(--r-l); background: var(--fill); opacity: 1; transition: background 0.18s, transform 0.18s; }
+.wake-memory .lit { background: var(--dot); transform: scale(0.97); }
+.wake-memory + .note { text-align: center; }
+.wake-end { flex: none; margin-top: auto; }
+.wake-challenge + .wake-end { margin-top: 0; background: none; color: var(--muted); font-weight: 500; }
+.wake-video { display: block; flex: none; width: min(100%, 44vh); margin: 0 auto; aspect-ratio: 16 / 9; border: 0; border-radius: var(--r-m); overflow: hidden; }
+.wake-video ~ .wake-head { margin-top: 5vh; }
+
+/* Auch nach einer Probe aus dem Blatt heraus */
+.full.morning { z-index: 72; }
+
+/* Uhr für den Nachttisch */
+.full.night { color-scheme: dark; background: #000000; color: var(--dot); }
+.night-face { flex: 1; display: grid; place-content: center; justify-items: center; gap: 10px; width: 100%; border-radius: 0; background: none; color: inherit; font-weight: 400; transition: opacity 0.6s; }
+.night-face:active { transform: none !important; }
+.night-face time { font-size: min(10rem, 32vw); line-height: 0.95; font-weight: 600; letter-spacing: -0.05em; }
+.night > .note { width: min(360px, calc(100% - 40px)); margin: 0 auto 24px; text-align: center; transition: opacity 0.6s; }
+.night.dim-0 .night-face { opacity: 0.8; } .night.dim-1 .night-face { opacity: 0.45; } .night.dim-2 .night-face { opacity: 0.2; }
+.night:is(.dim-1, .dim-2) :is(.full-bar, .note) { opacity: 0.3; }

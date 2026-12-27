@@ -6,7 +6,7 @@ import { inToday } from '../lib/things';
 import { listTasks } from '../lib/tasks';
 import { wakeStats } from '../lib/alarm';
 import { greeting } from '../lib/areas';
-import { inline } from '../lib/headline';
+import { inline, times } from '../lib/headline';
 import { success } from '../lib/haptics';
 import { DayRings } from '../pages/Habits';
 import { useCalendarEntries } from './calendar';
@@ -33,7 +33,7 @@ export function MorningBrief({ alarm, snoozes, offAt, onClose }: { alarm: Alarm;
         />
         <div className="full-scroll">
           <p className="note">
-            {alarm.label ? `${alarm.label}: ` : ''}Aus um {hhmm(off)}, {snoozes > 0 ? `${snoozes}-mal geschlummert` : 'ohne Schlummern'}.
+            {alarm.label ? `${alarm.label}: ` : ''}Aus um {hhmm(off)}, {snoozes > 0 ? `${times(snoozes)} geschlummert` : 'ohne Schlummern'}.
             {stats.recent.length > 0 && ` Pünktlich seit ${stats.streak} ${stats.streak === 1 ? 'Tag' : 'Tagen'}${stats.avgWake ? `, im Schnitt um ${stats.avgWake}` : ''}.`}
           </p>
           {events.length > 0 && (

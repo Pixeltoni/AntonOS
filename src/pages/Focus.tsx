@@ -4,7 +4,7 @@ import { useStore } from '../store';
 import type { ID } from '../types';
 import { parseDate, today } from '../lib/dates';
 import { FOCUS_MODES, focusMode, stackedWeek } from '../lib/focus';
-import { duration, word, type Line } from '../lib/headline';
+import { duration, times, word, type Line } from '../lib/headline';
 import { weekOf } from '../lib/rings';
 import { formatMinutes } from '../lib/tasks';
 import { useFocus } from '../components/focus';
@@ -102,7 +102,7 @@ function Week() {
   const name = (id: ID | null) => data.courses.find((c) => c.id === id)?.name ?? 'Ohne Kurs';
   return (
     <Panel title="Diese Woche">
-      <p className="lead">{duration(total)}. <span>Im Schnitt {duration(average)} am Tag{distractions ? `, ${distractions}-mal abgelenkt` : ''}.</span></p>
+      <p className="lead">{duration(total)}. <span>Im Schnitt {duration(average)} am Tag{distractions ? `, ${times(distractions)} abgelenkt` : ''}.</span></p>
       <Bars
         label={`Fokuszeit je Tag, zusammen ${duration(total)}`} max={60}
         bars={week.map((d) => ({ key: d.date, value: d.total, now: d.date === t, text: parseDate(d.date).toLocaleDateString('de-DE', { weekday: 'short' }).slice(0, 2) }))}
@@ -129,7 +129,7 @@ function History() {
           const course = data.courses.find((c) => c.id === s.courseId)?.name;
           return (
             <li key={s.id} {...menu.press(() => ({ title: course ?? mode, hint: `${dayName(s.date)}, ${duration(s.minutes)}`, entries: [{ label: 'Löschen', icon: <Trash2 size={20} />, danger: true, run: () => del('sessions', s.id, 'Runde') }] }))}>
-              <span className="grow"><strong>{course ?? mode}</strong><small>{dayName(s.date)}{s.distractions ? `, ${s.distractions}-mal abgelenkt` : ''}</small></span>
+              <span className="grow"><strong>{course ?? mode}</strong><small>{dayName(s.date)}{s.distractions ? `, ${times(s.distractions)} abgelenkt` : ''}</small></span>
               <span className="value">{duration(s.minutes)}</span>
             </li>
           );

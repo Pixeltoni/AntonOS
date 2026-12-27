@@ -13,6 +13,9 @@ const WORDS = ['Null', 'Eins', 'Zwei', 'Drei', 'Vier', 'Fünf', 'Sechs', 'Sieben
 /** Kleine Zahlen am Satzanfang als Wort: „Drei offen.“, darüber als Ziffern */
 export const word = (n: number): string => WORDS[n] ?? String(n);
 
+/** „einmal“, „dreimal“, „2,5-mal“, „30-mal“ */
+export const times = (n: number): string => (n === 1 ? 'einmal' : WORDS[n] ? `${WORDS[n].toLowerCase()}mal` : `${n.toLocaleString('de-DE')}-mal`);
+
 /** „Eine Notiz“, „Drei Notizen“, „Keine Notizen“ */
 export function amount(n: number, one: string, many: string, gender: 'e' | '' = 'e'): string {
   if (n === 0) return `Keine ${many}`;

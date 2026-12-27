@@ -1,11 +1,18 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { Music2 } from 'lucide-react';
 import { useStore } from '../store';
 import type { Alarm } from '../types';
 import { previousRing, recentAlarm, type ActiveAlarm, alarmTitle, bedtimeNotices, canSnooze, defaultAlarm, defaultSleep, dueAlarms, expiredOneShots, fadeVolume, hasTask, memoryLength, memorySequence, nativeAlarms, nativeRingAgainSeconds, isCorrectNumber, isCorrectPhrase, mathProblem, randomPhrase, ShakeCounter, shakeTarget, silence, snoozeOf, solveSeconds, spotifyUri, youtubeId } from '../lib/alarm';
 import { alarmSoundFile, isSong, synthTone, toneFile, toneOf, toneWav } from '../lib/tones';
 import { clampClipStart, CLIP_SECONDS, clipFile, clipWav } from '../lib/clip';
-import { today, hhmm } from '../lib/dates';
+import { hhmm, longDate, today } from '../lib/dates';
+import { onDay, sortEntries } from '../lib/calendar';
+import { inline, type Line } from '../lib/headline';
+import { success } from '../lib/haptics';
+import { useCalendarEntries } from './calendar';
+import { ClockRing } from './full';
+import { Headline } from './ui';
 import { MorningBrief } from './morning';
 import { useRoutine } from './routine';
 import { api, pickDevice, type Device } from '../lib/spotify';
@@ -392,7 +399,7 @@ function AlarmSound({ alarm, playing, keepMusic, onFallback }: { alarm: Alarm; p
     };
   }, [playing]);
 
-  return mode === 'youtube' ? <div ref={box} className="alarm-video" /> : null;
+  return mode === 'youtube' ? <div ref={box} className="wake-video" /> : null;
 }
 
 /* ---------- QR-Code-Scanner ---------- */
@@ -429,7 +436,7 @@ export function QrScanner({ onResult }: { onResult: (text: string) => void }) {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
       } catch {
-        setError('Kein Zugriff auf die Kamera – bitte in den Einstellungen erlauben.');
+        setError('Daywerk darf die Kamera nicht nutzen. Du kannst es in den Einstellungen erlauben.');
         return;
       }
       if (stopped || !video.current) return stream.getTracks().forEach((t) => t.stop());
@@ -466,7 +473,7 @@ export function QrScanner({ onResult }: { onResult: (text: string) => void }) {
 
   return (
     <div className="qr-scanner">
-      {error ? <p className="alert">{error}</p> : <video ref={video} playsInline muted />}
+      {error ? <p className="note">{error}</p> : <video ref={video} playsInline muted />}
     </div>
   );
 }
@@ -499,12 +506,11 @@ function MathChallenge({ alarm, active, onActivity, onSolved }: ChallengeProps) 
     setProblem(mathProblem(alarm.level));
   };
   return (
-    <form className="alarm-task" onSubmit={submit}>
-      <span className="muted small">Aufgabe {done + 1} von {rounds}</span>
-      <strong className="alarm-question">{problem.question} = ?</strong>
-      <input ref={field} inputMode="numeric" pattern="-?[0-9]*" autoComplete="off" value={input} onChange={(e) => { setInput(e.target.value); setWrong(false); onActivity(); }} aria-label="Ergebnis" />
-      {wrong && <span className="alarm-wrong">Falsch – nochmal.</span>}
-      <button className="primary" type="submit">Prüfen</button>
+    <form className="wake-task" onSubmit={submit}>
+      <strong className="wake-question">{problem.question}</strong>
+      <input ref={field} className="wake-answer" inputMode="numeric" pattern="-?[0-9]*" autoComplete="off" value={input} onChange={(e) => { setInput(e.target.value); setWrong(false); onActivity(); }} aria-label="Ergebnis" />
+      <p className={`note ${wrong ? 'danger' : ''}`} role={wrong ? 'alert' : undefined}>{wrong ? 'Das stimmt nicht. Noch einmal.' : rounds > 1 ? `Aufgabe ${done + 1} von ${rounds}` : 'Rechne im Kopf.'}</p>
+      <button className="primary wide" type="submit" disabled={!input.trim()}>Prüfen</button>
     </form>
   );
 }
@@ -517,9 +523,9 @@ function TextChallenge({ alarm, active, onActivity, onSolved }: ChallengeProps) 
     if (active) field.current?.focus();
   }, [active]);
   return (
-    <div className="alarm-task">
-      <span className="muted small">Tippe genau diesen Satz ab:</span>
-      <strong className="alarm-phrase" aria-label={phrase}>{phrase}</strong>
+    <div className="wake-task">
+      <p className="note">Tipp diesen Satz ab:</p>
+      <strong className="wake-phrase" aria-label={phrase}>{phrase}</strong>
       <textarea
         ref={field}
         rows={3}
@@ -546,9 +552,9 @@ function QrChallenge({ alarm, active, onActivity, onSolved }: ChallengeProps) {
     if (!active) setScanning(false);
   }, [active]);
   return (
-    <div className="alarm-task">
-      <span className="muted small">Geh zum hinterlegten QR-Code und scanne ihn.</span>
-      {scanning ? (
+    <div className="wake-task">
+      <strong className="wake-phrase">Geh zu deinem QR-Code und scann ihn.</strong>
+      {scanning && (
         <QrScanner
           onResult={(text) => {
             onActivity();
@@ -556,10 +562,9 @@ function QrChallenge({ alarm, active, onActivity, onSolved }: ChallengeProps) {
             else setWrong(true);
           }}
         />
-      ) : (
-        <button className="primary" type="button" onClick={() => { setScanning(true); onActivity(); }}>Kamera öffnen</button>
       )}
-      {wrong && <span className="alarm-wrong">Das ist nicht der hinterlegte Code.</span>}
+      {wrong && <p className="note danger" role="alert">Das ist ein anderer Code.</p>}
+      {!scanning && <button className="primary wide" type="button" onClick={() => { setScanning(true); onActivity(); }}>Kamera öffnen</button>}
     </div>
   );
 }
@@ -617,26 +622,23 @@ function ShakeChallenge(props: ChallengeProps) {
   if (state === 'geht-nicht') {
     return (
       <>
-        <p className="muted small">Dieses Gerät meldet keine Bewegung – darum heute Rechnen.</p>
+        <p className="note">Dieses Gerät merkt keine Bewegung. Darum heute Rechnen.</p>
         <MathChallenge {...props} />
       </>
     );
   }
-  const pct = Math.min(1, count / target);
   return (
-    <div className="alarm-task">
-      <span className="muted small">Schüttle das Handy {target}-mal kräftig.</span>
-      <div className="alarm-shake" style={{ ['--p' as string]: pct }} aria-live="polite">
-        <strong>{Math.min(count, target)}</strong>
-        <span>von {target}</span>
-      </div>
-      {state === 'start' && <button className="primary" type="button" onClick={() => void begin()}>Los geht’s</button>}
+    <div className="wake-task">
+      <ClockRing share={Math.min(1, count / target)} size={230}>
+        <strong aria-live="polite">{Math.max(0, target - count)}</strong>
+        <span className="muted">{count >= target ? 'geschafft' : count ? 'noch' : 'mal schütteln'}</span>
+      </ClockRing>
+      {state === 'start' && <button className="primary wide" type="button" onClick={() => void begin()}>Los</button>}
     </div>
   );
 }
 
-const MEMORY_COLORS = ['#FF3B30', '#34C759', '#007AFF', '#FFCC00'];
-const MEMORY_NAMES = ['Rot', 'Grün', 'Blau', 'Gelb'];
+const MEMORY_FIELDS = ['Oben links', 'Oben rechts', 'Unten links', 'Unten rechts'];
 
 function MemoryChallenge(props: ChallengeProps) {
   const { alarm, active } = props;
@@ -674,14 +676,12 @@ function MemoryChallenge(props: ChallengeProps) {
   };
 
   return (
-    <div className="alarm-task">
-      <span className="muted small">{phase === 'zeigen' ? `Merk dir die Folge (${length} Farben) …` : `Jetzt nachtippen: ${pos} von ${length}`}</span>
-      <div className="alarm-memory">
-        {MEMORY_COLORS.map((c, i) => (
-          <button key={c} type="button" className={lit === i ? 'lit' : ''} style={{ ['--c' as string]: c }} disabled={phase !== 'tippen'} onClick={() => tap(i)} aria-label={MEMORY_NAMES[i]} />
-        ))}
+    <div className="wake-task">
+      <strong className="wake-phrase">{phase === 'zeigen' ? (wrong ? 'Falsch. Hier kommt eine neue Folge.' : 'Merk dir die Reihenfolge.') : 'Jetzt du.'}</strong>
+      <div className="wake-memory">
+        {MEMORY_FIELDS.map((name, i) => <button key={name} type="button" className={lit === i ? 'lit' : ''} disabled={phase !== 'tippen'} onClick={() => tap(i)} aria-label={name} />)}
       </div>
-      {wrong && <span className="alarm-wrong">Falsch – neue Folge.</span>}
+      <p className="note">{phase === 'zeigen' ? `${length} Schritte` : `${pos} von ${length}`}</p>
     </div>
   );
 }
@@ -700,6 +700,49 @@ function Challenge(props: ChallengeProps) {
   if (props.alarm.challenge === 'memory') return <MemoryChallenge {...props} />;
   return <MathChallenge {...props} />;
 }
+
+/** Zum Aufstehen schieben: der Punkt nimmt das Licht mit (`--p` am Bildschirm, 0 bis 1) */
+function WakeSlider({ pull, setPull, onDone }: { pull: number; setPull: (p: number) => void; onDone: () => void }) {
+  const [held, setHeld] = useState(false);
+  const from = useRef(0);
+  const over = useRef(false);
+  const finish = () => {
+    if (over.current) return;
+    over.current = true;
+    success();
+    setPull(1);
+    // Erst ist es hell, dann geht es weiter
+    setTimeout(onDone, 420);
+  };
+  const stop = () => {
+    if (!held) return;
+    setHeld(false);
+    if (pull > 0.8) finish();
+    else setPull(0);
+  };
+  return (
+    <div className={`wake-slider ${held ? 'held' : ''}`}>
+      <span aria-hidden="true">Zum Aufstehen schieben</span>
+      <button
+        type="button" aria-label="Aufstehen"
+        onPointerDown={(e) => {
+          if (over.current) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          from.current = e.clientX;
+          setHeld(true);
+        }}
+        onPointerMove={(e) => held && setPull(Math.min(1, Math.max(0, (e.clientX - from.current) / (e.currentTarget.parentElement!.clientWidth - 72))))}
+        onPointerUp={stop}
+        onPointerCancel={stop}
+        // Ohne Finger (Tastatur, VoiceOver) genügt das Auslösen
+        onClick={(e) => e.detail === 0 && finish()}
+      />
+    </div>
+  );
+}
+
+/** Wie viel Zeit noch bleibt: der Punkt läuft auf der Linie zurück */
+const TimeLeft = ({ share }: { share: number }) => <div className="wake-left" style={{ ['--p' as string]: Math.min(1, Math.max(0, share)) }} aria-hidden="true"><i /></div>;
 
 /* ---------- Klingeln ---------- */
 
@@ -905,6 +948,11 @@ export function AlarmRinger() {
   const [wake, setWake] = useState<{ alarm: Alarm; at: number } | null>(() => readJson<{ alarm: Alarm; at: number } | null>(WAKE_KEY, null));
   const [now, setNow] = useState(() => Date.now());
   const [fallbackNote, setFallbackNote] = useState('');
+  /** Wie weit der Punkt zum Aufstehen geschoben ist (0 bis 1) */
+  const [pull, setPull] = useState(0);
+  const entries = useCalendarEntries();
+  const t = today();
+  const first = sortEntries(entries.filter((e) => onDay(e, t) && e.kind !== 'task' && !e.done && !!e.time && e.time >= hhmm(new Date(now))))[0];
   const alarmsRef = useRef(data.alarms);
   alarmsRef.current = data.alarms;
   const ringingRef = useRef(ringing);
@@ -1055,6 +1103,12 @@ export function AlarmRinger() {
 
   // Countdown (Aufgabe oder Schlummern), nach Ablauf klingelt er wieder
   useEffect(() => {
+    if (ringing?.phase !== 'klingelt') return;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [ringing?.phase]);
+  useEffect(() => {
     if (ringing?.phase !== 'aufgabe' && ringing?.phase !== 'schlummert') return;
     const id = setInterval(() => {
       const t = Date.now();
@@ -1117,19 +1171,13 @@ export function AlarmRinger() {
       {brief && <MorningBrief alarm={brief.alarm} snoozes={brief.snoozes} offAt={brief.offAt} onClose={() => setBrief(null)} />}
       {wake && now >= wake.at && !ringing && (
         createPortal(
-          <div className="alarm-ring wach" role="alertdialog" aria-modal="true" aria-label="Wach-Check">
-            <div className="alarm-head">
-              <span className="alarm-date">Wach-Check</span>
-              <span className="alarm-big">Bist du wach?</span>
-            </div>
-            <div className="alarm-countdown" aria-live="polite">
-              Sonst klingelt der Wecker in <strong>{Math.max(0, Math.ceil((wake.at + WAKE_ANSWER - now) / 1000))} s</strong> wieder
-              <span className="alarm-bar"><span style={{ width: `${Math.max(0, (wake.at + WAKE_ANSWER - now) / WAKE_ANSWER) * 100}%` }} /></span>
-            </div>
-            <div className="alarm-buttons">
+          <div className="wake light" role="alertdialog" aria-modal="true" aria-label="Wach-Check">
+            <div className="wake-page">
+              <Headline as="h2" text={['Bist du wach?', `Sonst klingelt es in ${secondsText(Math.ceil((wake.at + WAKE_ANSWER - now) / 1000))} wieder.`]} className="still" />
+              <TimeLeft share={(wake.at + WAKE_ANSWER - now) / WAKE_ANSWER} />
               <button
                 type="button"
-                className="alarm-snooze"
+                className="primary wide wake-end"
                 onClick={() => {
                   writeJson(WAKE_KEY, null);
                   setWake(null);
@@ -1192,62 +1240,60 @@ export function AlarmRinger() {
       }, 1500);
     }
   };
-  const left = Math.max(0, Math.ceil((ringing.deadline - now) / 1000));
+  // Direkt nach einer Eingabe ist `now` noch etwas älter als die neue Frist
+  const left = Math.min(phase === 'aufgabe' ? window_ : Infinity, Math.max(0, Math.ceil((ringing.deadline - now) / 1000)));
   const clock = new Date(now);
-  const showSong = alarm.sound !== 'ton' && !!(alarm.soundName || alarm.soundUrl);
   // Lied läuft beim Klingeln – und nach dem Stopp weiter, außer es ist abgeschaltet (am iPhone kommt es erst hier)
   const songOn = phase === 'klingelt' || (phase === 'aufgabe' && alarm.sound !== 'ton' && alarm.keepMusic !== false);
+  const song = alarm.sound !== 'ton' && songOn ? alarm.soundName || (alarm.sound === 'youtube' ? 'YouTube' : alarm.sound === 'spotify' ? 'Spotify' : 'Dein Lied') : '';
+  const solving = phase === 'aufgabe';
+  const snoozeRest = snoozeOf(alarm).max - ringing.snoozes;
+  const text: Line = phase === 'schlummert'
+    ? ['Noch ein bisschen.', `Um ${hhmm(new Date(ringing.deadline))} klingelt es wieder.`]
+    : [`${alarm.label.trim() || longDate(today()).split(',')[0]}.`, first ? `Um ${first.time} beginnt ${inline(first.label)}${first.location ? `, ${first.location}` : ''}.` : undefined];
 
   return (
     <>
       {overlays}
       {createPortal(
-        <div className={`alarm-ring ${phase}`} role="alertdialog" aria-modal="true" aria-label={`Wecker ${alarm.time}`}>
-          <AlarmSound key={alarm.id + String(ringing.test)} alarm={alarm} playing={songOn} keepMusic={alarm.keepMusic !== false} onFallback={setFallbackNote} />
-          <div className="alarm-head">
-            <span className="alarm-date">{clock.toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
-            <span className="alarm-big">{phase === 'klingelt' ? hhmm(clock) : alarm.time}</span>
-            <span className="alarm-label">{alarm.label || 'Wecker'}{ringing.test ? ' · Test' : ''}</span>
-          </div>
-          {showSong && songOn && (
-            <div className="alarm-song">
-              <span className="alarm-song-cover" aria-hidden>♫</span>
-              <span className="grow">
-                <strong>{alarm.soundName || (alarm.sound === 'youtube' ? 'YouTube-Video' : 'Eigenes Lied')}</strong>
-                <span>{alarm.sound === 'spotify' ? 'Spotify' : alarm.sound === 'youtube' ? 'YouTube' : 'Eigenes Lied'}</span>
-              </span>
-            </div>
-          )}
-          {fallbackNote && <p className="muted small alarm-note">{fallbackNote}</p>}
-          {phase === 'klingelt' ? (
-            <div className="alarm-buttons">
-              {snoozeAllowed && <button type="button" className="alarm-snooze" onClick={snooze}>Schlummern · {snoozeOf(alarm).minutes} Min.</button>}
-              <button type="button" className={snoozeAllowed ? 'alarm-stop' : 'alarm-snooze'} onClick={silenceNow}>{hasTask(alarm) ? 'Stopp und Aufgabe lösen' : 'Stopp'}</button>
-              {snoozeOf(alarm).on && (
-                <span className="alarm-hint">{snoozeAllowed ? `Noch ${snoozeOf(alarm).max - ringing.snoozes}-mal schlummern möglich` : 'Genug geschlummert – jetzt aufstehen'}</span>
-              )}
-            </div>
-          ) : phase === 'schlummert' ? (
-            <div className="alarm-buttons">
-              <div className="alarm-countdown" aria-live="polite">
-                Schlummert – klingelt wieder um <strong>{hhmm(new Date(ringing.deadline))}</strong>
-                <span className="alarm-bar"><span style={{ width: `${(left / (snoozeOf(alarm).minutes * 60)) * 100}%` }} /></span>
+        <div className={`wake ${phase} ${solving ? 'light' : ''}`} role="alertdialog" aria-modal="true" aria-label={`Wecker ${alarm.time}`} style={{ ['--p' as string]: solving ? 0 : pull }}>
+          {!solving && <i className="wake-light" aria-hidden="true" />}
+          <div className="wake-page">
+            <AlarmSound key={alarm.id + String(ringing.test)} alarm={alarm} playing={songOn} keepMusic={alarm.keepMusic !== false} onFallback={setFallbackNote} />
+            {solving ? (
+              <>
+                <Headline as="h2" text={['Guten Morgen.', `Noch ${secondsText(left)}, sonst klingelt es wieder.`]} className="still" />
+                <TimeLeft share={left / window_} />
+              </>
+            ) : (
+              <div className="wake-head">
+                <time>{hhmm(clock)}</time>
+                <Headline as="h2" text={text} className="still" />
+                {song && <p className="wake-song"><Music2 size={18} aria-hidden="true" />{song}</p>}
+                {fallbackNote && <p>{fallbackNote}</p>}
               </div>
-              <button type="button" className="alarm-stop" onClick={silenceNow}>{hasTask(alarm) ? 'Jetzt aufstehen und Aufgabe lösen' : 'Jetzt ausschalten'}</button>
+            )}
+            {phase === 'schlummert' && <TimeLeft share={left / (snoozeOf(alarm).minutes * 60)} />}
+            <div className="wake-challenge" hidden={!solving}>
+              <Challenge key={ringing.round} alarm={alarm} active={solving} onActivity={activity} onSolved={solved} />
             </div>
-          ) : (
-            <div className="alarm-countdown" aria-live="polite">
-              Klingelt wieder in <strong>{left} s</strong>
-              <span className="alarm-bar"><span style={{ width: `${(left / window_) * 100}%` }} /></span>
-            </div>
-          )}
-          <div className="alarm-challenge" hidden={phase !== 'aufgabe'}>
-            <Challenge key={ringing.round} alarm={alarm} active={phase === 'aufgabe'} onActivity={activity} onSolved={solved} />
+            {!solving && (
+              <div className="wake-foot">
+                {ringing.test && <button type="button" className="wake-quiet" onClick={solved}>Probe beenden</button>}
+                {phase === 'klingelt' && snoozeOf(alarm).on && !snoozeAllowed && <p>Genug geschlummert. Jetzt aufstehen.</p>}
+                {phase === 'klingelt' && snoozeAllowed && (
+                  <button type="button" className="wake-snooze" onClick={snooze}>{snoozeOf(alarm).minutes} Minuten schlummern{snoozeRest <= 1 && ringing.snoozes > 0 ? ', zum letzten Mal' : ''}</button>
+                )}
+                <WakeSlider key={`${phase}-${ringing.round}`} pull={pull} setPull={setPull} onDone={() => { silenceNow(); setPull(0); }} />
+              </div>
+            )}
+            {ringing.test && solving && <button type="button" className="wake-end" onClick={solved}>Probe beenden</button>}
           </div>
-          {ringing.test && <button type="button" className="alarm-skip" onClick={solved}>Test beenden</button>}
         </div>,
         document.body,
       )}
     </>
   );
 }
+
+const secondsText = (n: number) => (n === 1 ? 'eine Sekunde' : `${Math.max(0, n)} Sekunden`);

@@ -9,7 +9,7 @@ import {
   type DayFacts, type DayPhoto, type RecentPlay, type WeatherIcon,
 } from '../lib/journal';
 import { api, loadToken, SpotifyError } from '../lib/spotify';
-import { duration, listing } from '../lib/headline';
+import { duration, listing, times } from '../lib/headline';
 import { moodOf } from '../lib/review';
 import { Full } from './full';
 import { Sheet } from './sheet';
@@ -360,7 +360,7 @@ export function DayCard({ date, editable = false, bare = false, title }: { date:
         <ul className="list">
           <Row
             icon={e.song.image ? <img className="cover-small" src={e.song.image} alt="" /> : <Music size={22} strokeWidth={1.7} />}
-            title={e.song.title} sub={`${e.song.artist}${e.song.plays > 1 ? `, ${e.song.plays}-mal gehört` : ''}`}
+            title={e.song.title} sub={`${e.song.artist}${e.song.plays > 1 ? `, ${times(e.song.plays)} gehört` : ''}`}
             onClick={() => e.song?.url && window.open(e.song.url, '_blank', 'noreferrer')}
           />
         </ul>

@@ -11,6 +11,7 @@ import {
   milestoneProgress, monthSeries, nicotineCurve, peakHour, personalFacts, pricePer, smokingLine, smokingSettings, smokingStats, sortCigarettes,
   weekdayAverages,
 } from '../lib/smoking';
+import { howOften } from '../lib/fun';
 import { Bars, Choice, CountUp, Empty, PageHeader, Panel, Progress, ProgressPie, Stat, Stepper } from '../components/ui';
 import { AmountField } from './Finance';
 import { Curve } from '../components/line';
@@ -222,7 +223,7 @@ function Length({ total }: { total: number }) {
   const Goal = (l.next ?? l.passed) && LANDMARK_ICONS[(l.next ?? l.passed)!.key];
   return (
     <Panel title="Aneinandergelegt">
-      <p className="lead">{num(l.meters)} Meter. <span>{l.passed ? (l.times >= 2 ? `Das ist ${num(l.times)}-mal so lang wie ${l.passed.label}.` : `Das ist länger als ${l.passed.label}.`) : `So lang sind deine ${total.toLocaleString('de-DE')} Zigaretten hintereinander.`}</span></p>
+      <p className="lead">{num(l.meters)} Meter. <span>{l.passed ? (l.times >= 2 ? `Das ist ${howOften(l.times)} so lang wie ${l.passed.label}.` : `Das ist länger als ${l.passed.label}.`) : `So lang sind deine ${total.toLocaleString('de-DE')} Zigaretten hintereinander.`}</span></p>
       <div className="row"><span className="grow"><Progress value={Math.max(2, l.share * 100)} /></span>{Goal && <Goal size={26} strokeWidth={1.6} aria-hidden="true" />}</div>
       {l.next && <p className="note">Bis {l.next.label.replace(/^ein /, 'zu einem ').replace(/^der /, 'zum ').replace(/^die /, 'zur ')} fehlen noch {Math.ceil((l.next.meters - l.meters) / 0.084).toLocaleString('de-DE')} Stück.</p>}
     </Panel>

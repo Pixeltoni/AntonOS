@@ -271,7 +271,7 @@ export function useSheetSwipe() {
       // Nur ziehen, wenn das Blatt ganz oben ist und nicht in einem Eingabefeld gewischt wird
       if (el.scrollTop > 0 || target.closest('input, textarea, select, [contenteditable="true"], .no-swipe')) return;
       // Auch nicht, solange ein Scroll-Bereich im Blatt (Inhalt des Blatts, Listen …) nicht ganz oben ist –
-      // dort scrollt man zurück; sonst zog das Blatt mit und schloss sich. Das Drehrad der Weckzeit ist `.no-swipe`.
+      // dort scrollt man zurück; sonst zog das Blatt mit und schloss sich. Der Schlafkreis im Wecker ist `.no-swipe`.
       if (scrolledInside(target, el)) return;
       sheet = el;
       backdrop = el.parentElement;

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type InputHTMLAttributes, type PointerEvent as ReactPointerEvent, type ReactNode, type TextareaHTMLAttributes } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type InputHTMLAttributes, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject, type TextareaHTMLAttributes } from 'react';
 import { ArrowUpRight, Check, ChevronLeft, ChevronRight, Minus, Plus, type LucideIcon } from 'lucide-react';
 import { useStore } from '../store';
 import type { Course, ID } from '../types';
@@ -207,14 +207,15 @@ export function Choice<T extends string | number>({ label, value, options, onCha
 }
 
 /** Mehrzeiliges Feld, das mit dem Text wächst (ältere iPhones können `field-sizing` nicht, dort setzt es die Höhe selbst) */
-export function GrowArea({ value, ...rest }: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value'> & { value: string }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
+export function GrowArea({ value, areaRef, ...rest }: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'value'> & { value: string; areaRef?: RefObject<HTMLTextAreaElement | null> }) {
+  const own = useRef<HTMLTextAreaElement>(null);
+  const ref = areaRef ?? own;
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || CSS.supports('field-sizing', 'content')) return;
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
+  }, [value, ref]);
   return <textarea rows={1} {...rest} ref={ref} value={value} />;
 }
 

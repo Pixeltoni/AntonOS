@@ -8,6 +8,7 @@ import { isNewerSchema, SCHEMA_VERSION } from '../lib/version';
 import { mergeData, type MergeStats } from '../lib/merge';
 import { loadBase, saveBase } from '../lib/vault';
 import { askConfirm } from './dialog';
+import { Field, Row } from './ui';
 
 export type SyncStatus = 'aus' | 'verbinde' | 'synchron' | 'speichert' | 'offline' | 'konflikt' | 'fehler' | 'veraltet';
 
@@ -403,12 +404,11 @@ export const SYNC_LABEL: Record<SyncStatus, string> = {
   aus: 'Aus', verbinde: 'Verbinde …', synchron: 'Ein', speichert: 'Speichert …', offline: 'Offline', konflikt: 'Bitte wählen', fehler: 'Fehler', veraltet: 'Update nötig',
 };
 
-/** „iPhone und PC abgeglichen: 2 Änderungen zusammengeführt, kein Konflikt“ */
+/** „Zuletzt zwei Änderungen vom anderen Gerät übernommen.“ */
 export function mergeText(m: MergeStats): string {
   const n = m.fromRemote;
-  const changes = n === 0 ? 'nichts Neues vom anderen Gerät' : `${n} ${n === 1 ? 'Änderung' : 'Änderungen'} vom anderen Gerät übernommen`;
-  const conflicts = m.conflicts === 0 ? 'kein Konflikt' : `${m.conflicts}× dasselbe geändert – dieses Gerät gilt`;
-  return `Zusammengeführt: ${changes}, ${conflicts}.`;
+  const changes = n === 0 ? 'Vom anderen Gerät kam nichts Neues' : `${n} ${n === 1 ? 'Änderung' : 'Änderungen'} vom anderen Gerät übernommen`;
+  return `${changes}.${m.conflicts ? ` ${m.conflicts === 1 ? 'Ein Eintrag war' : `${m.conflicts} Einträge waren`} auf beiden geändert, dort gilt dieses Gerät.` : ''}`;
 }
 
 export function SyncBadge() {
@@ -425,25 +425,23 @@ export function SyncBadge() {
 export function ConflictBanner() {
   const { conflict, resolve } = useSync();
   if (!conflict) return null;
+  const at = new Date(conflict.at).toLocaleString('de-DE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   return (
-    <div className="alert conflict" role="alert">
-      <strong>Zwei verschiedene Stände.</strong> Auf einem anderen Gerät wurde etwas geändert, und hier gibt es Änderungen, die noch nicht
-      in der Cloud sind. Beim Zusammenführen bleibt alles von beiden erhalten; wurde derselbe Eintrag auf beiden geändert, gilt dieses Gerät.
-      <div className="col">
-        <button className="primary" onClick={() => void resolve('beides')}>
-          Beides zusammenführen
-        </button>
-        <button onClick={() => void resolve('cloud')}>
-          Cloud-Version nehmen (Stand {new Date(conflict.at).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})
-        </button>
-        <button onClick={() => void askConfirm({ title: 'Version dieses Geräts behalten?', message: 'Die Cloud-Version wird durch den Stand dieses Geräts ersetzt.', action: 'Cloud-Version ersetzen', danger: true }).then((ok) => { if (ok) void resolve('geraet'); })}>
-          Version dieses Geräts behalten
-        </button>
-      </div>
-    </div>
+    <section className="conflict" role="alert">
+      <p className="alert"><strong>Zwei verschiedene Stände.</strong> Auf einem anderen Gerät hat sich etwas geändert, und hier gibt es Änderungen, die noch nicht in der Cloud sind.</p>
+      <button type="button" className="primary wide" onClick={() => void resolve('beides')}>Beides zusammenführen</button>
+      <ul className="list">
+        <Row title="Stand aus der Cloud nehmen" sub={`Vom ${at}`} onClick={() => void resolve('cloud')} />
+        <Row
+          title="Stand dieses Geräts behalten"
+          onClick={() => void askConfirm({ title: 'Stand dieses Geräts behalten?', message: 'Der Stand in der Cloud wird dadurch ersetzt.', action: 'Cloud ersetzen', danger: true }).then((ok) => { if (ok) void resolve('geraet'); })}
+        />
+      </ul>
+    </section>
   );
 }
 
+/** Konto und Abgleich: Stand und Aktionen, ohne Anmeldung das Formular */
 export function CloudPanel() {
   const s = useSync();
   const [email, setEmail] = useState('');
@@ -465,11 +463,12 @@ export function CloudPanel() {
       setBusy(false);
     }
   };
+  const result = <>{info && <p className="note" role="status">{info}</p>}{err && <p className="alert" role="alert">{err}</p>}</>;
 
   if (s.recovery) {
     return (
       <form
-        className="col"
+        className="stack"
         onSubmit={(e) => {
           e.preventDefault();
           void run(async () => {
@@ -478,38 +477,28 @@ export function CloudPanel() {
           });
         }}
       >
-        <p>Lege ein neues Passwort fest:</p>
-        <input type="password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} aria-label="Neues Passwort" required />
-        <button className="primary" disabled={busy}>Passwort speichern</button>
-        {err && <p className="danger small">{err}</p>}
+        <div className="fields"><label>Neues Passwort<input type="password" autoComplete="new-password" minLength={8} placeholder="mindestens 8 Zeichen" value={password} onChange={(e) => setPassword(e.target.value)} required /></label></div>
+        {result}
+        <button type="submit" className="primary wide" disabled={busy}>Passwort sichern</button>
       </form>
     );
   }
 
   if (s.user) {
     const text = STATUS_TEXT[s.status][1];
+    const last = s.lastSynced && s.status === 'synchron' ? new Date(s.lastSynced).toLocaleString('de-DE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
     return (
-      <div className="col">
-        <p>
-          Angemeldet als <strong>{s.user.email}</strong>
-        </p>
-        <p className={s.status === 'fehler' ? 'danger' : ''}>
-          {text}
-          {s.lastSynced && s.status === 'synchron' && <span className="muted small"> · zuletzt {new Date(s.lastSynced).toLocaleString('de-DE')}</span>}
-        </p>
-        {s.error && <p className="danger small">{s.error}</p>}
-        {s.merged && <p className="small">{mergeText(s.merged)} <span className="muted">({new Date(s.merged.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })})</span></p>}
-        <p className="muted small">
-          Deine Daten werden automatisch gespeichert und auf allen Geräten abgeglichen, auf denen du angemeldet bist. Ändern iPhone und PC
-          gleichzeitig etwas, führt Daywerk beides Eintrag für Eintrag zusammen. Ohne Internet arbeitest du normal weiter – sobald du wieder
-          online bist, wird abgeglichen.
-        </p>
-        <div className="row wrap">
-          <button onClick={s.syncNow}>Jetzt abgleichen</button>
-          <button onClick={() => void s.signOut(false)}>Abmelden</button>
-          <button className="danger" onClick={() => void askConfirm({ title: 'Abmelden und Gerät leeren?', message: 'Alle Daten verschwinden von diesem Gerät. In der Cloud bleiben sie erhalten.', action: 'Abmelden und leeren', danger: true }).then((ok) => { if (ok) void s.signOut(true); })}>
-            Abmelden und Gerät leeren
-          </button>
+      <div className="stack">
+        <div className="fields">
+          <Field title={text} text={last ? `Zuletzt am ${last}` : undefined}><button type="button" className="small-pill" onClick={s.syncNow}>Abgleichen</button></Field>
+          <Field title="Konto" text={s.user.email} />
+        </div>
+        {s.error && <p className="alert">{s.error}</p>}
+        {s.merged && <p className="note">Um {new Date(s.merged.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} zusammengeführt. {mergeText(s.merged)}</p>}
+        <p className="note">Daywerk speichert von selbst und gleicht alle Geräte ab, auf denen du angemeldet bist. Ändern iPhone und PC gleichzeitig etwas, führt es beides Eintrag für Eintrag zusammen. Ohne Internet arbeitest du normal weiter.</p>
+        <div>
+          <button type="button" className="row-button ruled" onClick={() => void s.signOut(false)}>Abmelden</button>
+          <button type="button" className="row-button ruled danger" onClick={() => void askConfirm({ title: 'Abmelden und Gerät leeren?', message: 'Alle Daten verschwinden von diesem Gerät. In der Cloud bleiben sie erhalten.', action: 'Abmelden und leeren', danger: true }).then((ok) => { if (ok) void s.signOut(true); })}>Abmelden und Gerät leeren</button>
         </div>
       </div>
     );
@@ -517,38 +506,29 @@ export function CloudPanel() {
 
   return (
     <form
-      className="col cloud-form"
+      className="stack"
       onSubmit={(e) => {
         e.preventDefault();
         void run(() => s.signIn(email, password));
       }}
     >
-      <p className="muted small">
-        Melde dich an, um deine Daten auf allen Geräten zu synchronisieren. Nur du kannst sie sehen – geschützt durch dein Konto.
-      </p>
-      <input type="email" autoComplete="email" placeholder="E-Mail" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="E-Mail" required />
-      <input type="password" autoComplete="current-password" placeholder="Passwort (mind. 8 Zeichen)" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} aria-label="Passwort" required />
-      <div className="row wrap">
-        <button className="primary" type="submit" disabled={busy}>Anmelden</button>
-        <button type="button" disabled={busy || !email || password.length < 8} onClick={() => void run(() => s.signUp(email, password))}>
-          Konto erstellen
-        </button>
-        <button
-          type="button"
-          className="link"
-          disabled={busy || !email}
-          onClick={() =>
-            void run(async () => {
-              await s.resetPassword(email);
-              return 'Falls es ein Konto gibt, ist eine E-Mail zum Zurücksetzen unterwegs.';
-            })
-          }
-        >
-          Passwort vergessen?
-        </button>
+      <div className="fields">
+        <label>E-Mail<input type="email" autoComplete="email" placeholder="name@beispiel.de" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
+        <label>Passwort<input type="password" autoComplete="current-password" placeholder="mindestens 8 Zeichen" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required /></label>
       </div>
-      {info && <p className="small">{info}</p>}
-      {err && <p className="danger small">{err}</p>}
+      {result}
+      <div className="row fill">
+        <button type="button" disabled={busy || !email || password.length < 8} onClick={() => void run(() => s.signUp(email, password))}>Konto erstellen</button>
+        <button type="submit" className="primary" disabled={busy}>Anmelden</button>
+      </div>
+      <button
+        type="button" className="more" disabled={busy || !email}
+        onClick={() => void run(async () => {
+          await s.resetPassword(email);
+          return 'Falls es ein Konto gibt, ist eine E-Mail zum Zurücksetzen unterwegs.';
+        })}
+      >Passwort vergessen</button>
+      <p className="note">Mit einem Konto sind deine Daten auf allen Geräten gleich. Nur du kannst sie sehen.</p>
     </form>
   );
 }

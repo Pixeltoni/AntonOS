@@ -287,72 +287,70 @@ main.wide { max-width: none; }
   .topbar-back.area { display: none; }
 }
 
-/* ---------- Leiste unten: gleitende Linse, wird beim Scrollen klein ---------- */
+/* ---------- Leiste unten: eine Linie mit dem Punkt, wie der Tagesbogen. Beim Scrollen sinkt sie bis auf das Wort ---------- */
 .tabbar, .plus-fab { display: none; }
 @media (max-width: 800px) {
-  :root { --bar-bottom: max(14px, calc(env(safe-area-inset-bottom) - 10px)); --tabbar-space: calc(74px + var(--bar-bottom)); }
+  :root { --bar-bottom: max(6px, calc(env(safe-area-inset-bottom) - 14px)); --tabbar-space: calc(54px + var(--bar-bottom)); }
   main { padding-top: env(safe-area-inset-top); padding-bottom: calc(var(--tabbar-space) + 28px); }
   .page-tools > .segmented { flex: 1; }
   .topbar { top: 0; padding-top: 6px; }
   /* Hinter der Uhrzeit bleibt es ruhig */
   body::before { content: ''; position: fixed; z-index: 29; inset: 0 0 auto; height: env(safe-area-inset-top); background: var(--bg); pointer-events: none; }
-  .tabbar { display: block; position: fixed; z-index: 42; left: 14px; right: 14px; bottom: var(--bar-bottom); height: 60px; container-type: inline-size; pointer-events: none; }
-  .tabbar::before {
-    content: ''; position: absolute; z-index: -1; left: -14px; right: -14px; bottom: calc(-1 * var(--bar-bottom)); height: calc(106px + var(--bar-bottom)); pointer-events: none;
-    background: linear-gradient(transparent, color-mix(in srgb, var(--bg) 66%, transparent) 46%, color-mix(in srgb, var(--bg) 96%, transparent) 84%);
+  .tabbar {
+    display: block; position: fixed; z-index: 42; left: 0; right: 0; bottom: 0; height: var(--tabbar-space); container-type: inline-size; border-top: 1.5px solid var(--border);
+    background: var(--bg); transition: transform 0.5s var(--ease);
   }
-  .tabbar-pill {
-    position: relative; width: calc(100cqw - 68px); height: 60px; border-radius: 30px; overflow: hidden; pointer-events: auto; transition: width 0.5s var(--ease);
-    background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge);
-  }
+  /* Was unter die Linie läuft, wird vorher leiser: So steht der Punkt immer frei */
+  .tabbar::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 26px; margin-bottom: 1.5px; background: linear-gradient(transparent, var(--bg)); pointer-events: none; }
   .tabbar-row {
-    position: absolute; left: 0; top: 0; width: calc(100cqw - 68px); height: 60px; padding: 0 4px; display: grid; grid-template-columns: repeat(var(--tab-n), minmax(0, 1fr));
-    transition: transform 0.5s var(--ease), opacity 0.22s, filter 0.22s; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    display: grid; height: 52px; margin: 0 66px 0 8px; transition: grid-template-columns 0.45s var(--ease);
+    touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
   }
-  .tabbar-row > a, .tabbar-row > button {
-    position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; height: 60px; min-width: 0; padding: 0; border-radius: 0; background: none;
-    color: var(--muted); font-size: calc(0.65625rem / var(--text-scale, 1)); font-weight: 600; line-height: 1.2; transition: color 0.25s; /* wächst wie in iOS nicht mit der Textgröße */
-  }
+  .tabbar-row > a, .tabbar-row > button { display: grid; place-items: center; height: 52px; min-width: 0; padding: 0; border-radius: 0; background: none; color: var(--muted); }
   .tabbar-row > button:active { transform: none; }
-  .tabbar-row .on { color: var(--text); }
-  .tabbar-row svg { transition: transform 0.5s var(--ease); }
-  .tabbar-row span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: opacity 0.2s; }
-  .tabbar-lens {
-    position: absolute; left: 4px; top: 4px; bottom: 4px; width: calc((100% - 8px) / var(--tab-n)); border-radius: 26px; background: var(--lens);
-    transform: translateX(calc(var(--lens-at) * 100%)); transition: transform 0.5s var(--spring), scale 0.3s var(--ease), opacity 0.2s;
+  .tabbar-row > * > * { grid-area: 1 / 1; transition: transform 0.45s var(--ease), opacity 0.2s, filter 0.3s; }
+  .tabbar-row .on > :not(b), .tabbar-row > :not(.on) > b { opacity: 0; transform: scale(0.5); filter: blur(4px); }
+  .tabbar-row b {
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 600; letter-spacing: -0.015em; line-height: 1.3;
+    /* wächst wie in iOS nicht mit der Textgröße; lange Wörter (--len Zeichen) werden etwas kleiner, damit sie in ihre Spalte passen */
+    font-size: max(12px, min(17px, (100cqw - 74px) * 2 / (var(--tab-n) + 1) / var(--len) * 1.72));
   }
-  .tabbar.dragging .tabbar-lens { transition: scale 0.3s var(--ease); scale: 1.14 1.04; }
-  [data-slim] .tabbar-pill { width: 60px; }
-  [data-slim] .tabbar-row { transform: translateX(calc(26px - (100cqw - 76px) / var(--tab-n) * (var(--tab-i) + 0.5))); }
-  [data-slim] .tabbar-row span, [data-slim] .tabbar-lens { opacity: 0; }
-  [data-slim] .tabbar-row svg { transform: translateY(8px); }
+  .tabbar-dot {
+    position: absolute; left: 8px; top: -7px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--dot); box-shadow: 0 0 0 4px var(--bg); pointer-events: none;
+    translate: calc(var(--at) * (100cqw - 74px)); transition: translate 0.5s var(--spring), scale 0.3s var(--ease);
+  }
+  .tabbar.dragging .tabbar-dot { transition: scale 0.3s var(--ease); scale: 1.5; }
+  [data-slim] .tabbar { transform: translateY(24px); }
+  [data-slim] .tabbar-row > * { pointer-events: none; }
+  [data-slim] .tabbar-row > :not(.on) > :not(b) { opacity: 0; transform: translateY(14px) scale(0.6); }
+  [data-slim] .tabbar-row .on > b { transform: translateY(-11px) scale(0.8); }
 
   .plus-fab {
-    display: grid; place-items: center; position: fixed; z-index: 43; right: 14px; bottom: var(--bar-bottom); width: 60px; height: 60px; padding: 0; border-radius: 50%;
-    background: var(--ink); color: var(--ink-text); box-shadow: 0 8px 24px rgb(0 0 0 / 0.2); touch-action: none; -webkit-touch-callout: none; transition: transform 0.45s var(--spring), opacity 0.12s;
+    display: grid; place-items: center; position: fixed; z-index: 43; right: 6px; bottom: var(--bar-bottom); width: 60px; height: 52px; padding: 0; border-radius: 0;
+    background: none; color: var(--text); touch-action: none; -webkit-touch-callout: none; transition: transform 0.5s var(--ease);
   }
-  .plus-fab:active:not(:disabled) { transform: scale(1.08); }
-  .plus-fab.open { opacity: 0; }
+  .plus-fab svg { stroke-width: 1.75; transition: transform 0.45s var(--spring); }
+  .plus-fab:active:not(:disabled) { transform: none; }
+  .plus-fab:active svg { transform: scale(0.84); }
+  .plus-fab.open { z-index: 61; }
+  .plus-fab.open svg { transform: rotate(45deg); }
+  [data-slim] .plus-fab:not(.open) { transform: translateY(13px) scale(0.8); }
 }
-@media (max-width: 365px) { .tabbar-row > a, .tabbar-row > button { font-size: calc(0.625rem / var(--text-scale, 1)); letter-spacing: -0.01em; } }
 
-/* Das Plus wächst zum Menü */
+/* Das Menü über dem Plus, im selben Glas wie beim Gedrückthalten */
 .plus-layer { position: fixed; inset: 0; z-index: 60; }
 .scrim { position: absolute; inset: 0; background: var(--scrim); animation: fade-in 0.3s; }
 .plus-menu {
-  position: absolute; right: 14px; bottom: var(--bar-bottom, 14px); width: 242px; padding: 8px; display: flex; flex-direction: column; background: var(--ink); color: var(--ink-text);
-  clip-path: inset(0 round 32px); animation: plus-grow 0.5s var(--ease);
+  position: absolute; right: 10px; bottom: calc(var(--tabbar-space) + 8px); width: 250px; padding: 8px; display: flex; flex-direction: column; border-radius: 30px;
+  background: color-mix(in srgb, var(--sheet) 88%, transparent); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge); transform-origin: calc(100% - 26px) calc(100% + 34px); animation: menu-in 0.45s var(--spring);
 }
 .plus-menu button {
-  display: flex; align-items: center; gap: 14px; min-height: 50px; padding: 0 14px; border-radius: 25px; background: none; font-weight: 500; text-align: left;
-  transition: background 0.16s, color 0.16s; animation: plus-item 0.5s var(--ease) backwards; animation-delay: calc(60ms + var(--i) * 26ms);
+  display: flex; align-items: center; gap: 14px; min-height: 50px; padding: 0 14px; border-radius: 24px; background: none; font-weight: 400; text-align: left;
+  transition: background 0.16s; animation: plus-item 0.5s var(--ease) backwards; animation-delay: calc(60ms + var(--i) * 26ms);
 }
-.plus-menu button:active, .plus-menu button.at { background: var(--ink-text); color: var(--ink); transform: none; opacity: 1; }
-@keyframes plus-grow { from { clip-path: inset(calc(100% - 60px) 0 0 calc(100% - 60px) round 30px); } }
-@keyframes plus-shrink { to { clip-path: inset(calc(100% - 60px) 0 0 calc(100% - 60px) round 30px); } }
-@keyframes plus-item { from { opacity: 0; filter: blur(5px); transform: translateY(26px); } }
-.leaving > .plus-menu { animation: plus-shrink 0.26s var(--ease) forwards; }
-.leaving > .plus-menu button { animation: fade-out 0.14s forwards; }
+.plus-menu button:active, .plus-menu button.at { background: var(--lens); transform: none; opacity: 1; }
+@keyframes plus-item { from { opacity: 0; transform: translateY(20px); } }
+.leaving > .plus-menu { animation: menu-out 0.22s var(--ease) forwards; }
 .leaving { pointer-events: none; }
 .leaving > .scrim { animation: fade-out 0.28s forwards; }
 @keyframes fade-in { from { opacity: 0; } }
@@ -512,19 +510,24 @@ main.wide { max-width: none; }
   .spotlight-row:active { color: var(--muted); }
   .spotlight.typed .spotlight-row { animation: none; }
   .spotlight-field {
-    position: fixed; z-index: 1; left: 14px; right: 82px; bottom: calc(var(--bar-bottom) + max(0px, var(--kb, 0px) - var(--bar-bottom) + 10px)); height: 60px; padding: 0 4px 0 18px; border-radius: 30px;
-    background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge); transition: bottom 0.3s var(--ease);
+    /* Die Leiste wird zum Feld und steigt mit der Tastatur */
+    position: fixed; z-index: 1; left: 0; right: 0; bottom: var(--kb, 0px); height: auto; min-height: 0; padding: 0 66px max(0px, calc(var(--bar-bottom) - var(--kb, 0px))) 20px; border: 0; border-top: 1.5px solid var(--border); border-radius: 0;
+    background: var(--bg); box-shadow: none; transition: bottom 0.3s var(--ease);
   }
   .spotlight-field > * { animation: field-in 0.5s var(--ease) backwards; }
+  /* Der Punkt kommt vom Tab „Suche“ mit herüber */
+  .spotlight-field::before { content: ''; position: absolute; left: 24px; top: -7px; width: 12px; height: 12px; border-radius: 50%; background: var(--dot); box-shadow: 0 0 0 4px var(--bg); animation: dot-in 0.55s var(--spring); }
+  .spotlight-field .icon svg { width: 20px; height: 20px; padding: 4px; border-radius: 50%; background: var(--faint); color: var(--bg); stroke-width: 3.5; }
   .spotlight-x {
-    display: grid; place-items: center; position: fixed; z-index: 1; right: 14px; bottom: calc(var(--bar-bottom) + max(0px, var(--kb, 0px) - var(--bar-bottom) + 10px)); width: 60px; height: 60px; padding: 0; border-radius: 50%;
-    background: var(--ink); color: var(--ink-text); transition: bottom 0.3s var(--ease), transform 0.45s var(--spring);
+    display: grid; place-items: center; position: fixed; z-index: 1; right: 6px; bottom: max(var(--bar-bottom), var(--kb, 0px)); width: 60px; height: 52px; padding: 0; border-radius: 0;
+    background: none; color: var(--text); transition: bottom 0.3s var(--ease);
   }
-  .spotlight-x svg { transform: rotate(45deg); animation: turn-in 0.5s var(--spring); }
+  .spotlight-x svg { stroke-width: 1.75; transform: rotate(45deg); animation: turn-in 0.5s var(--spring); }
   .spotlight-foot, .spotlight-kbd { display: none; }
   .leaving.spotlight-page { animation: fade-out 0.24s forwards; }
 }
 .leaving > .spotlight { animation: dialog-out 0.2s var(--ease) forwards; }
+@keyframes dot-in { from { translate: calc(0.917 * (100vw - 74px) - 22px); } }
 @keyframes field-in { from { opacity: 0; transform: translateX(24px); } }
 @keyframes turn-in { from { transform: rotate(0); } }
 @keyframes row-in { from { opacity: 0; transform: translateY(-10px); } }
@@ -1702,7 +1705,12 @@ strong > .dot { margin-left: 8px; vertical-align: 1px; }
 .format-bar button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 22px; background: none; }
 [data-kb] .format-bar { bottom: calc(var(--kb) + 8px); }
 .notes .format-bar { position: sticky; left: auto; width: max-content; max-width: 100%; margin: 24px auto 0; translate: none; }
-@media (max-width: 800px) { body:has(.format-bar) :is(.tabbar, .plus-fab) { opacity: 0; pointer-events: none; } }
+@media (max-width: 800px) {
+  body:has(.format-bar) :is(.tabbar, .plus-fab) { opacity: 0; pointer-events: none; }
+  .format-bar { left: 0; right: 0; bottom: 0; max-width: none; padding-bottom: var(--bar-bottom); border-top: 1.5px solid var(--border); border-radius: 0; background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; translate: none; animation: rise-in 0.35s var(--ease); }
+  .format-bar > div { justify-content: safe center; border-radius: 0; }
+  [data-kb] .format-bar { bottom: var(--kb); padding-bottom: 0; }
+}
 .paper-preview { aspect-ratio: 5 / 6; padding: 14px 14px 0; overflow: hidden; border-radius: var(--r-l); font-size: 0.625rem; line-height: 1.45; -webkit-mask-image: linear-gradient(#000 78%, transparent); mask-image: linear-gradient(#000 78%, transparent); }
 .paper-preview > span { display: block; overflow-wrap: anywhere; }
 .paper-preview .head { padding: 3px 0 1px; font-size: 0.75rem; font-weight: 600; }
@@ -1834,7 +1842,7 @@ textarea.day-sentence:focus-visible { box-shadow: none; }
 .cook-step span { animation: page-next 0.5s var(--ease); }
 
 /* ---------- Was im Hintergrund läuft: Kapseln über der Leiste unten ---------- */
-.floats { position: fixed; z-index: 41; left: 14px; right: 14px; bottom: calc(var(--bar-bottom, 14px) + 68px); display: flex; flex-direction: column; gap: 8px; pointer-events: none; transition: left 0.5s var(--ease), right 0.5s var(--ease), bottom 0.5s var(--ease); }
+.floats { position: fixed; z-index: 41; left: 14px; right: 14px; bottom: calc(var(--tabbar-space) + 14px); display: flex; flex-direction: column; gap: 8px; pointer-events: none; transition: transform 0.5s var(--ease); }
 .floats:empty { display: none; }
 .float {
   display: flex; align-items: center; gap: 4px; min-height: 60px; padding: 4px 8px 4px 20px; border-radius: 30px; pointer-events: auto; background: var(--glass); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-edge); animation: float-in 0.55s var(--spring);
@@ -1849,9 +1857,8 @@ textarea.day-sentence:focus-visible { box-shadow: none; }
 .float .icon { color: var(--text); }
 body:has(.float) main { padding-bottom: calc(var(--tabbar-space) + 100px); }
 @media (max-width: 800px) {
-  /* Ist die Leiste beim Scrollen klein, rückt die Kapsel zwischen sie und das Plus */
-  [data-slim] .floats { left: 82px; right: 82px; bottom: var(--bar-bottom); }
-  [data-slim] .float { padding-left: 16px; }
+  /* Sinkt die Leiste beim Scrollen, sinken die Kapseln mit */
+  [data-slim] .floats { transform: translateY(24px); }
 }
 @media (min-width: 801px) { .floats { left: auto; right: 24px; bottom: 24px; width: 340px; } }
 

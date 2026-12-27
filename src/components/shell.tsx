@@ -39,30 +39,33 @@ export function useScrollState(routeKey: string) {
   }, []);
 }
 
-/** Leiste am unteren Rand (nur am Handy): drei wählbare Tabs, Bereiche und Suche. Die Linse lässt sich mit dem Finger schieben. */
+/**
+ * Leiste am unteren Rand (nur am Handy): drei wählbare Tabs, Bereiche und Suche. Eine Linie mit dem Punkt, wie der
+ * Tagesbogen: Er steht über dem offenen Tab und lässt sich mit dem Finger schieben. Der offene Tab steht als Wort da,
+ * doppelt so breit wie die Symbole daneben.
+ */
 export function TabBar({ current }: { current: string }) {
   const items = useNavItems();
   const tabs = useTabs();
   const active = tabs.includes(current) ? tabs.indexOf(current) : tabs.length;
   const count = tabs.length + 2;
-  const [lens, setLens] = useState<number | null>(null);
+  /** Punkt unter dem Finger, als Anteil der Breite */
+  const [pull, setPull] = useState<number | null>(null);
+  const [over, setOver] = useState(0);
   const drag = useRef<{ x: number; id: number; at: number } | null>(null);
   const dragged = useRef(false);
-  const shown = lens === null ? active : Math.round(lens);
+  const shown = pull === null ? active : over;
+  const dot = pull ?? (active + 1) / (count + 1);
 
   const go = (i: number) => {
     if (i === count - 1) openSpotlight();
     else location.hash = `#/${tabs[i] ?? 'bereiche'}`;
   };
-  // Klein ist nur der aktive Tab zu sehen: Antippen klappt die Leiste erst auf. Auf der eigenen Seite geht es nach oben.
+  // Auf der eigenen Seite geht es nach oben
   const onTab = (e: MouseEvent, path: string) => {
-    if (root.hasAttribute('data-slim')) {
-      e.preventDefault();
-      root.removeAttribute('data-slim');
-    } else if (path === current) {
-      e.preventDefault();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
+    if (path !== current) return;
+    e.preventDefault();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const onDown = (e: ReactPointerEvent<HTMLElement>) => {
@@ -78,52 +81,57 @@ export function TabBar({ current }: { current: string }) {
       e.currentTarget.setPointerCapture(d.id);
     }
     const r = e.currentTarget.getBoundingClientRect();
-    const next = Math.max(0, Math.min(count - 1, ((e.clientX - r.left) / r.width) * count - 0.5));
-    if (Math.round(next) !== d.at) tap();
-    d.at = Math.round(next);
-    setLens(next);
+    const x = Math.max(0, Math.min(0.999, (e.clientX - r.left) / r.width));
+    // Spalten zählen: Der Tab unter dem Finger ist zwei breit
+    const col = Math.floor(x * (count + 1));
+    const next = col > d.at ? col - 1 : col;
+    if (next !== d.at) tap();
+    d.at = next;
+    setOver(next);
+    setPull(x);
   };
   const onUp = (e: ReactPointerEvent) => {
     const d = drag.current;
     drag.current = null;
     if (!dragged.current || !d) return;
-    setLens(null);
+    setPull(null);
     if (e.type === 'pointerup' && d.at !== active) go(d.at);
   };
 
   const tab = (path: string, label: string, icon: string, i: number) => (
     <a key={path} href={`#/${path}`} draggable={false} className={shown === i ? 'on' : ''} aria-current={path === current ? 'page' : undefined} onClick={(e) => onTab(e, path)}>
-      <NavIcon item={{ path, icon }} size={24} />
-      <span>{label}</span>
+      <NavIcon item={{ path, icon }} size={25} />
+      <b style={{ ['--len' as string]: label.length }}>{label}</b>
     </a>
   );
 
   return (
-    <nav className={`tabbar ${lens === null ? '' : 'dragging'}`} aria-label="Tabs" style={{ ['--tab-n' as string]: count, ['--tab-i' as string]: active, ['--lens-at' as string]: lens ?? active }}>
-      <div className="tabbar-pill">
-        <div
-          className="tabbar-row"
-          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
-          onClickCapture={(e) => {
-            // Der Klick nach dem Schieben gehört zu keinem Tab
-            if (!dragged.current) return;
-            dragged.current = false;
-            e.preventDefault();
-            e.stopPropagation();
-          }}
-        >
-          <i className="tabbar-lens" aria-hidden="true" />
-          {tabs.map((path, i) => {
-            const it = items.find((n) => n.path === path);
-            return tab(path, it?.label ?? path, it?.icon ?? '', i);
-          })}
-          {tab('bereiche', 'Bereiche', '', tabs.length)}
-          <button type="button" className={shown === count - 1 ? 'on' : ''} onClick={openSpotlight}>
-            <Icon icon={PAGE_ICONS.suche} size={24} />
-            <span>Suche</span>
-          </button>
-        </div>
+    <nav
+      className={`tabbar ${pull === null ? '' : 'dragging'}`} aria-label="Tabs" style={{ ['--at' as string]: dot, ['--tab-n' as string]: count }}
+      onClickCapture={(e) => {
+        // Der Klick nach dem Schieben gehört zu keinem Tab. Ist die Leiste klein, klappt Antippen sie erst auf.
+        if (!dragged.current && !root.hasAttribute('data-slim')) return;
+        dragged.current = false;
+        root.removeAttribute('data-slim');
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+    >
+      <div
+        className="tabbar-row" style={{ gridTemplateColumns: Array.from({ length: count }, (_, i) => `minmax(0, ${i === shown ? 2 : 1}fr)`).join(' ') }}
+        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
+      >
+        {tabs.map((path, i) => {
+          const it = items.find((n) => n.path === path);
+          return tab(path, it?.label ?? path, it?.icon ?? '', i);
+        })}
+        {tab('bereiche', 'Bereiche', '', tabs.length)}
+        <button type="button" className={shown === count - 1 ? 'on' : ''} onClick={openSpotlight}>
+          <Icon icon={PAGE_ICONS.suche} size={25} />
+          <b style={{ ['--len' as string]: 5 }}>Suche</b>
+        </button>
       </div>
+      <i className="tabbar-dot" aria-hidden="true" />
     </nav>
   );
 }
@@ -148,7 +156,7 @@ const PLUS_ACTIONS: PlusAction[] = [
 
 const HOLD_MS = 320;
 
-/** Plus-Knopf: tippen trägt ein, halten (oder Rechtsklick) lässt ihn zum Menü wachsen, dabei hochfahren wählt gleich aus. */
+/** Plus in der Leiste: tippen trägt ein, halten (oder Rechtsklick) öffnet das Menü darüber, dabei hochfahren wählt gleich aus. */
 export function PlusButton() {
   const [menu, setMenu] = useState(false);
   const [at, setAt] = useState(-1);
@@ -174,6 +182,8 @@ export function PlusButton() {
   const onDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
     if (e.button !== 0) return;
     window.clearTimeout(hold.current.timer);
+    hold.current.long = false;
+    if (menu) return;
     // So kommen die Bewegungen auch noch an, wenn der Finger über dem Menü ist
     e.currentTarget.setPointerCapture(e.pointerId);
     hold.current = { x: e.clientX, y: e.clientY, long: false, moved: false, timer: window.setTimeout(openMenu, HOLD_MS) };
@@ -210,11 +220,13 @@ export function PlusButton() {
           if (!menu) openMenu();
         }}
         onClick={() => {
-          if (!hold.current.long) openAssistant();
-          hold.current.long = false;
+          // Der Klick nach dem Halten lässt das Menü offen
+          if (hold.current.long) hold.current.long = false;
+          else if (menu) close();
+          else openAssistant();
         }}
       >
-        <Plus size={26} aria-hidden="true" />
+        <Plus size={30} aria-hidden="true" />
       </button>
     </>
   );

@@ -181,7 +181,7 @@ export function Flashcards({ courseId }: { courseId: ID | 'ohne' | null }) {
   const t = today();
   const deck = courseId ? data.courses.find((c) => c.id === courseId) : undefined;
   const known = !courseId || courseId === 'ohne' || deck;
-  if (!known) return <Empty>Den Kurs gibt es nicht mehr. <a href="#/lernen">Zu allen Karten</a></Empty>;
+  if (!known) return <PageHeader title="Lernkarten" headline={['Diesen Kurs gibt es nicht mehr.']} />;
 
   const inDeck = courseId ? data.cards.filter((c) => (courseId === 'ohne' ? c.courseId === null : c.courseId === courseId)) : data.cards;
   const due = inDeck.filter((c) => isDue(c, t));

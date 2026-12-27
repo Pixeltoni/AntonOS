@@ -11,7 +11,7 @@ import { formatMinutes } from '../lib/tasks';
 import { isDue } from '../lib/srs';
 import { withoutCourse } from '../lib/undo';
 import { TaskForm, TaskList } from '../components/TaskList';
-import { Empty, NameField, PageHeader, Panel, Row } from '../components/ui';
+import { NameField, PageHeader, Panel, Row } from '../components/ui';
 import { AddButton, Sheet } from '../components/sheet';
 import { CourseSlots, SemesterSheet, Timetable } from '../components/timetable';
 import { CourseGoal, SheetsPanel } from '../components/studium';
@@ -129,7 +129,7 @@ export function CourseDetail({ id }: { id: ID }) {
   const remove = useDeleteCourse();
   const [sheet, setSheet] = useState<'kurs' | 'note' | ID | null>(null);
   const course = data.courses.find((c) => c.id === id);
-  if (!course) return <Empty>Den Kurs gibt es nicht mehr. <a href="#/kurse">Zu den Kursen</a></Empty>;
+  if (!course) return <PageHeader title="Kurs" headline={['Diesen Kurs gibt es nicht mehr.']} />;
 
   const t = today();
   const notes = data.notes.filter((x) => x.courseId === id && !x.deletedAt);

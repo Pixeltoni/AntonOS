@@ -114,7 +114,7 @@ export function PersonDetail({ id }: { id: ID }) {
   const [gift, setGift] = useState('');
   const [meetDate, setMeetDate] = useState(t);
   const [meetNote, setMeetNote] = useState('');
-  if (!person) return <Empty>Diesen Menschen gibt es hier nicht mehr. <a href="#/menschen">Zu allen</a></Empty>;
+  if (!person) return <PageHeader title="Menschen" headline={['Diesen Menschen gibt es hier nicht mehr.']} />;
 
   const next = nextBirthday(person, t);
   const days = next ? daysBetween(t, next) : null;

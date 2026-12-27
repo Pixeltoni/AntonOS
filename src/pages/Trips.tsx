@@ -299,7 +299,7 @@ export function TripDetail({ id }: { id: ID }) {
   const { data, update } = useStore();
   const trip = data.trips.find((x) => x.id === id);
   const [editing, setEditing] = useState(false);
-  if (!trip) return <><PageHeader title="Reise" /><Empty>Diese Reise gibt es nicht mehr. <a href="#/reisen">Alle Reisen</a></Empty></>;
+  if (!trip) return <PageHeader title="Reise" headline={['Diese Reise gibt es nicht mehr.']} />;
   return (
     <>
       <PageHeader title={trip.title} headline={tripLine(trip, today())} actions={<button type="button" className="round" aria-label="Reise bearbeiten" onClick={() => setEditing(true)}><Pencil size={20} /></button>} />

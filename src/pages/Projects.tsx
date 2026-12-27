@@ -6,7 +6,7 @@ import { relativeLabel, shortDay, today } from '../lib/dates';
 import { amount, inline, onDate, word, type Line } from '../lib/headline';
 import { TaskForm, TaskList } from '../components/TaskList';
 import { Cover, ImageInput } from '../components/widgets';
-import { Empty, Field, GrowArea, Meter, NameField, PageHeader, Panel, Progress } from '../components/ui';
+import { Field, GrowArea, Meter, NameField, PageHeader, Panel, Progress } from '../components/ui';
 import { AddButton, Sheet } from '../components/sheet';
 import { MoreButton } from '../components/pressmenu';
 import { useDelete, useUndoable } from '../components/undo';
@@ -104,7 +104,7 @@ export function ProjectDetail({ id }: { id: ID }) {
   const undoable = useUndoable();
   const [editing, setEditing] = useState(false);
   const project = data.projects.find((p) => p.id === id);
-  if (!project) return <Empty>Das Projekt gibt es nicht mehr. <a href="#/projekte">Zu den Projekten</a></Empty>;
+  if (!project) return <PageHeader title="Projekt" headline={['Dieses Projekt gibt es nicht mehr.']} />;
 
   const t = today();
   const sections = project.sections ?? [];

@@ -1,0 +1,14 @@
+
+struct VorschauFokus: View {
+    private func s(_ phase: String, _ label: String, _ goal: String?, _ detail: String?) -> FocusState {
+        FocusState(label: label, icon: "", colorHex: "#FF9500", phase: phase, startAt: Date().addingTimeInterval(-300), endAt: Date().addingTimeInterval(1104), paused: false, leftSeconds: 0, round: 2, rounds: 4, detail: detail, goal: goal)
+    }
+    var body: some View {
+        Group {
+            FocusLockView(state: s("fokus", "Lernen", nil, nil), stale: false)
+            RestLockView(state: s("satzpause", "Satzpause", "Ziel: 62,5 kg × 8", "Als Nächstes: Bankdrücken · Satz 3 von 4"), stale: false)
+            RoutineLockView(state: s("routine", "Morgen", "🚿 Duschen", "07:16 🗓️ Plan ansehen\n07:20 ☕ Kaffee"), stale: false)
+        }
+        .frame(width: 355).background(liveGround, in: RoundedRectangle(cornerRadius: 26)).environment(\.colorScheme, .dark)
+    }
+}

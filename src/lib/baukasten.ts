@@ -12,7 +12,8 @@ import { daySummary, defaultNutrition } from './nutrition';
 import { listTasks } from './tasks';
 
 export const SIZE_LABELS: Record<CustomWidgetSize, string> = { klein: 'Klein', mittel: 'Mittel', gross: 'Groß' };
-export const LOOK_LABELS: Record<CustomWidgetLook, string> = { hell: 'Hell', dunkel: 'Dunkel', gruen: 'Grün' };
+/** „hell“ folgt dem iPhone; „gruen“ war früher eine grüne Fläche und ist jetzt immer hell (Kennungen bleiben für alte Daten) */
+export const LOOK_LABELS: Record<CustomWidgetLook, string> = { hell: 'Automatisch', gruen: 'Hell', dunkel: 'Dunkel' };
 /** Zeilen je Größe (jede Zeile: ein breiter oder zwei halbe Bausteine) */
 export const ROWS: Record<CustomWidgetSize, number> = { klein: 2, mittel: 2, gross: 4 };
 /** Höhe der Inhaltsfläche in Punkten (iPhone, 12 pt Rand) – für die Zahl der Listenzeilen */
@@ -106,7 +107,7 @@ export function newWidget(newId: () => ID, count = 0): CustomWidget {
     id: newId(),
     name: count ? `Mein Widget ${count + 1}` : 'Mein Widget',
     size: 'mittel',
-    look: 'dunkel',
+    look: 'hell',
     blocks: [
       { id: newId(), kind: 'ring', source: 'ring1', label: '' },
       { id: newId(), kind: 'zahl', source: 'aufgaben', label: '' },

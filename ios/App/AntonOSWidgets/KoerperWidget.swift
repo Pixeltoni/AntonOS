@@ -102,64 +102,40 @@ struct KoerperProvider: AppIntentTimelineProvider {
     }
 }
 
-/// Weiß auf dem orangen Verlauf; Plus-Knöpfe weiß mit oranger Schrift
-private let koerperColor = Color.white
-private let koerperInk = Color(hex: "#F2603F")
-
-/// „+20“ bzw. „−“
+/// „+ 20“ bzw. „−“
 private struct RepsButton: View {
     let exercise: WBodyExercise
     let minus: Bool
-    var big = false
+    var main = false
+    var height: CGFloat = 34
 
     var body: some View {
         Button(intent: LogRepsIntent(id: exercise.id, reps: minus ? -exercise.stepInt : exercise.stepInt)) {
-            Group {
-                if minus {
-                    Image(systemName: "minus")
-                } else {
-                    Text("+\(exercise.stepInt)").lineLimit(1).minimumScaleFactor(0.7)
-                }
+            PurPille(main: main, height: height, width: minus ? height + 6 : nil) {
+                if minus { Image(systemName: "minus") } else { Text(exercise.timed ? "+ \(exercise.stepInt) s" : "+ \(exercise.stepInt)") }
             }
-            .font((big ? Font.subheadline : Font.caption).weight(.bold))
-            .foregroundStyle(minus ? Color.primary : koerperInk)
-            .frame(maxWidth: minus ? nil : .infinity)
-            .frame(width: minus ? (big ? 34 : 28) : nil, height: big ? 34 : 28)
-            .padding(.horizontal, minus ? 0 : 6)
-            .background(minus ? Color.primary.opacity(0.12) : koerperColor, in: Capsule())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(minus ? "\(exercise.stepInt) \(exercise.unit) weniger" : "\(exercise.stepInt) \(exercise.unit) eintragen")
     }
 }
 
-/// Die letzten 7 Tage als kleine Balken, heute zuletzt
-private struct WeekBars: View {
+/// Die letzten 7 Tage als kleine Balken, heute zuletzt und dunkel
+struct PurBalken: View {
     let week: [Double]
     var height: CGFloat = 18
 
     var body: some View {
         let top = max(week.max() ?? 0, 1)
-        HStack(alignment: .bottom, spacing: 3) {
+        HStack(alignment: .bottom, spacing: 4) {
             ForEach(Array(week.enumerated()), id: \.offset) { i, v in
                 RoundedRectangle(cornerRadius: 2)
-                    .fill(v > 0 ? koerperColor.opacity(i == week.count - 1 ? 1 : 0.55) : Color.secondary.opacity(0.2))
-                    .frame(height: v > 0 ? max(3, height * CGFloat(v / top)) : 3)
+                    .fill(i == week.count - 1 && v > 0 ? Color.primary : Pur.line)
+                    .frame(height: v > 0 ? max(3, height * CGFloat(v / top)) : 2)
             }
         }
         .frame(height: height, alignment: .bottom)
-    }
-}
-
-/// Keine Übung ohne Gewicht im Plan
-private struct NoPlanHint: View {
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: "figure.strengthtraining.functional").font(.title3).foregroundStyle(koerperColor)
-            Text("Noch kein Körpertraining").font(.caption.weight(.semibold))
-            Text("In Daywerk unter Training anlegen.").font(.caption2).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .accessibilityHidden(true)
     }
 }
 
@@ -170,17 +146,14 @@ private struct KoerperRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(exercise.name).font(.caption.weight(.semibold)).lineLimit(1)
-                Text(exercise.today > 0 ? "\(Fmt.number(exercise.today)) \(exercise.unit) heute" : "heute noch nichts")
-                    .font(.caption2)
-                    .foregroundStyle(exercise.today > 0 ? koerperColor : Color.secondary)
-                    .lineLimit(1)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(exercise.name).font(.system(size: 15, weight: .medium)).lineLimit(1)
+                Leise(exercise.today > 0 ? "\(Fmt.number(exercise.today)) heute" : "heute noch nichts", size: 12.5)
             }
             Spacer(minLength: 4)
-            if showWeek { WeekBars(week: exercise.week, height: 16).frame(width: 52) }
-            if exercise.today > 0 { RepsButton(exercise: exercise, minus: true) }
-            RepsButton(exercise: exercise, minus: false).frame(width: 52)
+            if showWeek { PurBalken(week: exercise.week, height: 18).frame(width: 60) }
+            if exercise.today > 0 { RepsButton(exercise: exercise, minus: true, height: 30) }
+            RepsButton(exercise: exercise, minus: false, height: 30).frame(width: 68)
         }
     }
 }
@@ -191,37 +164,33 @@ struct KoerperView: View {
 
     var body: some View {
         let list = entry.ordered
-        VStack(alignment: .leading, spacing: family == .systemSmall ? 4 : 8) {
-            Caption(text: entry.body?.name ?? "Körpertraining", icon: "figure.strengthtraining.functional", color: koerperColor)
-            if entry.empty {
-                EmptyHint()
-            } else if let ex = list.first {
-                if family == .systemSmall {
-                    small(ex)
-                } else {
-                    let rows = Array(list.prefix(family == .systemLarge ? 6 : 3))
-                    ForEach(rows, id: \.id) { KoerperRow(exercise: $0, showWeek: family == .systemLarge) }
-                    Spacer(minLength: 0)
-                }
+        if entry.empty {
+            EmptyHint()
+        } else if let ex = list.first {
+            if family == .systemSmall {
+                small(ex).purFrame()
             } else {
-                NoPlanHint()
+                PurListe(items: list.prefix(family == .systemLarge ? 6 : 3), maxRow: family == .systemLarge ? 56 : 44) {
+                    KoerperRow(exercise: $0, showWeek: family == .systemLarge)
+                }
+                .purFrame()
             }
+        } else {
+            PurSatz("Noch kein Körpertraining.", "In Daywerk unter Training anlegen.", size: 19, lines: 5).purFrame()
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    @ViewBuilder
     private func small(_ ex: WBodyExercise) -> some View {
-        Text(ex.name).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-        HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text(Fmt.number(ex.today)).bigNumber(32).contentTransition(.numericText())
-            Text("\(ex.unit) heute").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-        }
-        WeekBars(week: ex.week, height: 14)
-        Spacer(minLength: 0)
-        HStack(spacing: 6) {
-            if ex.today > 0 { RepsButton(exercise: ex, minus: true, big: true) }
-            RepsButton(exercise: ex, minus: false, big: true)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(ex.name).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.7)
+            PurZahl(value: Fmt.number(ex.today), unit: ex.timed ? "Sek." : "heute", size: 34).contentTransition(.numericText())
+            Spacer(minLength: 0)
+            PurBalken(week: ex.week, height: 18)
+            Spacer(minLength: 0)
+            HStack(spacing: 7) {
+                if ex.today > 0 { RepsButton(exercise: ex, minus: true) }
+                RepsButton(exercise: ex, minus: false, main: true)
+            }
         }
     }
 }
@@ -231,10 +200,10 @@ struct KoerperWidget: Widget {
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: Self.kind, intent: KoerperConfigIntent.self, provider: KoerperProvider()) { entry in
-            KoerperView(entry: entry).widgetBackground(.wecker).widgetURL(AppLink.page("training"))
+            KoerperView(entry: entry).widgetBackground().widgetURL(AppLink.page("training"))
         }
         .configurationDisplayName("Körpertraining")
-        .description("Liegestütze & Co. mit einem Tipp eintragen – nur Wiederholungen, kein Gewicht.")
+        .description("Liegestütze & Co. mit einem Tipp eintragen und die letzten 7 Tage sehen.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
     }
 }

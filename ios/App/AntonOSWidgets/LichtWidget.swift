@@ -239,56 +239,69 @@ struct LichtProvider: AppIntentTimelineProvider {
     }
 }
 
-/// Auf dem gelben Verlauf dunkel
-private let lichtColor = Color.primary
-
 private extension LichtGeraet {
-    /// Farbe der Kachel: die Lampenfarbe, sonst warmes Licht
-    var glow: Color { color.isEmpty || color.lowercased() == "#ffffff" ? Color(hex: "#FFC861") : Color(hex: color) }
+    var symbol: String { isGroup ? (on ? "lightbulb.2.fill" : "lightbulb.2") : (on ? "lightbulb.fill" : "lightbulb") }
+    var status: String { on ? (brightness > 0 ? "An, \(Int(brightness)) %" : "An") : "Aus" }
 }
 
-/// Eine Lampe als Kachel zum Antippen
+/// Eine Lampe zum Antippen: an ist sie eine gefüllte Fläche, aus nur ein Rand
 private struct LampTile: View {
+    @Environment(\.widgetRenderingMode) private var mode
     let lamp: LichtGeraet
-    var big = false
 
     var body: some View {
+        // In „Klar“/„Getönt“ zählt nur die Deckkraft: durchscheinend füllen, sonst verschwindet die Schrift
+        let solid = lamp.on && mode == .fullColor
         Button(intent: ToggleLightIntent(id: lamp.id, sku: lamp.sku, on: !lamp.on)) {
-            VStack(alignment: .leading, spacing: big ? 6 : 3) {
-                Image(systemName: lamp.isGroup ? (lamp.on ? "lightbulb.2.fill" : "lightbulb.2") : (lamp.on ? "lightbulb.fill" : "lightbulb"))
-                    .font(big ? .title2 : .subheadline)
-                    .foregroundStyle(lamp.on ? Color.black.opacity(0.75) : Color.secondary)
+            HStack(spacing: 10) {
+                Image(systemName: lamp.symbol).font(.system(size: 17, weight: .medium)).frame(width: 22)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(lamp.name).font(.system(size: 15, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.75)
+                    Text(lamp.status).font(.system(size: 12)).opacity(0.7).lineLimit(1)
+                }
                 Spacer(minLength: 0)
-                Text(lamp.name)
-                    .font((big ? Font.subheadline : Font.caption).weight(.semibold))
-                    .foregroundStyle(lamp.on ? Color.black.opacity(0.85) : Color.primary)
-                    .lineLimit(big ? 2 : 1)
-                    .minimumScaleFactor(0.75)
-                Text(lamp.on ? (lamp.brightness > 0 ? "An · \(Int(lamp.brightness)) %" : "An") : "Aus")
-                    .font(.caption2)
-                    .foregroundStyle(lamp.on ? Color.black.opacity(0.6) : Color.secondary)
-                    .lineLimit(1)
             }
-            .padding(big ? 12 : 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(lamp.on ? AnyShapeStyle(lamp.glow.gradient) : AnyShapeStyle(Color.primary.opacity(0.08)), in: RoundedRectangle(cornerRadius: big ? 22 : 14, style: .continuous))
+            .foregroundStyle(solid ? Pur.inkText : Color.primary)
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+                if lamp.on {
+                    shape.fill(solid ? Color.primary : Color.primary.opacity(0.28))
+                } else {
+                    shape.strokeBorder(Pur.line, lineWidth: 1)
+                }
+            }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(lamp.name) \(lamp.on ? "ausschalten" : "einschalten")")
     }
 }
 
-/// Noch kein Govee verbunden bzw. keine Lampe
-private struct LichtHint: View {
-    let noKey: Bool
+/// Kleines Widget: eine Lampe, das ganze Widget schaltet
+private struct LampSmall: View {
+    let lamp: LichtGeraet
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: "lightbulb.2").font(.title3).foregroundStyle(lichtColor)
-            Text(noKey ? "Govee verbinden" : "Keine Lampen").font(.caption.weight(.semibold))
-            Text(noKey ? "In Daywerk unter Licht den Schlüssel eintragen." : "In Daywerk unter Licht neu laden.").font(.caption2).foregroundStyle(.secondary)
+        Button(intent: ToggleLightIntent(id: lamp.id, sku: lamp.sku, on: !lamp.on)) {
+            VStack(alignment: .leading, spacing: 8) {
+                if lamp.on {
+                    // Symbol im vollen Kreis, ausgestanzt wie der Haken
+                    Image(systemName: "lightbulb.circle.fill").resizable().frame(width: 44, height: 44)
+                } else {
+                    Image(systemName: lamp.symbol).font(.system(size: 20, weight: .medium)).frame(width: 44, height: 44)
+                        .background(Circle().strokeBorder(Pur.line, lineWidth: 1.5))
+                }
+                Spacer(minLength: 0)
+                PurSatz("\(lamp.name).", lamp.status, size: 19, lines: 3)
+                if lamp.on && lamp.brightness > 0 { PurStrecke(share: lamp.brightness / 100, dot: 10) }
+            }
+            .purFrame()
+            .contentShape(Rectangle())
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(lamp.name) \(lamp.on ? "ausschalten" : "einschalten")")
     }
 }
 
@@ -298,33 +311,34 @@ struct LichtView: View {
 
     var body: some View {
         let list = entry.ordered
-        if entry.noKey || list.isEmpty {
-            LichtHint(noKey: entry.noKey)
+        if entry.noKey {
+            PurSatz("Govee verbinden.", "In Daywerk unter Licht den Schlüssel eintragen.", size: 18, lines: 5).purFrame()
+        } else if list.isEmpty {
+            PurSatz("Keine Lampen.", "In Daywerk unter Licht neu laden.", size: 18, lines: 5).purFrame()
         } else if family == .systemSmall, let lamp = list.first {
-            LampTile(lamp: lamp, big: true)
+            LampSmall(lamp: lamp)
         } else {
-            let count = family == .systemLarge ? 8 : 4
-            let shown = Array(list.prefix(count))
+            let large = family == .systemLarge
+            let shown = Array(list.prefix(large ? 8 : 4))
+            let on = list.filter { $0.on && !$0.isGroup }.count
             let anyOn = list.contains(where: \.on)
-            VStack(alignment: .leading, spacing: 8) {
-                if family == .systemLarge {
+            VStack(alignment: .leading, spacing: 10) {
+                if large {
                     HStack {
-                        Caption(text: "Licht", icon: "lightbulb.fill", color: lichtColor)
-                        Spacer()
+                        PurSatz(!anyOn ? "Alles aus." : on == 0 ? "Licht ist an." : on == 1 ? "Eine Lampe an." : "\(Fmt.wort(on, capital: true)) Lampen an.", size: 21, lines: 1)
+                        Spacer(minLength: 8)
                         Button(intent: AllLightsOffIntent()) {
-                            Text("Alle aus").font(.caption.weight(.bold)).padding(.horizontal, 10).padding(.vertical, 5)
-                                .background(Color.primary.opacity(anyOn ? 0.14 : 0.07), in: Capsule())
+                            PurPille(main: anyOn, height: 32, width: 86) { Text("Alle aus") }
                         }
                         .buttonStyle(.plain)
                     }
                 }
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                    ForEach(shown, id: \.id) { lamp in
-                        LampTile(lamp: lamp).frame(height: family == .systemLarge ? 66 : 62)
-                    }
+                    ForEach(shown, id: \.id) { LampTile(lamp: $0).frame(height: 60) }
                 }
-                Spacer(minLength: 0)
+                if large { Spacer(minLength: 0) }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: large ? .topLeading : .center)
         }
     }
 }
@@ -334,7 +348,7 @@ struct LichtWidget: Widget {
 
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: Self.kind, intent: LichtConfigIntent.self, provider: LichtProvider()) { entry in
-            LichtView(entry: entry).widgetBackground(.geld).widgetURL(AppLink.page("licht"))
+            LichtView(entry: entry).widgetBackground().widgetURL(AppLink.page("licht"))
         }
         .configurationDisplayName("Licht")
         .description("Govee-Lampen mit einem Tipp an- und ausschalten.")

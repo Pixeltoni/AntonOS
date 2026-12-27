@@ -19,10 +19,11 @@ jobs:
           cp ios/App/AntonOSWidgets/*.swift ios/App/App/FocusActivity.swift ios/App/App/AlarmActivity.swift ios/bilder/Bilder.swift $W/src/
           cat ios/bilder/fokus.txt >> $W/src/FocusLiveActivity.swift
           sed -i '' 's/^@main$//' $W/src/AntonOSWidgets.swift
+          sed -i '' -e 's/@Environment(\\.widgetFamily)/@Environment(\\.bildFamily)/' -e 's/@Environment(\\.widgetRenderingMode)/@Environment(\\.bildMode)/' $W/src/*.swift
           cp ios/App/AntonOSWidgets/*.otf $W/App.app/
           UDID=$(xcrun simctl list devices available -j | python3 -c "import json,re,sys;d=json.load(sys.stdin)['devices'];l=[(k,x) for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')];l.sort(key=lambda a:([int(p) for p in re.search(r'iOS-(\d+-\d+)',a[0])[1].split('-')],'Pro' in a[1]['name'] and 'Max' not in a[1]['name']));print(l[-1][0],l[-1][1]['name'],file=sys.stderr);print(l[-1][1]['udid'])")
           xcrun simctl boot $UDID &
-          xcrun swiftc -swift-version 5 -parse-as-library -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios26.0-simulator $W/src/*.swift -o $W/App.app/App 2>&1 | grep -E "error|^.*Swift Compiler" | head -60 || true
+          time xcrun swiftc -swift-version 5 -Onone -enable-batch-mode -j 4 -module-cache-path $W/cache -parse-as-library -sdk "$(xcrun --sdk iphonesimulator --show-sdk-path)" -target arm64-apple-ios26.0-simulator $W/src/*.swift -o $W/App.app/App 2>&1 | grep -E "error|^.*Swift Compiler" | head -60 || true
           test -f $W/App.app/App
           cat > $W/App.app/Info.plist <<'P'
           <?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>de.vorschau.bilder</string><key>CFBundleExecutable</key><string>App</string><key>CFBundleName</key><string>App</string><key>CFBundlePackageType</key><string>APPL</string><key>CFBundleVersion</key><string>1</string><key>CFBundleShortVersionString</key><string>1</string><key>UILaunchScreen</key><dict/><key>LSRequiresIPhoneOS</key><true/><key>MinimumOSVersion</key><string>26.0</string><key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict><key>CFBundleSupportedPlatforms</key><array><string>iPhoneSimulator</string></array></dict></plist>

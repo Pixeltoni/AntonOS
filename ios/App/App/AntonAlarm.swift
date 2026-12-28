@@ -445,6 +445,7 @@ public class AntonAlarmPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "sync", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "ringIn", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "solved", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "end", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "takeStopped", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "active", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "saveSound", returnType: CAPPluginReturnPromise),
@@ -695,6 +696,67 @@ public class AntonAlarmPlugin: CAPPlugin, CAPBridgedPlugin {
         Self.clearPending()
         call.resolve()
     }
+
+    /// Gelöschte oder ausgeschaltete Wecker sofort ganz beenden, auch wenn sie gerade klingeln oder schlummern
+    /// (der Abgleich lässt laufende Wecker absichtlich stehen).
+    /// `{ id }`: nur dieser Wecker, `{ keep: [id] }`: alle, die es in Daywerk nicht mehr gibt.
+    @objc func end(_ call: CAPPluginCall) {
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            let id = call.getString("id")
+            let keep = call.getArray("keep", String.self).map { Set($0) }
+            guard id != nil || keep != nil else { return call.reject("Kennung fehlt") }
+            Task {
+                let ok = await AlarmQueue.shared.run {
+                    Self.endAlarms { jsId in
+                        if let id { return jsId == id }
+                        return !(keep?.contains(jsId) ?? true)
+                    }
+                }
+                if ok { call.resolve() } else { call.reject("Wecker ließen sich nicht lesen") }
+            }
+            return
+        }
+        #endif
+        call.resolve()
+    }
+
+    #if canImport(AlarmKit)
+    @available(iOS 26.0, *)
+    private static func endAlarms(where gone: (String) -> Bool) -> Bool {
+        guard let current = try? AlarmManager.shared.alarms else { return false }
+        var map = AlarmStore.map
+        var signatures = AlarmStore.signatures
+        var stale = AlarmStore.stale
+        var fallbacks = AlarmStore.fallbacks
+        var failed = false
+        for alarm in current {
+            let key = alarm.id.uuidString
+            guard let jsId = map[key], !jsId.isEmpty, gone(jsId) else { continue }
+            do {
+                try AlarmManager.shared.cancel(id: alarm.id)
+            } catch {
+                // Zuordnung behalten, damit es beim nächsten Öffnen noch einmal versucht wird
+                failed = true
+                continue
+            }
+            map.removeValue(forKey: key)
+            signatures.removeValue(forKey: key)
+            stale.remove(key)
+            fallbacks.removeAll { $0 == key }
+        }
+        AlarmStore.map = map
+        AlarmStore.signatures = signatures
+        AlarmStore.stale = stale
+        AlarmStore.fallbacks = fallbacks
+        AlarmStore.snoozeUntil = AlarmStore.snoozeUntil.filter { !gone($0.key) }
+        if let id = AlarmStore.defaults.dictionary(forKey: AlarmStore.pendingKey)?["id"] as? String, !id.isEmpty, gone(id) {
+            AlarmStore.defaults.removeObject(forKey: AlarmStore.pendingKey)
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["antonos-wecker-aufgabe"])
+        }
+        return !failed
+    }
+    #endif
 
     private static func clearPending() {
         AlarmStore.defaults.removeObject(forKey: AlarmStore.pendingKey)

@@ -11,7 +11,7 @@ import { times } from '../lib/headline';
 import { formatMinutes } from '../lib/tasks';
 import { isMobile } from '../lib/notify';
 import { isNativeApp, nativeAlarmPermission, type AlarmPermission } from '../lib/native';
-import { deleteSoundFile, loadNativeActive, removeNativeClip, SYNC_EVENT, unlockAlarmAudio, useActiveAlarms } from '../components/alarm';
+import { deleteSoundFile, endNativeAlarm, loadNativeActive, removeNativeClip, SYNC_EVENT, unlockAlarmAudio, useActiveAlarms } from '../components/alarm';
 import { AlarmSheet } from '../components/alarmsheet';
 import { SnoozeFun } from '../components/fun';
 import { Full } from '../components/full';
@@ -80,6 +80,8 @@ function AlarmRow({ alarm, now, active, onEdit, menu }: { alarm: Alarm; now: Dat
         onChange={(e) => {
           if (e.target.checked) unlockAlarmAudio();
           update('alarms', alarm.id, { enabled: e.target.checked, armedAt: Date.now() });
+          // Aus heißt aus, auch wenn er am iPhone gerade klingelt oder schlummert
+          if (!e.target.checked) void endNativeAlarm(alarm.id);
         }}
         aria-label={`Wecker ${alarm.time} ${alarm.enabled ? 'ausschalten' : 'einschalten'}`}
       />

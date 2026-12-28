@@ -542,6 +542,12 @@ export function activeLabel(a: Pick<ActiveAlarm, 'state' | 'until'>, now: number
   return a.until && a.until > now ? `Schlummert bis ${hhmm(new Date(a.until))}` : 'Schlummert';
 }
 
+/** Kennung, wenn niemand mehr weiß, welcher Wecker geklingelt hat – gehört zu keinem gespeicherten Wecker */
+export const UNKNOWN_ALARM = 'wecker';
+
+/** Gibt es diesen Wecker in Daywerk nicht mehr? Dann darf er auch nicht weiter klingeln oder schlummern. */
+export const isDeletedAlarm = (alarms: Pick<Alarm, 'id'>[], id: string) => !!id && id !== UNKNOWN_ALARM && !alarms.some((a) => a.id === id);
+
 /**
  * Welcher Wecker hat zuletzt (bis `atMs`) geklingelt? Für den Fall, dass das iPhone die Kennung nicht mehr weiß –
  * dann soll die Aufgabe des richtigen Weckers kommen, nicht irgendeine. Höchstens `withinMs` zurück.

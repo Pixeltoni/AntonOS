@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Alarm } from '../types';
-import { activeLabel, alarmLine, recentAlarm, previousRing, bedtimeFor, bedtimeNotices, canSnooze, cycleTimes, durationLabel, fadeVolume, isPunctual, memorySequence, nextAlarm, nextRings, quickAlarm, repeatLabel, ShakeCounter, skipNext, snoozeOf, wakeStats, alarmTone, daysLabel, defaultAlarm, expiredOneShots, hasTask, nativeAlarms, nativeRingAgainSeconds, dueAlarms, isCorrectNumber, isCorrectPhrase, mathProblem, nextRing, RING_GRACE, silence, spotifyUri, untilLabel, youtubeId } from './alarm';
+import { isDeletedAlarm, UNKNOWN_ALARM, activeLabel, alarmLine, recentAlarm, previousRing, bedtimeFor, bedtimeNotices, canSnooze, cycleTimes, durationLabel, fadeVolume, isPunctual, memorySequence, nextAlarm, nextRings, quickAlarm, repeatLabel, ShakeCounter, skipNext, snoozeOf, wakeStats, alarmTone, daysLabel, defaultAlarm, expiredOneShots, hasTask, nativeAlarms, nativeRingAgainSeconds, dueAlarms, isCorrectNumber, isCorrectPhrase, mathProblem, nextRing, RING_GRACE, silence, spotifyUri, untilLabel, youtubeId } from './alarm';
 
 const alarm = (patch: Partial<Alarm> = {}): Alarm => ({
   id: 'w', time: '07:00', label: '', days: [1, 2, 3, 4, 5], enabled: true, armedAt: 0, sound: 'ton', soundUrl: '',
@@ -125,6 +125,19 @@ describe('Wecker ohne Aufgabe', () => {
     const a = { ...defaultAlarm(), id: 'k', challenge: 'keine' as const };
     expect(hasTask(a)).toBe(false);
     expect(nativeAlarms([a])[0].task).toBe(false);
+  });
+});
+
+describe('isDeletedAlarm', () => {
+  const list = [{ id: 'a' }, { id: 'b' }];
+  it('erkennt Wecker, die es nicht mehr gibt', () => {
+    expect(isDeletedAlarm(list, 'a')).toBe(false);
+    expect(isDeletedAlarm(list, 'weg')).toBe(true);
+    expect(isDeletedAlarm([], 'a')).toBe(true);
+  });
+  it('ohne bekannte Kennung bleibt die Aufgabe', () => {
+    expect(isDeletedAlarm(list, '')).toBe(false);
+    expect(isDeletedAlarm(list, UNKNOWN_ALARM)).toBe(false);
   });
 });
 

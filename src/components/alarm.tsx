@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Music2 } from 'lucide-react';
 import { useStore } from '../store';
 import type { Alarm } from '../types';
-import { previousRing, recentAlarm, type ActiveAlarm, alarmTitle, bedtimeNotices, canSnooze, defaultAlarm, defaultSleep, dueAlarms, expiredOneShots, fadeVolume, hasTask, memoryLength, memorySequence, nativeAlarms, nativeRingAgainSeconds, isCorrectNumber, isCorrectPhrase, mathProblem, randomPhrase, ShakeCounter, shakeTarget, silence, snoozeOf, solveSeconds, spotifyUri, youtubeId } from '../lib/alarm';
+import { previousRing, recentAlarm, type ActiveAlarm, alarmTitle, bedtimeNotices, canSnooze, defaultAlarm, defaultSleep, dueAlarms, expiredOneShots, fadeVolume, hasTask, isDeletedAlarm, UNKNOWN_ALARM, memoryLength, memorySequence, nativeAlarms, nativeRingAgainSeconds, isCorrectNumber, isCorrectPhrase, mathProblem, randomPhrase, ShakeCounter, shakeTarget, silence, snoozeOf, solveSeconds, spotifyUri, youtubeId } from '../lib/alarm';
 import { alarmSoundFile, isSong, synthTone, toneFile, toneOf, toneWav } from '../lib/tones';
 import { clampClipStart, CLIP_SECONDS, clipFile, clipWav } from '../lib/clip';
 import { hhmm, longDate, today } from '../lib/dates';
@@ -491,24 +491,31 @@ function MathChallenge({ alarm, active, onActivity, onSolved }: ChallengeProps) 
     if (active) field.current?.focus();
   }, [active]);
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    onActivity();
-    if (!isCorrectNumber(problem, input)) {
-      setWrong(true);
-      setInput('');
-      return;
-    }
+  const next = () => {
     setWrong(false);
     setInput('');
     if (done + 1 >= rounds) return onSolved();
     setDone(done + 1);
     setProblem(mathProblem(alarm.level));
   };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    onActivity();
+    if (isCorrectNumber(problem, input)) return next();
+    setWrong(true);
+    setInput('');
+  };
+  // Die richtige Zahl zählt sofort: Die Zifferntastatur am iPhone hat keine Eingabetaste
+  const type = (value: string) => {
+    onActivity();
+    if (isCorrectNumber(problem, value)) return next();
+    setInput(value);
+    setWrong(false);
+  };
   return (
     <form className="wake-task" onSubmit={submit}>
       <strong className="wake-question">{problem.question}</strong>
-      <input ref={field} className="wake-answer" inputMode="numeric" pattern="-?[0-9]*" autoComplete="off" value={input} onChange={(e) => { setInput(e.target.value); setWrong(false); onActivity(); }} aria-label="Ergebnis" />
+      <input ref={field} className="wake-answer" inputMode="numeric" pattern="-?[0-9]*" autoComplete="off" value={input} onFocus={onActivity} onChange={(e) => type(e.target.value)} aria-label="Ergebnis" />
       <p className={`note ${wrong ? 'danger' : ''}`} role={wrong ? 'alert' : undefined}>{wrong ? 'Das stimmt nicht. Noch einmal.' : rounds > 1 ? `Aufgabe ${done + 1} von ${rounds}` : 'Rechne im Kopf.'}</p>
       <button className="primary wide" type="submit" disabled={!input.trim()}>Prüfen</button>
     </form>
@@ -778,6 +785,13 @@ export async function testNativeAlarm(alarm: Alarm): Promise<number> {
   return NATIVE_TEST_SECONDS;
 }
 
+/** Ein Wecker wurde ausgeschaltet: auch das laufende Klingeln oder Schlummern am iPhone beenden */
+export async function endNativeAlarm(id: string): Promise<void> {
+  if (!isNativeApp()) return;
+  await AntonAlarm.end({ id }).catch(() => undefined);
+  await loadNativeActive();
+}
+
 /**
  * Zuletzt ans iPhone übergebene Wecker – nur im Speicher, damit nach jedem App-Start einmal
  * abgeglichen wird (iOS kann die Wecker verlieren, z. B. wenn die Erlaubnis entzogen wurde).
@@ -1025,6 +1039,32 @@ export function AlarmRinger() {
     };
   }, [start, update, nativeState]);
 
+  // Gelöschte Wecker hören sofort auf, auch wenn sie gerade klingeln, schlummern oder auf die Aufgabe warten –
+  // egal ob hier oder auf einem anderen Gerät gelöscht. Beim Öffnen erneut, falls das iPhone noch einen kennt.
+  const alarmIds = data.alarms.map((a) => a.id).join('|');
+  useEffect(() => {
+    const prune = () => {
+      const alarms = alarmsRef.current;
+      setRinging((r) => {
+        if (!r || r.test || !isDeletedAlarm(alarms, r.alarm.id)) return r;
+        writeJson(ACTIVE_KEY, null);
+        return null;
+      });
+      setWake((w) => {
+        if (!w || !isDeletedAlarm(alarms, w.alarm.id)) return w;
+        writeJson(WAKE_KEY, null);
+        return null;
+      });
+      if (!isNativeApp()) return;
+      const keep = [...alarms.map((a) => a.id), UNKNOWN_ALARM, ...(nativeTest ? [nativeTest.alarm.id] : []), ...(ringingRef.current?.test ? [ringingRef.current.alarm.id] : [])];
+      void AntonAlarm.end({ keep }).then(loadNativeActive).catch(() => undefined);
+    };
+    prune();
+    if (!isNativeApp()) return;
+    const onResume = NativeApp.addListener('appStateChange', ({ isActive }) => isActive && prune());
+    return () => void onResume.then((h) => h.remove());
+  }, [alarmIds]);
+
   // iOS-App: Wecker wurde am iPhone gestoppt → hier die Aufgabe lösen
   useEffect(() => {
     if (!isNativeApp()) return;
@@ -1038,7 +1078,9 @@ export function AlarmRinger() {
       const probe = nativeTest && nativeTest.alarm.id === stopped.id && (stopped.at ?? Date.now()) - nativeTest.at < NATIVE_TEST_WINDOW ? nativeTest.alarm : null;
       if (probe) nativeTest = null;
       const test = !!probe;
-      const alarm = probe ?? saved ?? { ...defaultAlarm(), id: stopped.id || 'wecker' };
+      // Inzwischen gelöscht (oder eine alte Probe): ganz aus, keine fremde Aufgabe
+      if (!probe && isDeletedAlarm(alarmsRef.current, stopped.id)) return void AntonAlarm.solved().catch(() => undefined);
+      const alarm = probe ?? saved ?? { ...defaultAlarm(), id: UNKNOWN_ALARM };
       if (!test && saved && saved.days.length === 0 && saved.enabled) update('alarms', saved.id, { enabled: false });
       if (!hasTask(alarm)) {
         // Ohne Aufgabe: die Routine zum Wecker startet gleich – aber nur kurz nach dem Ausschalten

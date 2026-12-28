@@ -674,4 +674,6 @@ enum AppLink {
     static func page(_ path: String) -> URL { URL(string: "antonos://open/\(path)")! }
     static let assistant = URL(string: "antonos://assistent")!
     static let focus = URL(string: "antonos://fokus-start")!
+    /// Laufenden Wecker (schlummert oder wartet) beenden: öffnet gleich seine Aufgabe
+    static let alarmTask = URL(string: "antonos://wecker-aufgabe")!
 }

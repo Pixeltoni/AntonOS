@@ -52,7 +52,13 @@ private func headline(_ attributes: AlarmAttrs) -> String {
     return "Schlummern"
 }
 
-/// Ohne Aufgabe: „Aus“ beendet das Schlummern gleich hier. Mit Aufgabe: Daywerk öffnen.
+/// Antippen: mit Aufgabe gleich dorthin, sonst zur Weckerliste
+@available(iOS 26.0, *)
+private func alarmLink(_ attributes: AlarmAttrs) -> URL {
+    meta(attributes)?.withTask == true ? AppLink.alarmTask : AppLink.page("wecker")
+}
+
+/// Ohne Aufgabe: „Aus“ beendet das Schlummern gleich hier. Mit Aufgabe: Daywerk öffnet direkt die Aufgabe.
 @available(iOS 26.0, *)
 private struct AlarmActionButton: View {
     let attributes: AlarmAttrs
@@ -60,7 +66,7 @@ private struct AlarmActionButton: View {
 
     var body: some View {
         if meta(attributes)?.withTask == true {
-            Link(destination: AppLink.page("wecker")) { PurPille(main: true) { Text("Aufgabe lösen") } }
+            Link(destination: AppLink.alarmTask) { PurPille(main: true) { Text("Aufgabe lösen") } }
         } else {
             Button(intent: AntonAlarmEndCountdownIntent(alarmID: state.alarmID.uuidString)) {
                 PurPille(main: true) { Text("Aus") }
@@ -92,7 +98,7 @@ struct AlarmLiveActivity: Widget {
                 .environment(\.colorScheme, .dark)
                 .activityBackgroundTint(liveGround)
                 .activitySystemActionForegroundColor(.white)
-                .widgetURL(AppLink.page("wecker"))
+                .widgetURL(alarmLink(context.attributes))
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) {
@@ -112,7 +118,7 @@ struct AlarmLiveActivity: Widget {
             } minimal: {
                 Punkt(size: 11)
             }
-            .widgetURL(AppLink.page("wecker"))
+            .widgetURL(alarmLink(context.attributes))
             .keylineTint(Pur.dot)
         }
     }

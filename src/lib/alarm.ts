@@ -533,6 +533,8 @@ export interface ActiveAlarm {
   id: string;
   state: 'klingelt' | 'schlummert' | 'aufgabe';
   until?: number;
+  /** Wie oft schon geschlummert */
+  snoozes?: number;
 }
 
 /** „Schlummert bis 08:18“, „Klingelt gerade“, „Aufgabe offen“ */

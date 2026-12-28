@@ -11,7 +11,7 @@ import { times } from '../lib/headline';
 import { formatMinutes } from '../lib/tasks';
 import { isMobile } from '../lib/notify';
 import { isNativeApp, nativeAlarmPermission, type AlarmPermission } from '../lib/native';
-import { deleteSoundFile, endNativeAlarm, loadNativeActive, removeNativeClip, SYNC_EVENT, unlockAlarmAudio, useActiveAlarms } from '../components/alarm';
+import { deleteSoundFile, endNativeAlarm, loadNativeActive, openAlarmTask, removeNativeClip, SYNC_EVENT, unlockAlarmAudio, useActiveAlarms } from '../components/alarm';
 import { AlarmSheet } from '../components/alarmsheet';
 import { SnoozeFun } from '../components/fun';
 import { Full } from '../components/full';
@@ -141,6 +141,7 @@ export function Alarms() {
   const snoozing = data.alarms
     .map((a) => ({ alarm: a, run: running.get(a.id) }))
     .find((x) => x.run?.state === 'schlummert' && !!x.run.until && x.run.until > now.getTime());
+  const open = isNativeApp() ? data.alarms.filter((a) => running.has(a.id)) : [];
   const editing = data.alarms.find((a) => a.id === editingId);
   const alarms = [...data.alarms].sort((x, y) => x.time.localeCompare(y.time));
   const mobile = isMobile();
@@ -185,8 +186,13 @@ export function Alarms() {
         headline={alarmLine({ next: next?.at ?? null, now, goal: sleep.goal, snoozed: snoozing && { time: snoozing.alarm.time, until: new Date(snoozing.run!.until!) }, pausedUntil })}
         actions={<><MoreButton label="Mehr zum Wecker" entries={[{ label: 'Nachtmodus', icon: <Moon size={20} />, run: sleepNow }]} /><AddButton label="Neuer Wecker" onClick={() => setAdding(true)} /></>}
       />
-      {(pausedUntil || !mobile || (native && failed > 0)) && (
+      {(open.length > 0 || pausedUntil || !mobile || (native && failed > 0)) && (
         <div className="notices">
+          {open.map((a) => (
+            <button key={a.id} type="button" className="primary wide" onClick={() => { unlockAlarmAudio(); openAlarmTask(a.id); }}>
+              {hasTask(a) ? 'Aufgabe lösen' : 'Jetzt ausschalten'}{open.length > 1 ? `, Wecker ${a.time}` : ''}
+            </button>
+          ))}
           {native && failed > 0 && <p className="alert" role="alert">{failed === 1 ? 'Ein Wecker ließ' : `${failed} Wecker ließen`} sich am iPhone nicht stellen. Schalt {failed === 1 ? 'ihn' : 'sie'} aus und wieder ein.</p>}
           {pausedUntil && <div className="alert" role="status"><strong>Pause bis {dayMonth(pausedUntil, today())}</strong><div className="row"><button type="button" className="small-pill" onClick={() => pauseAll('')}>Weiter klingeln</button></div></div>}
           {!mobile && <p className="note">Geklingelt wird nur am Handy. Hier stellst du die Wecker und probierst sie aus.</p>}

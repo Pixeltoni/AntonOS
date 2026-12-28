@@ -494,12 +494,13 @@ export function resolveWidgetActions(
 export type WidgetLink =
   | { type: 'page'; hash: string }
   | { type: 'assistant' }
+  | { type: 'alarm' }
   | { type: 'focus'; action: 'start' | 'pause' | 'stop' }
   | { type: 'rest'; action: 'plus' | 'skip' }
   | { type: 'routine'; action: 'next' | 'plus' };
 
 /**
- * `antonos://open/kalender` → Seite, `antonos://assistent` → Schnell-Eintrag,
+ * `antonos://open/kalender` → Seite, `antonos://assistent` → Schnell-Eintrag, `antonos://wecker-aufgabe` → Aufgabe des laufenden Weckers,
  * `antonos://fokus-start` → Fokus starten, `antonos://fokus-pause` → Pause/Weiter, `antonos://fokus-stop` → Beenden,
  * `antonos://satzpause-plus` → Satzpause +30 s, `antonos://satzpause-skip` → Pause überspringen,
  * `antonos://routine-weiter` → Schritt der Routine erledigt, `antonos://routine-plus` → +1 Min.
@@ -510,6 +511,7 @@ export function parseWidgetLink(url: string): WidgetLink | null {
   if (!m) return null;
   const path = m[1].split('/').filter(Boolean);
   if (path[0] === 'assistent') return { type: 'assistant' };
+  if (path[0] === 'wecker-aufgabe') return { type: 'alarm' };
   if (path[0] === 'fokus-start') return { type: 'focus', action: 'start' };
   if (path[0] === 'fokus-pause') return { type: 'focus', action: 'pause' };
   if (path[0] === 'fokus-stop') return { type: 'focus', action: 'stop' };

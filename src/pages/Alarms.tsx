@@ -189,11 +189,9 @@ export function Alarms() {
       {(open.length > 0 || pausedUntil || !mobile || (native && failed > 0)) && (
         <div className="notices">
           {open.map((a) => (
-            <div key={a.id} className="alert" role="status">
-              <strong>{a.label.trim() || `Wecker ${a.time}`}</strong>
-              <p>{activeLabel(running.get(a.id)!, now.getTime())}.{hasTask(a) ? ' Lös die Aufgabe, dann ist er aus.' : ''}</p>
-              <button type="button" className="primary wide" onClick={() => { unlockAlarmAudio(); openAlarmTask(a.id); }}>{hasTask(a) ? 'Aufgabe lösen' : 'Jetzt ausschalten'}</button>
-            </div>
+            <button key={a.id} type="button" className="primary wide" onClick={() => { unlockAlarmAudio(); openAlarmTask(a.id); }}>
+              {hasTask(a) ? 'Aufgabe lösen' : 'Jetzt ausschalten'}{open.length > 1 ? `, Wecker ${a.time}` : ''}
+            </button>
           ))}
           {native && failed > 0 && <p className="alert" role="alert">{failed === 1 ? 'Ein Wecker ließ' : `${failed} Wecker ließen`} sich am iPhone nicht stellen. Schalt {failed === 1 ? 'ihn' : 'sie'} aus und wieder ein.</p>}
           {pausedUntil && <div className="alert" role="status"><strong>Pause bis {dayMonth(pausedUntil, today())}</strong><div className="row"><button type="button" className="small-pill" onClick={() => pauseAll('')}>Weiter klingeln</button></div></div>}

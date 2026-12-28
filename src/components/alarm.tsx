@@ -785,6 +785,16 @@ export async function testNativeAlarm(alarm: Alarm): Promise<number> {
   return NATIVE_TEST_SECONDS;
 }
 
+const TASK_EVENT = 'antonos:wecker-aufgabe';
+/** Gewünschte Aufgabe („“ = welcher Wecker gerade läuft) – bleibt stehen, falls die App erst startet */
+let wantedTask: string | null = null;
+
+/** Laufenden Wecker beenden: öffnet seine Aufgabe, ohne Aufgabe ist er gleich aus */
+export function openAlarmTask(id = '') {
+  wantedTask = id;
+  window.dispatchEvent(new Event(TASK_EVENT));
+}
+
 /** Ein Wecker wurde ausgeschaltet: auch das laufende Klingeln oder Schlummern am iPhone beenden */
 export async function endNativeAlarm(id: string): Promise<void> {
   if (!isNativeApp()) return;
@@ -1100,10 +1110,49 @@ export function AlarmRinger() {
       );
       if (!test) writeJson(ACTIVE_KEY, { alarm, since: Date.now(), ringAt, snoozes: stopped.snoozes ?? 0 } satisfies Saved);
     };
+    // „Aufgabe lösen“ beim Schlummern: Es wurde nichts gestoppt, darum hier den laufenden Wecker beenden und die Aufgabe zeigen
+    const openRunning = async () => {
+      if (wantedTask === null) return;
+      const want = wantedTask;
+      wantedTask = null;
+      await take();
+      const list = (await loadNativeActive()) ?? [];
+      const r = ringingRef.current;
+      if (r?.phase === 'aufgabe') return;
+      const run = want ? list.find((a) => a.id === want) : [...list].sort((a, b) => (a.until ?? 0) - (b.until ?? 0))[0];
+      const id = run?.id ?? r?.alarm.id;
+      if (!id) return;
+      const probe = nativeTest?.alarm.id === id ? nativeTest.alarm : null;
+      const saved = alarmsRef.current.find((a) => a.id === id);
+      const alarm = probe ?? saved ?? (r?.alarm.id === id ? r.alarm : { ...defaultAlarm(), id: UNKNOWN_ALARM });
+      if (probe) nativeTest = null;
+      // Ganz beenden, sonst klingelt das Schlummern trotz gelöster Aufgabe – und gleich neu stellen für das nächste Mal
+      await AntonAlarm.end({ id }).catch(() => undefined);
+      if (!probe && saved && saved.days.length === 0 && saved.enabled) update('alarms', saved.id, { enabled: false });
+      window.dispatchEvent(new Event(SOUND_EVENT));
+      void loadNativeActive();
+      if (!hasTask(alarm)) {
+        writeJson(ACTIVE_KEY, null);
+        return setRinging(null);
+      }
+      const seconds = solveSeconds(alarm.challenge === 'qr' && !alarm.qr ? 'rechnen' : alarm.challenge);
+      const snoozes = Math.max(run?.snoozes ?? 0, r?.snoozes ?? 0);
+      const ringAt = r?.ringAt ?? previousRing(alarm, Date.now());
+      const test = !!probe || !!r?.test;
+      setNow(Date.now());
+      setFallbackNote('');
+      setBrief(null);
+      setRinging({ alarm, phase: 'aufgabe', deadline: Date.now() + seconds * 1000, test, round: (r?.round ?? 0) + 1, native: true, snoozes, ringAt });
+      if (!test) writeJson(ACTIVE_KEY, { alarm, since: Date.now(), ringAt, snoozes } satisfies Saved);
+    };
+    const onWanted = () => void openRunning();
+    window.addEventListener(TASK_EVENT, onWanted);
     void take();
+    onWanted();
     const onStop = AntonAlarm.addListener('stopped', () => void take());
     const onResume = NativeApp.addListener('appStateChange', ({ isActive }) => isActive && void take());
     return () => {
+      window.removeEventListener(TASK_EVENT, onWanted);
       void onStop.then((h) => h.remove());
       void onResume.then((h) => h.remove());
     };

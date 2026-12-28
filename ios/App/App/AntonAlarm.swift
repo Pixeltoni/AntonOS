@@ -611,7 +611,7 @@ public class AntonAlarmPlugin: CAPPlugin, CAPBridgedPlugin {
             let key = alarm.id.uuidString
             guard let jsId = map[key], !jsId.isEmpty else { continue }
             let snoozeEnd = until[jsId].flatMap { $0 > now ? $0 : nil }
-            var entry: [String: Any] = ["id": jsId]
+            var entry: [String: Any] = ["id": jsId, "snoozes": AlarmStore.snoozes(jsId)]
             switch alarm.state {
             case .alerting:
                 entry["state"] = "klingelt"

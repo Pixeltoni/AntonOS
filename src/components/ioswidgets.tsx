@@ -3,6 +3,7 @@ import { App as NativeApp } from '@capacitor/app';
 import { useStore } from '../store';
 import { AntonWidgets, isNativeApp } from '../lib/native';
 import { parseWidgetActions, parseWidgetLink, resolveWidgetActions, widgetSnapshot } from '../lib/widgets';
+import { openAlarmTask } from './alarm';
 import { useCalendarEntries } from './calendar';
 import { openAssistant } from './assistant';
 import { useFocus } from './focus';
@@ -104,7 +105,11 @@ export function useNativeWidgets() {
       if (!link) return;
       if (link.type === 'page') location.hash = link.hash;
       else if (link.type === 'assistant') setTimeout(openAssistant, 300);
-      else if (link.type === 'rest') {
+      else if (link.type === 'alarm') {
+        // Dahinter die Weckerliste, falls inzwischen kein Wecker mehr läuft
+        location.hash = '#/wecker';
+        openAlarmTask();
+      } else if (link.type === 'rest') {
         location.hash = '#/training';
         const { rest } = latest.current;
         if (link.action === 'plus') rest.extend(30);
